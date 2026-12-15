@@ -174,8 +174,12 @@ A competition result that cannot be recovered is a security failure for the orga
 
 ## Related documents
 
-- [Threat model](THREAT_MODEL.md)
+- [Threat model](THREAT_MODEL.md) — structured risk register with required tests
+- [Authentication design](AUTHENTICATION_DESIGN.md)
+- [Authorization design](AUTHORIZATION_DESIGN.md)
+- [Security boundaries](SECURITY_BOUNDARIES.md)
 - [Access control](ACCESS_CONTROL.md)
 - [Data protection](DATA_PROTECTION.md)
 - [Security testing](SECURITY_TESTING.md)
 - [Technical references](../references/TECHNICAL_REFERENCES.md)
+- [ADR-003 Authentication](../decisions/ADR-003-AUTHENTICATION.md) · [ADR-010 Admin permissions](../decisions/ADR-010-ADMIN-PERMISSIONS.md)

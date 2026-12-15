@@ -73,7 +73,9 @@ Keep the base value fixed, and award separate ledger bonuses for first blood or 
 
 ### Recommendation
 
-If the organisers want a predictable board and simple dispute handling, **Option 4** is the safest starting point. If they want the classic CTF feel, **Option 2** with a published decay rate and a floor is the most familiar. Either way, the choice must be published in the rules before registration opens, because competitors plan effort around it.
+There is one consolidated recommendation for D-03 in [ADR-006](../decisions/ADR-006-DYNAMIC-SCORING.md): **Option 3, CTFd-style logarithmic decay with published parameters, and freeze the value at solve time**. Option 4 (fixed value with visible bonuses) is the simplest fallback. The earlier two recommendations (the decision register's logarithmic option and this document's earlier Option 4/Option 2 note) are superseded by ADR-006. The choice is still **not approved**.
+
+Either way, the choice must be published in the rules before registration opens, because competitors plan effort around it.
 
 **What must be confirmed by the project owner:** D-03 — which formula, its parameters, and whether values are recomputed retroactively when the solver count changes.
 

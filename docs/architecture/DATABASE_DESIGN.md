@@ -315,9 +315,14 @@ These need a service-level guard plus a constraint where possible:
 
 ## Related documents
 
-- [Backend architecture](BACKEND_ARCHITECTURE.md)
+- [Database architecture](../database/DATABASE_ARCHITECTURE.md) — logical design and concurrency rules
+- [Entity relationships](../database/ENTITY_RELATIONSHIPS.md) — ER diagrams
+- [Data dictionary](../database/DATA_DICTIONARY.md) — field-level definitions
+- [Data integrity rules](../database/DATA_INTEGRITY_RULES.md) — constraints and `INT-xx` rules
+- [Backend architecture](BACKEND_ARCHITECTURE.md) · [Backend design](BACKEND_DESIGN.md)
 - [API architecture](API_ARCHITECTURE.md)
 - [University allocations](../modules/UNIVERSITY_ALLOCATIONS.md)
 - [Scoring and first blood](../modules/SCORING_AND_FIRST_BLOOD.md)
 - [Tickets and check-in](../modules/TICKETS_AND_CHECK_IN.md)
 - [Data protection](../security/DATA_PROTECTION.md)
+- [ADR-004 Database design](../decisions/ADR-004-DATABASE-DESIGN.md)

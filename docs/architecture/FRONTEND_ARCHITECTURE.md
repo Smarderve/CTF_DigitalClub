@@ -197,7 +197,8 @@ The transport is undecided (D-08). Design the UI so the transport can change:
 ## Related documents
 
 - [System architecture](SYSTEM_ARCHITECTURE.md)
-- [API architecture](API_ARCHITECTURE.md)
+- [Frontend design](FRONTEND_DESIGN.md) — route tree, folder structure, API client, feature modules
+- [API architecture](API_ARCHITECTURE.md) · [API specification](../api/API_SPECIFICATION.md) · [API error conventions](../api/API_ERROR_CONVENTIONS.md)
 - [Backend architecture](BACKEND_ARCHITECTURE.md)
 - [Roles and permissions](../product/USER_ROLES_AND_PERMISSIONS.md)
 - [Access control](../security/ACCESS_CONTROL.md)

@@ -58,8 +58,12 @@ Read the documents that cover your change. Do not start from code alone.
 | Scoring or leaderboard | [docs/modules/SCORING_AND_FIRST_BLOOD.md](docs/modules/SCORING_AND_FIRST_BLOOD.md), [docs/modules/LEADERBOARD.md](docs/modules/LEADERBOARD.md) |
 | Tickets or check-in | [docs/modules/TICKETS_AND_CHECK_IN.md](docs/modules/TICKETS_AND_CHECK_IN.md) |
 | Admin features | [docs/modules/ADMINISTRATION.md](docs/modules/ADMINISTRATION.md) |
-| API shape | [docs/architecture/API_ARCHITECTURE.md](docs/architecture/API_ARCHITECTURE.md) |
-| Data model | [docs/architecture/DATABASE_DESIGN.md](docs/architecture/DATABASE_DESIGN.md) |
+| API shape | [docs/architecture/API_ARCHITECTURE.md](docs/architecture/API_ARCHITECTURE.md), [docs/api/API_SPECIFICATION.md](docs/api/API_SPECIFICATION.md), [docs/api/API_PERMISSIONS.md](docs/api/API_PERMISSIONS.md), [docs/api/API_ERROR_CONVENTIONS.md](docs/api/API_ERROR_CONVENTIONS.md) |
+| Backend module design | [docs/architecture/BACKEND_DESIGN.md](docs/architecture/BACKEND_DESIGN.md), [docs/architecture/MODULE_DEPENDENCIES.md](docs/architecture/MODULE_DEPENDENCIES.md) |
+| Frontend design | [docs/architecture/FRONTEND_DESIGN.md](docs/architecture/FRONTEND_DESIGN.md) |
+| Data model | [docs/architecture/DATABASE_DESIGN.md](docs/architecture/DATABASE_DESIGN.md), [docs/database/DATABASE_ARCHITECTURE.md](docs/database/DATABASE_ARCHITECTURE.md), [docs/database/DATA_INTEGRITY_RULES.md](docs/database/DATA_INTEGRITY_RULES.md), [docs/database/DATA_DICTIONARY.md](docs/database/DATA_DICTIONARY.md) |
+| Authentication or authorization mechanism | [docs/security/AUTHENTICATION_DESIGN.md](docs/security/AUTHENTICATION_DESIGN.md), [docs/security/AUTHORIZATION_DESIGN.md](docs/security/AUTHORIZATION_DESIGN.md), [docs/security/SECURITY_BOUNDARIES.md](docs/security/SECURITY_BOUNDARIES.md) |
+| A design decision or change to one | [docs/decisions/](docs/decisions/) (ADRs) and [docs/planning/DECISION_REGISTER.md](docs/planning/DECISION_REGISTER.md) |
 | Tests | [docs/development/TESTING_STRATEGY.md](docs/development/TESTING_STRATEGY.md) |
 
 ## 7. Role and permission boundaries (short form)
@@ -111,6 +115,8 @@ Documentation is the project's source of truth. When an implementation decision 
 2. If you confirm an open decision, update [docs/planning/DECISION_REGISTER.md](docs/planning/DECISION_REGISTER.md): set the status to `Confirmed`, add the date and the deciding owner, and move the reasoning into the relevant document.
 3. If you add a new open question, add it to the decision register with a new `D-xx` ID.
 4. Never mark a recommendation as a confirmed requirement. Never describe an unimplemented feature as done.
+5. Write or update an ADR in [docs/decisions/](docs/decisions/) when you make or change a technical decision. A pending ADR is not an approved decision; only the project owner can change it to `Accepted`.
+6. Keep the two rule owners intact: `scoring` owns `Solve`, the ledger and first blood; `submissions` owns only the attempt log and calls `scoring.record_valid_solve()`. Do not add rules to views, serialisers or signals.
 
 ## 12. Reporting
 

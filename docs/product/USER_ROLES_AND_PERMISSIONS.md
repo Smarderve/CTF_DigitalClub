@@ -127,6 +127,8 @@ This list is a proposal. The final role-to-permission mapping is open (D-10).
 
 ### 5.2 Proposed roles (starting point, not approved)
 
+> **Naming note:** earlier documents used slightly different role names (five roles in [ADMINISTRATION.md](../modules/ADMINISTRATION.md) §6 vs the eight below). The canonical proposed bundle list, mapped to these names, is in [ADR-010](../decisions/ADR-010-ADMIN-PERMISSIONS.md). The permission codes are the same in every document. D-10 decides the final names.
+
 | Role | Typical permissions |
 |---|---|
 | Event Owner | All permissions for one event |

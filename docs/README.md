@@ -100,11 +100,58 @@ When in doubt, the decision register wins.
 |---|---|
 | [TECHNICAL_REFERENCES.md](references/TECHNICAL_REFERENCES.md) | Official sources used to support the documentation |
 
+### Architecture blueprint (Task 02)
+
+Detailed design documents produced after the foundation set. Read them with the `architecture/`, `modules/` and `security/` documents above.
+
+| Document | Purpose |
+|---|---|
+| [architecture/SYSTEM_ARCHITECTURE.md](architecture/SYSTEM_ARCHITECTURE.md) | Components, trust boundaries, optional infrastructure (foundation; updated index) |
+| [architecture/BACKEND_DESIGN.md](architecture/BACKEND_DESIGN.md) | Per-application design: models, services, business rules, tests |
+| [architecture/FRONTEND_DESIGN.md](architecture/FRONTEND_DESIGN.md) | Route tree, folder structure, API client, state, feature modules |
+| [architecture/MODULE_DEPENDENCIES.md](architecture/MODULE_DEPENDENCIES.md) | Dependency graph, allowed and forbidden imports, cross-module patterns |
+| [architecture/DATA_FLOW.md](architecture/DATA_FLOW.md) | Resource classification and data flows per operation |
+| [architecture/INTEGRATION_ARCHITECTURE.md](architecture/INTEGRATION_ARCHITECTURE.md) | External and internal integration points, failure matrix |
+| [database/DATABASE_ARCHITECTURE.md](database/DATABASE_ARCHITECTURE.md) | Logical schema design, ownership, concurrency, derived vs authoritative |
+| [database/ENTITY_RELATIONSHIPS.md](database/ENTITY_RELATIONSHIPS.md) | ER diagrams and cardinality rules |
+| [database/DATA_DICTIONARY.md](database/DATA_DICTIONARY.md) | Field-level definitions, sensitivity and editability |
+| [database/DATA_INTEGRITY_RULES.md](database/DATA_INTEGRITY_RULES.md) | Constraint, transaction and reconciliation rules (`INT-xx`) |
+| [api/API_SPECIFICATION.md](api/API_SPECIFICATION.md) | Endpoint-level API contract with request/response shapes |
+| [api/API_PERMISSIONS.md](api/API_PERMISSIONS.md) | Endpoint permission matrix, object rules, rate limits |
+| [api/API_ERROR_CONVENTIONS.md](api/API_ERROR_CONVENTIONS.md) | Error envelope, status codes, code catalogue, idempotency |
+| [security/AUTHENTICATION_DESIGN.md](security/AUTHENTICATION_DESIGN.md) | Login, sessions, CSRF, MFA, recovery, revocation mechanics |
+| [security/AUTHORIZATION_DESIGN.md](security/AUTHORIZATION_DESIGN.md) | Actor model, permission classes, object/state guards, admin model |
+| [security/SECURITY_BOUNDARIES.md](security/SECURITY_BOUNDARIES.md) | Trust boundaries B1–B11 and the secret data boundary |
+| [security/THREAT_MODEL.md](security/THREAT_MODEL.md) | Structured threat register with risk ratings and required tests |
+| [workflows/REGISTRATION_ARCHITECTURE.md](workflows/REGISTRATION_ARCHITECTURE.md) | Registration, reservation, concurrency, review and edge cases |
+| [workflows/CHALLENGE_ACCESS_FLOW.md](workflows/CHALLENGE_ACCESS_FLOW.md) | Challenge access decision, attachments, hints, live targets |
+| [workflows/SUBMISSION_AND_SCORING_FLOW.md](workflows/SUBMISSION_AND_SCORING_FLOW.md) | Flag submission, transaction integrity, first blood, corrections |
+| [workflows/LEADERBOARD_FLOW.md](workflows/LEADERBOARD_FLOW.md) | Projection updates, ranking, freeze, publication |
+| [workflows/TICKET_AND_CHECKIN_FLOW.md](workflows/TICKET_AND_CHECKIN_FLOW.md) | Ticket issuance, QR boundary, validation, duplicate prevention |
+
+### Architecture decision records
+
+Statuses: `Accepted`, `Proposed`, `Pending approval`, `Rejected`, `Superseded`. A pending recommendation is never an approved decision.
+
+| ADR | Title | Status |
+|---|---|---|
+| [ADR-001](decisions/ADR-001-BACKEND-ARCHITECTURE.md) | Backend architecture: modular monolith | Accepted |
+| [ADR-002](decisions/ADR-002-CTF-ENGINE.md) | CTF engine: custom Django vs CTFd | Pending approval (D-01) |
+| [ADR-003](decisions/ADR-003-AUTHENTICATION.md) | Authentication method | Pending approval (D-02) |
+| [ADR-004](decisions/ADR-004-DATABASE-DESIGN.md) | Database design strategy | Accepted (PostgreSQL) / Proposed (schema) |
+| [ADR-005](decisions/ADR-005-SCORING-ARCHITECTURE.md) | Scoring architecture | Accepted (requirements) / Proposed (strategy design) |
+| [ADR-006](decisions/ADR-006-DYNAMIC-SCORING.md) | Dynamic scoring formula | Pending approval (D-03) |
+| [ADR-007](decisions/ADR-007-REALTIME-UPDATES.md) | Real-time update strategy | Pending approval (D-08) |
+| [ADR-008](decisions/ADR-008-FILE-STORAGE.md) | File storage and secure delivery | Proposed |
+| [ADR-009](decisions/ADR-009-CHALLENGE-ISOLATION.md) | Challenge isolation integration | Pending approval (D-09) |
+| [ADR-010](decisions/ADR-010-ADMIN-PERMISSIONS.md) | Administrative permission model | Pending approval (D-10) |
+
 ## Maintenance rules
 
 - Keep one fact in one document. Link instead of copying.
 - If you change a rule, change it everywhere. Use the search terms listed in the [consistency checklist](README.md#consistency-checklist).
 - Update the [decision register](planning/DECISION_REGISTER.md) when a decision is made or opened.
+- Record technical decisions and changes to them as ADRs in [docs/decisions/](decisions/). Never change an ADR status to `Accepted` without the owner's confirmation.
 - Do not describe planned behaviour as implemented behaviour.
 
 ## Consistency checklist
@@ -125,3 +172,6 @@ Before you finish a documentation change, verify these terms agree across all fi
 | Competition states | `DRAFT`, `SCHEDULED`, `REGISTRATION_OPEN`, `REGISTRATION_CLOSED`, `ACTIVE`, `FROZEN`, `CLOSED`, `RESULTS_PUBLISHED`, `ARCHIVED` |
 | Registration states | `DRAFT`, `SUBMITTED`, `SLOT_RESERVED`, `UNDER_REVIEW`, `APPROVED`, `REJECTED`, `CANCELLED`, `EXPIRED` |
 | Ticket states | `ISSUED`, `VALID`, `CHECKED_IN`, `REVOKED`, `INVALID` |
+| Solve ownership | `Solve` belongs to `scoring`; `submissions` calls `scoring.record_valid_solve()` |
+| Authorization model | Permission grants (`administrator_permissions`) with role bundles; roles are presets, not the check |
+| Decision records | Every proposed/approved technical decision has an ADR in `docs/decisions/`; open decisions are `D-xx` in the register |

@@ -51,21 +51,23 @@ These are confirmed. They are not open for renegotiation by an agent. They come 
 
 Summary first, then the detail for each.
 
-| ID | Topic | Status | Recommended option (not approved) |
-|---|---|---|---|
-| D-01 | Custom Django CTF engine versus Django with CTFd | Open | Custom Django applications in this repository |
-| D-02 | Session-cookie versus token authentication | Open | Session cookie (`HttpOnly`, `Secure`, `SameSite`) with CSRF protection |
-| D-03 | Dynamic scoring formula and parameters | Open | CTFd-style logarithmic decay; parameters to be tuned |
-| D-04 | Tie-breaking rules | Open | Earlier time of reaching the final score |
-| D-05 | Registration fields and identity verification | Open | The minimal list in §2.5 |
-| D-06 | Hint cost and limits | Open | Free hints, optional per-hint point cost modelled in data |
-| D-07 | Cancellation, slot release and expiry | Open | Release on cancellation; 72-hour review window |
-| D-08 | Real-time transport | Open | Polling first; SSE if load justifies it |
-| D-09 | Live challenge deployment and isolation | Open | Isolated per-challenge network on separate hosts |
-| D-10 | Administrator roles and boundaries | Open | The five proposed roles in [ADMINISTRATION.md](../modules/ADMINISTRATION.md) |
-| D-11 | Ticket revocation and replacement | Open | Revoke by `ticket.manage`; reissue creates a new ticket |
-| D-12 | Attachment retention and post-event access | Open | Keep while event is not archived; remove on archive |
-| D-13 | Privacy and public leaderboard display | Open | Display name plus university; opt-out allowed |
+| ID | Topic | Status | Recommended option (not approved) | ADR |
+|---|---|---|---|---|
+| D-01 | Custom Django CTF engine versus Django with CTFd | Open | Custom Django applications in this repository | [ADR-002](../decisions/ADR-002-CTF-ENGINE.md) |
+| D-02 | Session-cookie versus token authentication | Open | Session cookie (`HttpOnly`, `Secure`, `SameSite`) with CSRF protection | [ADR-003](../decisions/ADR-003-AUTHENTICATION.md) |
+| D-03 | Dynamic scoring formula and parameters | Open | CTFd-style logarithmic decay with freeze at solve time; parameters published | [ADR-006](../decisions/ADR-006-DYNAMIC-SCORING.md) |
+| D-04 | Tie-breaking rules | Open | Earlier time of reaching the final score | [LEADERBOARD.md](../modules/LEADERBOARD.md) §2 |
+| D-05 | Registration fields and identity verification | Open | The minimal list in §2.5 | [DATA_DICTIONARY.md](../database/DATA_DICTIONARY.md) §4.1 |
+| D-06 | Hint cost and limits | Open | Free hints, optional per-hint point cost modelled in data | [CHALLENGE_ENGINE.md](../modules/CHALLENGE_ENGINE.md) §8 |
+| D-07 | Cancellation, slot release and expiry | Open | Release on cancellation; 72-hour review window | [UNIVERSITY_ALLOCATIONS.md](../modules/UNIVERSITY_ALLOCATIONS.md) |
+| D-08 | Real-time transport | Open | Polling first; SSE if load justifies it | [ADR-007](../decisions/ADR-007-REALTIME-UPDATES.md) |
+| D-09 | Live challenge deployment and isolation | Open | Isolated per-challenge network on separate hosts | [ADR-009](../decisions/ADR-009-CHALLENGE-ISOLATION.md) |
+| D-10 | Administrator roles and boundaries | Open | Permission grants with named role bundles (canonical proposal: eight roles) | [ADR-010](../decisions/ADR-010-ADMIN-PERMISSIONS.md) |
+| D-11 | Ticket revocation and replacement | Open | Revoke by `ticket.manage`; reissue creates a new ticket | [TICKETS_AND_CHECK_IN.md](../modules/TICKETS_AND_CHECK_IN.md) |
+| D-12 | Attachment retention and post-event access | Open | Keep while event is not archived; remove on archive | [ADR-008](../decisions/ADR-008-FILE-STORAGE.md) |
+| D-13 | Privacy and public leaderboard display | Open | Display name plus university; opt-out allowed | [LEADERBOARD.md](../modules/LEADERBOARD.md) |
+
+Architecture decision records for all technical choices are in [docs/decisions/](../decisions/). ADRs with status `Pending approval` correspond to open `D-xx` entries above; an ADR recommendation never changes a decision status by itself.
 
 Each entry below has the same shape: what must be confirmed, the options, trade-offs, the recommendation and its limits.
 
@@ -137,7 +139,7 @@ Each entry below has the same shape: what must be confirmed, the options, trade-
 
 **Cross-cutting question:** when a new solve lowers a dynamic challenge's value, are earlier solvers' awards adjusted (retroactive) or fixed at the value when they solved? The ledger design in [SCORING_AND_FIRST_BLOOD.md](../modules/SCORING_AND_FIRST_BLOOD.md) supports both. Retroactive recalculation changes published scores and needs explicit rules for the freeze window and final results.
 
-**Recommendation (not approved):** Option A, which is the most common CTF choice and has predictable floor behaviour. Whichever option is chosen, the formula must be: deterministic for a given solve count, computed on the server only, recorded in each ledger entry's context, and covered by SI-10 in [SECURITY_TESTING.md](../security/SECURITY_TESTING.md).
+**Recommendation (not approved):** Option A (CTFd-style logarithmic decay) with freeze-at-solve-time, detailed in [ADR-006](../decisions/ADR-006-DYNAMIC-SCORING.md). Whichever option is chosen, the formula must be: deterministic for a given solve count, computed on the server only, recorded in each ledger entry's context, and covered by SI-10 in [SECURITY_TESTING.md](../security/SECURITY_TESTING.md).
 
 **Confirm:** the option, the parameter values per challenge (or sensible defaults and min/max bounds), and the retroactive question.
 

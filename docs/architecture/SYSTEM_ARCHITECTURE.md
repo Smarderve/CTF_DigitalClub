@@ -183,8 +183,10 @@ Constraints if adopted: worker tasks must be idempotent, and any task that chang
 
 ## Related documents
 
-- [Frontend architecture](FRONTEND_ARCHITECTURE.md)
-- [Backend architecture](BACKEND_ARCHITECTURE.md)
-- [API architecture](API_ARCHITECTURE.md)
-- [Database design](DATABASE_DESIGN.md)
-- [Security architecture](../security/SECURITY_ARCHITECTURE.md)
+- [Frontend architecture](FRONTEND_ARCHITECTURE.md) · [Frontend design](FRONTEND_DESIGN.md)
+- [Backend architecture](BACKEND_ARCHITECTURE.md) · [Backend design](BACKEND_DESIGN.md) · [Module dependencies](MODULE_DEPENDENCIES.md)
+- [API architecture](API_ARCHITECTURE.md) · [API specification](../api/API_SPECIFICATION.md)
+- [Database design](DATABASE_DESIGN.md) · [Database architecture](../database/DATABASE_ARCHITECTURE.md)
+- [Data flow](DATA_FLOW.md) · [Integration architecture](INTEGRATION_ARCHITECTURE.md)
+- [Security architecture](../security/SECURITY_ARCHITECTURE.md) · [Security boundaries](../security/SECURITY_BOUNDARIES.md)
+- [ADR-001 Backend architecture](../decisions/ADR-001-BACKEND-ARCHITECTURE.md)

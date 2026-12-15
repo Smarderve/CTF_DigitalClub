@@ -208,7 +208,10 @@ Django's built-in admin is convenient but broad. If enabled:
 ## Related documents
 
 - [System architecture](SYSTEM_ARCHITECTURE.md)
-- [API architecture](API_ARCHITECTURE.md)
-- [Database design](DATABASE_DESIGN.md)
-- [Access control](../security/ACCESS_CONTROL.md)
+- [Backend design](BACKEND_DESIGN.md) — per-application services, rules and tests
+- [Module dependencies](MODULE_DEPENDENCIES.md)
+- [API architecture](API_ARCHITECTURE.md) · [API specification](../api/API_SPECIFICATION.md)
+- [Database design](DATABASE_DESIGN.md) · [Database architecture](../database/DATABASE_ARCHITECTURE.md)
+- [Access control](../security/ACCESS_CONTROL.md) · [Authorization design](../security/AUTHORIZATION_DESIGN.md)
 - [Development standards](../development/DEVELOPMENT_STANDARDS.md)
+- [ADR-001 Backend architecture](../decisions/ADR-001-BACKEND-ARCHITECTURE.md)

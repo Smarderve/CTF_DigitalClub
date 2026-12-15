@@ -1,0 +1,219 @@
+# Leaderboard Flow — KIUT Cyber CTF
+
+How standings are produced, kept consistent with the ledger, frozen and published. Rules live in [LEADERBOARD.md](../modules/LEADERBOARD.md); this document is the flow view.
+
+**Status:** proposed design. Tie-break is D-04; transport is D-08; public display fields are D-13.
+
+---
+
+## 1. Authority and projection
+
+```mermaid
+flowchart LR
+    subgraph Authoritative["Authoritative (append-only)"]
+        L[ScoreLedgerEntry]
+        S[Solve]
+        F[FirstBlood]
+    end
+    subgraph Derived["Derived (rebuildable)"]
+        P[LeaderboardEntry]
+    end
+    subgraph Display["Display"]
+        API[/GET /api/v1/leaderboard/]
+        FE[React leaderboard + activity feed]
+    end
+    subgraph Final["Immutable"]
+        SNAP[ResultsSnapshot]
+    end
+    L --> P
+    S --> P
+    F --> P
+    P --> API
+    EV[Event state + freeze_at] --> API
+    API --> FE
+    API --> SNAP
+```
+
+Rule: the ledger is the authority. If the projection disagrees with the ledger, rebuild the projection; never adjust the ledger to match the projection.
+
+---
+
+## 2. Update flow on a scoring event
+
+```mermaid
+sequenceDiagram
+    participant SC as scoring
+    participant LB as leaderboard
+    participant DB as PostgreSQL
+    Note over SC: inside submission transaction (or adjustment transaction)
+    SC->>SC: ledger entry committed-able, total now = sum(deltas)
+    SC->>LB: refresh_entry(user_id, event_id) [same tx]
+    LB->>DB: read total, solved count, last_solve_at for user
+    LB->>DB: rebuild ranking inputs for affected rows
+    LB->>DB: UPSERT LeaderboardEntry(event, user)
+    Note over DB: COMMIT with the scoring transaction
+```
+
+- For the first release the projection is refreshed **synchronously inside the scoring transaction**. This gives a bounded guarantee: a committed solve is immediately visible to rank computation.
+- A later optimisation may move the refresh to an after-commit worker, but then the API must never present a stale board beyond a documented interval; until measured, keep the synchronous path.
+- `POST /admin/leaderboard/recalculate` rebuilds every `LeaderboardEntry` for the event from the ledger/solves/first blood. It is audited and used after a crash or a consistency alarm.
+- A rebuild is deterministic: same ledger + same tie-break rule = same order.
+
+---
+
+## 3. Ranking computation
+
+```text
+order by total_score DESC,
+         <tie-break field from D-04> ASC,
+         user_id ASC            -- final deterministic fallback, not a ranking rule
+rank = position in that order (shared rank only if D-04 chooses it)
+```
+
+| Input | Source |
+|---|---|
+| `total_score` | Sum of `score_ledger_entries.points_delta` for the user and event |
+| `solved_count` | Count of `solves` for the user and event (not fully reversed) |
+| `last_solve_at` | Maximum `solved_at`; candidate tie-break field (D-04) |
+| `display_name`, `university` | Registration/profile snapshot, public per D-13 |
+| Excluded competitors | `leaderboard_exclusions` with `lifted_at IS NULL` are omitted from public standings, kept in the ledger |
+
+The ranking function never trusts a client-provided order, score, rank or sort parameter. The public response rounds/paginates in server order.
+
+**Tie-break status:** D-04 is open. The structure supports any field, but the sort key is configured only after approval. The proposed default is earlier `last_solve_at` wins, then `user_id` as a deterministic final fallback that is never presented as a rule.
+
+---
+
+## 4. Visibility phases
+
+| Event state | Public leaderboard response | Notes |
+|---|---|---|
+| `DRAFT`, `SCHEDULED` | Hidden or placeholder | Per configuration |
+| `REGISTRATION_OPEN`, `REGISTRATION_CLOSED` | Hidden or participant count only | No scores |
+| `ACTIVE` | Live standings | Refreshed on each scoring event |
+| `FROZEN` | Standings as of `freeze_at` | New solves recorded and scored, not shown until unfreeze/publication |
+| `CLOSED` | Last public state + "verification in progress" | Corrections allowed |
+| `RESULTS_PUBLISHED` | Final snapshot from `results_snapshots` | Authoritative |
+| `ARCHIVED` | Same snapshot | Read-only |
+
+Freeze computation: the frozen view includes ledger entries and solves with timestamps at or before `freeze_at`. Data recorded during the freeze is never discarded; it appears when the freeze lifts or at results publication.
+
+---
+
+## 5. Activity feed flow
+
+```mermaid
+flowchart TD
+    SOLVE[New Solve committed] --> FEED[Activity query:<br/>display name, challenge name/category,<br/>solved_at, first_blood marker]
+    FB[FirstBlood claimed] --> FEED
+    FEED --> API[/GET /api/v1/leaderboard/activity/]
+    API --> VIEW[Competitor / guest UI]
+```
+
+- The feed reads from solves and first blood, not from the attempt log.
+- Public fields only: display name per D-13, challenge name and category, relative/absolute time, first-blood marker. No description, hint, flag, email or registration number.
+- The feed is bounded and paginated; it is never a full history dump.
+- During `FROZEN`, the public feed stops showing new solves until unfreeze/publication, consistent with the frozen board (the data is kept).
+
+---
+
+## 6. Final results flow
+
+```mermaid
+sequenceDiagram
+    participant A as Administrator (leaderboard.manage)
+    participant API as API
+    participant LB as leaderboard
+    participant SC as scoring
+    participant EV as events
+    participant DB as PostgreSQL
+    A->>API: POST /admin/results/publish
+    API->>LB: publish_results(actor, event)
+    LB->>LB: permission leaderboard.manage; event CLOSED?
+    LB->>SC: run_consistency_check(event)
+    SC-->>LB: checks pass (or blocking list)
+    alt checks pass
+        LB->>DB: BEGIN
+        LB->>LB: apply approved tie-break, compute final order
+        LB->>DB: INSERT ResultsSnapshot (version, payload, published_at, published_by)
+        LB->>EV: transition CLOSED -> RESULTS_PUBLISHED [same tx]
+        LB->>DB: INSERT audit entry
+        LB->>DB: COMMIT
+        LB-->>A: 200 { snapshot_version }
+    else checks fail
+        LB-->>A: 409 CONSISTENCY_CHECK_FAILED { checks }
+    end
+```
+
+- The snapshot payload contains standings, per-challenge solve counts, first-blood records, the tie-break rule used and only fields approved for public display.
+- Published snapshots are immutable. A later correction requires reopening the event, a new correction with audit, and a new snapshot version. Both versions are kept.
+- After publication, public standings come from the latest snapshot, not from the live projection.
+
+---
+
+## 7. Guest and public data boundary
+
+| Field | Shown publicly | Source |
+|---|---|---|
+| Rank | Yes | Computed |
+| Display name | Per D-13 | Registration snapshot / profile |
+| University | Per D-13 | Registration |
+| Score | Yes | Ledger sum |
+| Solved count | Yes | Solves |
+| Last solve time | Yes | Solves |
+| First-blood holder | Yes (per D-13) | FirstBlood |
+| Email, registration number, documents | **Never** | — |
+| Attempt history of others | **Never** | — |
+
+The guest/payload contract test asserts the absence of private fields.
+
+---
+
+## 8. Caching and live updates
+
+| Topic | Design | Status |
+|---|---|---|
+| Transport | Polling through one `useLiveData` hook; interval 5–15 s during `ACTIVE`, slower otherwise; paused when tab hidden | Recommended; D-08 |
+| Cache | Optional short server cache (a few seconds) of the standings payload if measured load requires; invalidated or versioned on a scoring event | Optional; only if Redis is added |
+| SSE / WebSocket | Only if polling load becomes a real problem; the API response shape does not change | Future; D-08 |
+| Reload guarantee | A page reload always reproduces the same order and totals from the server | Required |
+
+No authorisation decision and no secret flag is ever cached.
+
+---
+
+## 9. Failure handling
+
+| Situation | Behaviour |
+|---|---|
+| Projection stale after a crash | Rebuild on admin action or at start; ledger unaffected |
+| Ledger and projection disagree | Consistency check flags it; publication blocked; rebuild projection |
+| Two competitors solve in the same second | Tie-break rule applied with sufficient timestamp precision; deterministic fallback |
+| Hidden competitor restored | Exclusion row lifted; projection shows them again (audited) |
+| Recalculation while submissions are live | Runs in a transaction; uses a consistent ledger snapshot; no partial rows |
+| Cache outage (if used) | Served from database; slower but correct |
+
+---
+
+## 10. Verification checklist
+
+| Test | Group |
+|---|---|
+| Projection equals full ledger recomputation | LB / SI |
+| Tie-break deterministic; repeated rebuild identical | LB |
+| Frozen view hides post-freeze solves; data retained | LB |
+| Published snapshot immutable; new version on correction | LB |
+| Hidden competitor absent from public list, present in ledger | LB / AZ |
+| Guest payload has no private fields | LB / GI |
+| Publish blocked on consistency failure | SI |
+| `POST /admin/leaderboard/recalculate` requires permission and audits | AZ |
+
+---
+
+## Related documents
+
+- [Leaderboard module](../modules/LEADERBOARD.md)
+- [Scoring and first blood](../modules/SCORING_AND_FIRST_BLOOD.md)
+- [Submission and scoring flow](SUBMISSION_AND_SCORING_FLOW.md)
+- [Competition lifecycle](../product/COMPETITION_LIFECYCLE.md)
+- [ADR-007 Real-time updates](../decisions/ADR-007-REALTIME-UPDATES.md)

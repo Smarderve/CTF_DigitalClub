@@ -85,11 +85,15 @@ Start with [docs/README.md](docs/README.md). The short version:
 | Folder | Contents |
 |---|---|
 | [docs/product/](docs/product/README.md) | What the product is, requirements, roles, user flows, competition lifecycle |
-| [docs/architecture/](docs/architecture/) | System, frontend, backend, API and database design |
+| [docs/architecture/](docs/architecture/) | System overview plus detailed backend, frontend, module-dependency, data-flow and integration design |
+| [docs/database/](docs/database/) | Logical database design, ER diagrams, data dictionary, integrity rules |
+| [docs/api/](docs/api/) | Endpoint-level API contract, permission matrix, error conventions |
 | [docs/modules/](docs/modules/) | Behaviour of each functional area |
-| [docs/security/](docs/security/) | Security architecture, threat model, access control, data protection, security testing |
+| [docs/workflows/](docs/workflows/) | Registration, challenge access, submission/scoring, leaderboard, ticket/check-in flows |
+| [docs/security/](docs/security/) | Security architecture, authentication and authorization design, threat model, boundaries, data protection, security testing |
 | [docs/development/](docs/development/) | Development standards, testing strategy, Git workflow, project structure |
 | [docs/planning/](docs/planning/) | Roadmap, implementation phases, decision register, known risks |
+| [docs/decisions/](docs/decisions/) | Architecture decision records (ADR-001 to ADR-010) |
 | [docs/references/](docs/references/) | Technical sources used to support decisions |
 
 **Key documents to read first:**

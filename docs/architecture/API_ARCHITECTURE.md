@@ -267,8 +267,11 @@ DRF throttling is a first layer. The cache-backed throttle is not atomic, so con
 
 ## Related documents
 
-- [Backend architecture](BACKEND_ARCHITECTURE.md)
-- [Frontend architecture](FRONTEND_ARCHITECTURE.md)
-- [Access control](../security/ACCESS_CONTROL.md)
+- [API specification](../api/API_SPECIFICATION.md) — endpoint-level request/response contract
+- [API permissions](../api/API_PERMISSIONS.md) — endpoint permission matrix
+- [API error conventions](../api/API_ERROR_CONVENTIONS.md) — envelope, status codes, code catalogue
+- [Backend architecture](BACKEND_ARCHITECTURE.md) · [Backend design](BACKEND_DESIGN.md)
+- [Frontend architecture](FRONTEND_ARCHITECTURE.md) · [Frontend design](FRONTEND_DESIGN.md)
+- [Access control](../security/ACCESS_CONTROL.md) · [Authorization design](../security/AUTHORIZATION_DESIGN.md)
 - [Security architecture](../security/SECURITY_ARCHITECTURE.md)
 - [Requirements](../product/REQUIREMENTS.md)
