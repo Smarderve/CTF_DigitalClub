@@ -1,0 +1,117 @@
+# AGENTS.md — Instructions for coding agents
+
+This file is the entry contract for any coding agent (human or automated) that works in this repository. Follow it together with the detailed documentation it links to.
+
+---
+
+## 1. Project identity
+
+**KIUT Cyber CTF** is an independent Capture The Flag competition platform for KIUT Digital Club. It runs real competitions: online play through the platform, with competitors physically present at the venue, guests following live, and administrators operating the event.
+
+## 2. Repository boundary
+
+- This repository (https://github.com/Smarderve/CTF_DigitalClub) is the home of the whole project: frontend, backend, documentation and tests.
+- The existing **KIUT Digital Club website** is a different product with a different repository. Do not read from it, copy code from it, import its modules, share its database, reuse its authentication, or depend on it in any way.
+- Do not modify files outside this repository. Do not add external services that the project has not chosen (see [docs/planning/DECISION_REGISTER.md](docs/planning/DECISION_REGISTER.md)).
+
+## 3. Current status
+
+The project is at the **documentation and foundation stage**. There is no application code. Unless the user explicitly asks for implementation:
+
+- Do not scaffold the React app or the Django project.
+- Do not install dependencies.
+- Do not create models, migrations, endpoints, fixtures or placeholder application folders.
+- Do not add CI, containers, hosting or deployment configuration.
+
+## 4. Technology direction
+
+| Layer | Choice |
+|---|---|
+| Frontend | React + TypeScript (standalone SPA) |
+| Backend | Python + Django + Django REST Framework, modular monolith |
+| Database | PostgreSQL |
+| Cache / jobs | Redis and Celery only when a concrete need is documented |
+
+Do not introduce a second framework, a microservice, a GraphQL layer, a state-management library or an ORM alternative without an approved decision in the decision register.
+
+## 5. Architecture principles
+
+1. **The backend is authoritative.** Identity, role, competition state, eligibility, flag correctness, points, rank and first blood are decided on the server.
+2. **Never trust client input** for `points`, `score`, `rank`, `user_id`, `solved`, `first_blood`, `is_admin`, submission timestamps or challenge availability. Reject or ignore such fields.
+3. **Modular monolith.** Each Django application has one responsibility and a clear boundary. Business logic lives in services, not in views, serializers or models' `save()` overrides.
+4. **One source of truth per rule.** University quotas, scoring rules and competition states are stored as data and evaluated in one place. Never duplicate a rule in the frontend.
+5. **Atomic where it matters.** Flag validation, solve creation, score ledger entry and first-blood assignment happen in one database transaction.
+6. **History is immutable.** Score corrections add ledger entries with an actor and a reason. Never overwrite or delete historical scoring records.
+7. **Secrets stay on the server.** Flags, expected answers and identification documents are never sent to a client that is not authorised to receive them.
+
+## 6. Documentation you must read before changing a feature
+
+Read the documents that cover your change. Do not start from code alone.
+
+| If you change... | Read first |
+|---|---|
+| Anything | [docs/product/REQUIREMENTS.md](docs/product/REQUIREMENTS.md), [docs/security/SECURITY_ARCHITECTURE.md](docs/security/SECURITY_ARCHITECTURE.md) |
+| Roles or API access | [docs/product/USER_ROLES_AND_PERMISSIONS.md](docs/product/USER_ROLES_AND_PERMISSIONS.md), [docs/security/ACCESS_CONTROL.md](docs/security/ACCESS_CONTROL.md) |
+| Registration, quotas, approval | [docs/modules/REGISTRATION_AND_VERIFICATION.md](docs/modules/REGISTRATION_AND_VERIFICATION.md), [docs/modules/UNIVERSITY_ALLOCATIONS.md](docs/modules/UNIVERSITY_ALLOCATIONS.md) |
+| Competition states | [docs/product/COMPETITION_LIFECYCLE.md](docs/product/COMPETITION_LIFECYCLE.md) |
+| Challenges, flags, submissions | [docs/modules/CHALLENGE_ENGINE.md](docs/modules/CHALLENGE_ENGINE.md), [docs/modules/SUBMISSION_AND_FLAG_VALIDATION.md](docs/modules/SUBMISSION_AND_FLAG_VALIDATION.md) |
+| Scoring or leaderboard | [docs/modules/SCORING_AND_FIRST_BLOOD.md](docs/modules/SCORING_AND_FIRST_BLOOD.md), [docs/modules/LEADERBOARD.md](docs/modules/LEADERBOARD.md) |
+| Tickets or check-in | [docs/modules/TICKETS_AND_CHECK_IN.md](docs/modules/TICKETS_AND_CHECK_IN.md) |
+| Admin features | [docs/modules/ADMINISTRATION.md](docs/modules/ADMINISTRATION.md) |
+| API shape | [docs/architecture/API_ARCHITECTURE.md](docs/architecture/API_ARCHITECTURE.md) |
+| Data model | [docs/architecture/DATABASE_DESIGN.md](docs/architecture/DATABASE_DESIGN.md) |
+| Tests | [docs/development/TESTING_STRATEGY.md](docs/development/TESTING_STRATEGY.md) |
+
+## 7. Role and permission boundaries (short form)
+
+- **Competitor:** may see challenge descriptions, hints, attachments, own submissions, own score, and submit flags for themselves only. May not see other competitors' private data, and may not affect any score or solve record directly.
+- **Guest:** may see public challenge metadata (name, category, difficulty, points where public, solve counts), the leaderboard, public solve activity, first blood and announcements. **May not** retrieve challenge descriptions, hints, attachments, secret flags, other competitors' private information, or use submission endpoints. Enforce this on the backend, not by hiding UI.
+- **Administrator:** operates the event through separated permissions. Never assume full access. Every privileged action is authorised server-side and written to the audit log.
+
+Full matrix: [docs/product/USER_ROLES_AND_PERMISSIONS.md](docs/product/USER_ROLES_AND_PERMISSIONS.md).
+
+## 8. Coding standards
+
+- Follow [docs/development/DEVELOPMENT_STANDARDS.md](docs/development/DEVELOPMENT_STANDARDS.md).
+- Clear module boundaries, consistent naming, type safety where the language allows it.
+- No duplicated business logic between frontend and backend, and no duplicated rule inside the backend.
+- Validate input at the boundary with explicit serializers or forms. Never bind request data directly to model fields.
+- Return filtered API output. Do not serialise a model and rely on the client to ignore fields.
+- No unnecessary abstractions. Prefer a direct function over a framework of one user.
+- No secrets, flags, credentials or personal data in logs, tests fixtures or committed files.
+
+## 9. Testing requirements
+
+- Security-sensitive behaviour is not complete without tests: authentication, permissions, guest isolation, flag validation, scoring, duplicate solves, concurrency, quota enforcement, file access, check-in.
+- Write tests for the rule you changed, and keep existing tests passing.
+- Run the smallest check that covers your change before you commit.
+- See [docs/development/TESTING_STRATEGY.md](docs/development/TESTING_STRATEGY.md).
+
+## 10. Git safety rules
+
+1. Inspect `git status` before you modify files.
+2. Inspect the current branch, recent commits and repository structure.
+3. Read the relevant documentation before implementation.
+4. Preserve existing user changes. Never discard or overwrite work you did not create.
+5. Avoid destructive commands: no `git reset --hard`, `git checkout -- .`, `git clean -fd`, `git rebase` of shared history, or force pushes.
+6. Never run `git add -A` or `git add .` blindly.
+7. Review the diff before staging.
+8. Stage only the files that belong to the change.
+9. Run the appropriate verification before committing.
+10. Commit only completed and verified work.
+11. Report the commit hash and a summary of changed files.
+
+**Never push to GitHub, deploy or publish anything unless the user explicitly authorises it.** An authorization covers the exact action requested, not future ones.
+
+## 11. Keep the documentation true
+
+Documentation is the project's source of truth. When an implementation decision changes, is confirmed, or is newly discovered:
+
+1. Update the affected document in the same change as the code.
+2. If you confirm an open decision, update [docs/planning/DECISION_REGISTER.md](docs/planning/DECISION_REGISTER.md): set the status to `Confirmed`, add the date and the deciding owner, and move the reasoning into the relevant document.
+3. If you add a new open question, add it to the decision register with a new `D-xx` ID.
+4. Never mark a recommendation as a confirmed requirement. Never describe an unimplemented feature as done.
+
+## 12. Reporting
+
+When you finish a change, report: what you changed, what you verified and how, what you could not verify, any decision that needs the project owner, and the commit hash.
