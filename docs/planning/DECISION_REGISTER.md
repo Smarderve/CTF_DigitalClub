@@ -66,6 +66,8 @@ Summary first, then the detail for each.
 | D-11 | Ticket revocation and replacement | Open | Revoke by `ticket.manage`; reissue creates a new ticket | [TICKETS_AND_CHECK_IN.md](../modules/TICKETS_AND_CHECK_IN.md) |
 | D-12 | Attachment retention and post-event access | Open | Keep while event is not archived; remove on archive | [ADR-008](../decisions/ADR-008-FILE-STORAGE.md) |
 | D-13 | Privacy and public leaderboard display | Open | Display name plus university; opt-out allowed | [LEADERBOARD.md](../modules/LEADERBOARD.md) |
+| D-14 | Scoreboard freeze usage | Open | Optional freeze window; default: not used unless the event configures one | [OWNER_DECISIONS.md](OWNER_DECISIONS.md) |
+| D-15 | Data retention periods | Open | The proposed periods in DATA_PROTECTION.md §6 | [OWNER_DECISIONS.md](OWNER_DECISIONS.md) |
 
 Architecture decision records for all technical choices are in [docs/decisions/](../decisions/). ADRs with status `Pending approval` correspond to open `D-xx` entries above; an ADR recommendation never changes a decision status by itself.
 
@@ -325,6 +327,44 @@ Each entry below has the same shape: what must be confirmed, the options, trade-
 **Recommendation (not approved):** show a display name (default: full name unless the competitor sets another) and university to authenticated competitors and guests; do not show email, student number or documents to anyone except administrators with the needed permission. Allow a competitor to opt out of public display if the owner wants. The public leaderboard endpoint must select only the approved fields.
 
 **Confirm:** the five questions.
+
+---
+
+### D-14 — Scoreboard freeze usage
+
+**Status:** Open
+**What must be confirmed by the project owner:** whether the event uses a scoreboard freeze window, and if so, what participants see during it.
+
+**Context:** FR-EVENT-05 makes the freeze optional and part of event configuration. The state `FROZEN` exists in the competition lifecycle. Without an owner rule, the freeze UI and the visibility of solves during `FROZEN` remain ambiguous.
+
+**Options**
+
+- **A.** No freeze by default; events may configure a freeze window. During `FROZEN`, submissions stop (or continue per config) while the public leaderboard is hidden until published.
+- **B.** Freeze always used: the public leaderboard is hidden for the final N minutes; solves are only revealed on results publication.
+- **C.** No freeze feature in the first release; `FROZEN` is not used.
+
+**Recommendation (not approved):** A, with the default "freeze not used" and a configuration switch. During a configured freeze the backend hides the public leaderboard from non-administrators and keeps accepting or refusing submissions per the event configuration; admins still see the live board.
+
+**Confirm:** whether freeze is used, its duration, whether submissions are accepted during freeze, and what guests see.
+
+---
+
+### D-15 — Data retention periods
+
+**Status:** Open
+**What must be confirmed by the project owner:** how long identification documents, registration data, submission attempts, check-in records, audit logs and truncated IP logs are kept.
+
+**Context:** [DATA_PROTECTION.md](../security/DATA_PROTECTION.md) §6 proposes periods (documents 30–60 days after the event; registration identity data event + 1 year; submission attempts and check-in records event + 90 days; audit log event + 1 year minimum; truncated IPs 30–90 days). These are proposals; storing identity documents carries legal and privacy risk, and keeping them longer than needed is the main exposure.
+
+**Options**
+
+- **A.** Adopt the proposed periods as written.
+- **B.** Shorten document retention (for example delete 14 days after the event) and adopt the rest as proposed.
+- **C.** Keep documents until the next event for re-verification; keep everything else as proposed.
+
+**Recommendation (not approved):** B or A — delete identification documents as early as the dispute window allows (30 days or less), keep competition records for result integrity, and record the decision so the deletion job can be implemented.
+
+**Confirm:** each period, who approves early deletion, and how deletion from backups is handled.
 
 ---
 

@@ -43,11 +43,12 @@ Rule: the ledger is the authority. If the projection disagrees with the ledger, 
 ```mermaid
 sequenceDiagram
     participant SC as scoring
+    participant OWNER as caller: submissions / adjustment workflow / challenges
     participant LB as leaderboard
     participant DB as PostgreSQL
-    Note over SC: inside submission transaction (or adjustment transaction)
-    SC->>SC: ledger entry committed-able, total now = sum(deltas)
-    SC->>LB: refresh_entry(user_id, event_id) [same tx]
+    Note over OWNER: inside the scoring transaction (owner = submissions for a solve)
+    SC->>SC: ledger entry written; total now = sum(deltas)
+    OWNER->>LB: refresh_entry(user_id, event_id) [same tx]
     LB->>DB: read total, solved count, last_solve_at for user
     LB->>DB: rebuild ranking inputs for affected rows
     LB->>DB: UPSERT LeaderboardEntry(event, user)

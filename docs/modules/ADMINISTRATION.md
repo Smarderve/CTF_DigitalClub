@@ -120,7 +120,7 @@ flowchart TD
     F -->|Yes| H{Decision}
     H -->|Approve| I[Approve with optional note]
     H -->|Reject| J[Reject with mandatory reason]
-    I --> K[Account ACTIVE, ticket issued, notified]
+    I --> K[Ticket issued, notified; account ACTIVE after email verification or admin force-activate]
     J --> L[Seat released, ticket revoked, notified with reason]
 ```
 

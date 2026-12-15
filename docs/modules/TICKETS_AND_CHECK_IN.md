@@ -28,9 +28,11 @@ stateDiagram-v2
 | `VALID` | Active and usable | Yes |
 | `CHECKED_IN` | Used once | No |
 | `REVOKED` | Cancelled by an administrator or by a cancelled registration | No |
-| `INVALID` | Reference does not resolve, or the registration is not approved | No |
+| `INVALID` | **Validation result only, not a stored ticket state**: the reference does not resolve, or the registration is not approved | No |
 
 `ISSUED` and `VALID` are operationally the same. The distinction exists so the UI can show "your ticket is ready" before first display.
+
+A stored ticket row moves only between `ISSUED`, `VALID`, `CHECKED_IN` and `REVOKED`. `INVALID` is never written as a ticket status and no transition targets it; at the door it describes a scanned reference that cannot be resolved or whose registration is not approved, and the refusal is recorded as a check-in attempt with outcome `INVALID`. This keeps the persisted state set consistent with the partial unique index on active tickets (INT-61) and with check-in results.
 
 ## 3. Ticket content
 

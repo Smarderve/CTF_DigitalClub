@@ -128,13 +128,13 @@ A rule with more than one enforcement layer is listed with all layers. **DB is t
 | ID | Rule | Enforced by | Where | Test |
 |---|---|---|---|---|
 | INT-60 | Ticket reference is unique | DB unique | `tickets` | Duplicate reference rejected |
-| INT-61 | At most one active ticket per `(event, registration)` | DB partial unique index where status in (`ISSUED`, `VALID`, `CHECKED_IN`) | `tickets` | Second active ticket rejected unless the first is revoked |
-| INT-62 | Ticket status is one of the five canonical values | DB CHECK | `tickets` | Invalid value rejected |
+| INT-61 | At most one active ticket per `(event, registration)` | DB partial unique index where status in (`ISSUED`, `VALID`, `CHECKED_IN`) | `tickets` | Second active ticket rejected unless the first is revoked (reissue revokes first — INT-67) |
+| INT-62 | A persisted ticket status is one of the four lifecycle values (`ISSUED`, `VALID`, `CHECKED_IN`, `REVOKED`); `INVALID` is only a check-in validation result for an unresolvable or unapproved reference and is never a stored transition target | DB CHECK + SVC | `tickets`, `check_ins` | Invalid stored value rejected; check-in refusal recorded as `INVALID` outcome |
 | INT-63 | A ticket is valid for check-in only when its registration is `APPROVED` | SVC (join check) + ticket revoked on status change | `registrations` | Ticket for rejected/cancelled registration refused |
 | INT-64 | A ticket can be checked in once | **DB partial unique index** on `check_ins(ticket_id)` where outcome = `SUCCESS` + TX conditional update on `tickets.checked_in_at IS NULL` | `tickets`, `check_ins` | Two concurrent check-ins: one success, one `ALREADY_CHECKED_IN` |
 | INT-65 | Check-in timestamps and operators are recorded for every success | DB NOT NULL on success path + SVC | `check_ins` | Success row has operator and timestamp |
 | INT-66 | Every check-in attempt, including refusals, is recorded | SVC | `registrations.check_in_ticket` | Refusal writes a row with the matching outcome |
-| INT-67 | Reissue creates a new ticket row and marks the old one `REVOKED`; `replacement_of_id` links them | TX | `registrations.reissue_ticket` | Old revoked, new active, link set |
+| INT-67 | Reissue marks the old ticket `REVOKED` **before** inserting the new row, so the partial unique index is never violated; `replacement_of_id` links them; both in one transaction | TX | `registrations.reissue_ticket` | Old revoked, new active, link set; no unique-index conflict on reissue |
 
 ---
 
@@ -170,8 +170,8 @@ A rule with more than one enforcement layer is listed with all layers. **DB is t
 | Slot reservation | Single conditional `UPDATE` on allocation row (or `SELECT ... FOR UPDATE`) | INT-11, INT-17, INT-18 |
 | Registration decision | `transaction.atomic()`, lock registration row, then allocation row | INT-19 to INT-23 |
 | Limit change | Lock allocation row, validate against reserved | INT-13 |
-| Flag submission | `transaction.atomic()`, unique solve constraint, lock challenge row (or conditional first-blood insert) | INT-39 to INT-44 |
-| Score adjustment | `transaction.atomic()`, insert ledger row, recompute/refresh projection | INT-45 to INT-50 |
+| Flag submission | `transaction.atomic()`, unique solve constraint; optional challenge row lock taken by `submissions` through `challenges.lock_for_submission()`; conditional first-blood insert ordered by the partial unique index | INT-39 to INT-44 |
+| Score adjustment | `transaction.atomic()`, insert ledger row in `scoring.adjust_score()`, then `leaderboard.refresh_entry()` by the calling workflow in the same transaction | INT-45 to INT-50 |
 | Check-in | Single conditional update on ticket + partial unique success index | INT-64 to INT-66 |
 | Publish results | `transaction.atomic()`, consistency check, insert snapshot, transition event | INT-49, INT-58, INT-59 |
 

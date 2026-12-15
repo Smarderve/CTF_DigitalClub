@@ -11,6 +11,7 @@ KIUT Cyber CTF is a competition platform. KIUT Digital Club organises cybersecur
 - **Organising institution:** KIUT Digital Club
 - **Competition format:** individual (no teams)
 - **Documentation index:** [docs/README.md](docs/README.md)
+- **Architecture baseline:** [docs/architecture/ARCHITECTURE_BASELINE.md](docs/architecture/ARCHITECTURE_BASELINE.md)
 - **Rules for coding agents:** [AGENTS.md](AGENTS.md)
 
 ---
@@ -92,7 +93,7 @@ Start with [docs/README.md](docs/README.md). The short version:
 | [docs/workflows/](docs/workflows/) | Registration, challenge access, submission/scoring, leaderboard, ticket/check-in flows |
 | [docs/security/](docs/security/) | Security architecture, authentication and authorization design, threat model, boundaries, data protection, security testing |
 | [docs/development/](docs/development/) | Development standards, testing strategy, Git workflow, project structure |
-| [docs/planning/](docs/planning/) | Roadmap, implementation phases, decision register, known risks |
+| [docs/planning/](docs/planning/) | Roadmap, implementation phases, decision register, owner decisions, architecture review, readiness, risk assessment, known risks |
 | [docs/decisions/](docs/decisions/) | Architecture decision records (ADR-001 to ADR-010) |
 | [docs/references/](docs/references/) | Technical sources used to support decisions |
 
@@ -101,14 +102,14 @@ Start with [docs/README.md](docs/README.md). The short version:
 1. [Product overview](docs/product/PRODUCT_OVERVIEW.md)
 2. [Requirements](docs/product/REQUIREMENTS.md)
 3. [User roles and permissions](docs/product/USER_ROLES_AND_PERMISSIONS.md)
-4. [System architecture](docs/architecture/SYSTEM_ARCHITECTURE.md)
-5. [Decision register](docs/planning/DECISION_REGISTER.md) — the list of open decisions, so you do not assume an answer.
+4. [Architecture baseline](docs/architecture/ARCHITECTURE_BASELINE.md) — confirmed, recommended-pending and deferred items
+5. [Owner decisions](docs/planning/OWNER_DECISIONS.md) and [decision register](docs/planning/DECISION_REGISTER.md) — the open questions, so you do not assume an answer.
 
 ## What is decided and what is not
 
 **Confirmed:** product purpose, independence from the Digital Club website, the three user categories, individual competition, the registration-approval model, configurable university quotas with the 5/5/10 starting policy, backend authority, a versioned API, the proposed Django module boundaries, and a documentation-first start.
 
-**Not decided:** the dynamic scoring formula, tie-breaking rules, session-cookie versus token authentication, the exact registration fields, hint rules, slot-release rules, the real-time transport, live challenge infrastructure, the final admin permission boundaries, and ticket revocation policy.
+**Not decided:** the CTF engine (custom Django versus CTFd), session-cookie versus token authentication, the dynamic scoring formula, tie-breaking rules, the exact registration fields, hint rules, slot-release rules, the real-time transport, live challenge infrastructure, the final admin role model, ticket revocation/reissue policy, attachment retention, public leaderboard display, scoreboard freeze usage, and data retention periods. The current review and recommendations are in [docs/planning/OWNER_DECISIONS.md](docs/planning/OWNER_DECISIONS.md).
 
 Every open decision is tracked in [docs/planning/DECISION_REGISTER.md](docs/planning/DECISION_REGISTER.md). Do not treat a recommendation in these documents as an approved decision.
 

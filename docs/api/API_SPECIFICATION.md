@@ -309,7 +309,7 @@ Creates the pending account (when the email is new) and the application in one t
 }
 ```
 
-**Field rules:** the final field list is **D-05**. Currently required for competitors: full name, email, password, university, registration number, college/department, year/programme, student ID details, consent. Required for guests: full name, email, password, university, consent. `document` fields are multipart when the event requires a document. Rejected fields: `status`, `role`, any quota value.
+**Field rules:** the final field list is **D-05**. Currently required for competitors: full name, email, password, university, registration number, college/department, year/programme, student ID details, consent. Required for guests: full name, email, password, university, consent. `document` fields are multipart when the event requires a document. Rejected fields: `status`, `role`, any quota value. If the caller has no session and the email already belongs to an account, the request is refused with `409 EMAIL_ACCOUNT_EXISTS`; the applicant logs in and submits the registration from the session, where `password` is omitted.
 
 **Responses**
 
@@ -317,6 +317,7 @@ Creates the pending account (when the email is new) and the application in one t
 - `409 COMPETITOR_CAPACITY_FULL` with `details: { university: 7, guest_available: true|false }` — the UI offers guest registration if `guest_available`; the request is not retried as a competitor.
 - `409 ALL_CAPACITY_FULL` with `details: { university: 7, contact_route: "..." }` — the frontend displays the full message and contact route.
 - `409 DUPLICATE_REGISTRATION` — this email already has a registration for the event.
+- `409 EMAIL_ACCOUNT_EXISTS` — this email already belongs to an account; log in and submit from the session.
 - `409 DUPLICATE_REGISTRATION_NUMBER` — competitor number already used for this university.
 - `400 VALIDATION_ERROR` — field errors.
 - `429 RATE_LIMITED`.
@@ -333,7 +334,7 @@ Creates the pending account (when the email is new) and the application in one t
 
 `decision` ∈ `APPROVED`, `REJECTED`. `reason` is mandatory for `REJECTED`. `override: true` is allowed only for reversing a previously decided registration with `registration.decide`, and requires a reason.
 
-**Responses:** `200` `{ id, status, decided_at, ticket_issued: true }`; `403`; `404`; `409 ALREADY_DECIDED`; `409 NOT_IN_REVIEW`; `403 SELF_DECISION` (applicant is the actor). Effects (status, account activation, ticket, audit) commit together; notification is queued after commit.
+**Responses:** `200` `{ id, status, decided_at, ticket_issued: true }`; `403`; `404`; `409 ALREADY_DECIDED`; `409 NOT_IN_REVIEW`; `403 SELF_DECISION` (applicant is the actor). Effects (status, ticket issue, audit) commit together; notification is queued after commit. Approval does not activate an unverified account; activation follows email verification or an audited force-activate by an administrator with `participant.manage`.
 
 ### POST `/admin/registrations/{id}/verification`
 
@@ -623,7 +624,6 @@ No description, hint or flag text ever appears here.
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/me/ticket` | Approved attendee | Own ticket (see §3) |
 | POST | `/admin/tickets/{id}/revoke` | `ticket.manage` | Revoke with reason |
 | POST | `/admin/tickets/{id}/reissue` | `ticket.manage` | Replace a ticket (D-11) |
 | GET | `/admin/tickets` | `ticket.manage` or `checkin.perform` | Ticket list / status overview |

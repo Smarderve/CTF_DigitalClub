@@ -32,6 +32,7 @@ sequenceDiagram
     SUB->>CH: 6. challenge open (published, available, window)
     SUB->>SUB: 7. rate limit (per competitor per challenge, per competitor overall)
     SUB->>SC: 8. has_solve(user, challenge)?
+    CH-->>SUB: scoring_info (ChallengeScoringInfo value object)
     alt already solved
         SUB->>DB: INSERT Submission outcome=DUPLICATE
         SUB-->>API: ALREADY_SOLVED
@@ -44,12 +45,12 @@ sequenceDiagram
             API-->>C: 200 { code: INCORRECT }
         else correct
             SUB->>DB: BEGIN
-            SUB->>SC: 10. record_valid_solve(actor, challenge, event, server_now)
+            SUB->>SC: 10. record_valid_solve(actor, challenge_id, event_id, scoring_info, server_now)
             SC->>DB: INSERT Solve (unique challenge_id, user_id)
-            SC->>SC: 11. calculate value via scoring strategy
+            SC->>SC: 11. calculate value via scoring strategy from scoring_info
             SC->>DB: INSERT ScoreLedgerEntry (SOLVE, delta, scoring_context)
-            SC->>DB: conditional claim FirstBlood (unique challenge_id)
-            SC->>LB: 12. refresh_entry(user, event) [same tx]
+            SC->>DB: conditional claim FirstBlood (partial unique challenge_id)
+            SUB->>LB: 12. refresh_entry(user, event) [same tx, called by submissions]
             LB->>DB: UPDATE LeaderboardEntry (total, rank order inputs)
             SUB->>DB: INSERT Submission outcome=CORRECT
             SUB->>DB: COMMIT
@@ -97,8 +98,8 @@ sequenceDiagram
     participant A as Competitor A
     participant B as Competitor B
     participant DB as PostgreSQL
-    A->>DB: BEGIN; lock challenge row (SELECT ... FOR UPDATE)
-    B->>DB: BEGIN; SELECT ... FOR UPDATE (waits)
+    A->>DB: BEGIN; optional challenges.lock_for_submission(challenge_id)
+    B->>DB: BEGIN; same lock via challenges (waits) or goes straight to unique claim
     A->>DB: INSERT Solve(A) — ok
     A->>DB: INSERT FirstBlood(A) — unique challenge_id, ok
     A->>DB: INSERT ledger + submission; COMMIT
@@ -174,16 +175,16 @@ sequenceDiagram
     participant LB as leaderboard
     participant DB as PostgreSQL
     A->>API: POST /admin/scoring/adjustments {competitor, challenge, type, delta, reason}
-    API->>API: permission scoring.adjust, not self
+    API->>API: permission scoring.adjust, not self; open transaction (workflow owns it)
     API->>SC: adjust_score(actor, target, delta, type, reason)
-    SC->>SC: validate reason, delta, type, not self, threshold
-    SC->>DB: BEGIN
+    SC->>SC: validate reason, delta, type, not self, threshold, event state
     SC->>DB: read previous total from ledger (never from request)
     SC->>DB: INSERT ScoreLedgerEntry (cause ADMIN_CORRECTION, previous_entry)
-    SC->>LB: refresh_entry(competitor, event) [same tx]
     SC->>DB: INSERT audit entry
-    SC->>DB: COMMIT
     SC-->>API: new ledger entry + new total
+    API->>LB: refresh_entry(competitor, event) [same tx, called by the workflow]
+    LB->>DB: UPDATE LeaderboardEntry
+    API->>DB: COMMIT
     API-->>A: 201
 ```
 

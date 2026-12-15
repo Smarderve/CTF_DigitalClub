@@ -44,7 +44,7 @@ All error responses have one JSON shape:
 | `401` | Not authenticated, session expired, wrong login credentials | `NOT_AUTHENTICATED`, `INVALID_CREDENTIALS`, `SESSION_EXPIRED` |
 | `403` | Authenticated but not permitted (role, permission, ineligible, self-action) | `FORBIDDEN`, `NOT_ELIGIBLE`, `NOT_VERIFIED`, `SELF_ACTION` |
 | `404` | Not found, or existence hidden from this role | `NOT_FOUND`, `NOT_AVAILABLE` |
-| `409` | Conflict with the current state | `COMPETITION_CLOSED`, `ALREADY_SOLVED`, `ALREADY_DECIDED`, `ALREADY_CHECKED_IN`, `INVALID_TRANSITION`, `DUPLICATE_REGISTRATION`, `CAPACITY_EXHAUSTED`, `ALLOCATION_BELOW_RESERVED`, `RESULTS_PUBLISHED` |
+| `409` | Conflict with the current state | `COMPETITION_CLOSED`, `ALREADY_SOLVED`, `ALREADY_DECIDED`, `ALREADY_CHECKED_IN`, `INVALID_TRANSITION`, `DUPLICATE_REGISTRATION`, `EMAIL_ACCOUNT_EXISTS`, `CAPACITY_EXHAUSTED`, `ALLOCATION_BELOW_RESERVED`, `RESULTS_PUBLISHED` |
 | `413` | Request body or upload too large | `PAYLOAD_TOO_LARGE` |
 | `415` | Unsupported content type | `UNSUPPORTED_MEDIA_TYPE` |
 | `422` | Well-formed request fails a domain rule guard | `PUBLISH_GUARD_FAILED`, `TRANSITION_GUARD_FAILED`, `INVALID_ADJUSTMENT`, `CONSISTENCY_CHECK_FAILED` |
@@ -90,6 +90,7 @@ All error responses have one JSON shape:
 | `COMPETITOR_CAPACITY_FULL` | 409 | Competitor seats full | `university`, `guest_available` |
 | `ALL_CAPACITY_FULL` | 409 | Competitor and guest seats full | `university`, `contact_route` |
 | `DUPLICATE_REGISTRATION` | 409 | Email already registered for this event | — |
+| `EMAIL_ACCOUNT_EXISTS` | 409 | Email already belongs to an account; log in and register from the session | — |
 | `DUPLICATE_REGISTRATION_NUMBER` | 409 | Registration number already used at this university | — |
 | `REGISTRATION_NOT_OPEN` | 409 | Event not accepting registrations | `event_state` |
 | `REGISTRATION_NOT_CANCELLABLE` | 409 | Cannot cancel in current state | `current_status` |

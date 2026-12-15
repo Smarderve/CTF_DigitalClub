@@ -28,7 +28,9 @@ When in doubt, the decision register wins.
 4. [User flows](product/USER_FLOWS.md) — how people move through the product.
 5. [Competition lifecycle](product/COMPETITION_LIFECYCLE.md) — states and transitions.
 6. [System architecture](architecture/SYSTEM_ARCHITECTURE.md) — components and trust boundaries.
-7. Then the module documents for the area you will work on.
+7. [Architecture baseline](architecture/ARCHITECTURE_BASELINE.md) — the main technical entry point: what is confirmed, what is recommended pending approval, what is deferred.
+8. [Owner decisions](planning/OWNER_DECISIONS.md) — the open questions that need the project owner, before assuming any answer.
+9. Then the module documents for the area you will work on.
 
 ## Document map
 
@@ -46,6 +48,7 @@ When in doubt, the decision register wins.
 
 | Document | Purpose |
 |---|---|
+| [ARCHITECTURE_BASELINE.md](architecture/ARCHITECTURE_BASELINE.md) | Main technical entry point: confirmed, recommended-pending and deferred items |
 | [SYSTEM_ARCHITECTURE.md](architecture/SYSTEM_ARCHITECTURE.md) | Components, data flow, trust boundaries, optional infrastructure |
 | [FRONTEND_ARCHITECTURE.md](architecture/FRONTEND_ARCHITECTURE.md) | React application structure, routing, state, API client, UI states |
 | [BACKEND_ARCHITECTURE.md](architecture/BACKEND_ARCHITECTURE.md) | Django applications, layering, service boundaries, transactions |
@@ -93,6 +96,10 @@ When in doubt, the decision register wins.
 | [IMPLEMENTATION_PHASES.md](planning/IMPLEMENTATION_PHASES.md) | Ordered phases with entry and exit criteria |
 | [DECISION_REGISTER.md](planning/DECISION_REGISTER.md) | Every open and confirmed decision |
 | [KNOWN_RISKS.md](planning/KNOWN_RISKS.md) | Risks, impact, mitigation, owner |
+| [ARCHITECTURE_REVIEW.md](planning/ARCHITECTURE_REVIEW.md) | Task 03 critical review: findings, fixes, workflow validation |
+| [OWNER_DECISIONS.md](planning/OWNER_DECISIONS.md) | Every open decision for the project owner, grouped by type |
+| [IMPLEMENTATION_READINESS.md](planning/IMPLEMENTATION_READINESS.md) | Readiness status per area (Ready / conditions / Blocked / Deferred) |
+| [ARCHITECTURE_RISK_ASSESSMENT.md](planning/ARCHITECTURE_RISK_ASSESSMENT.md) | Architecture risk register `AR-xx` with mitigations and owner gates |
 
 ### References
 
@@ -128,6 +135,16 @@ Detailed design documents produced after the foundation set. Read them with the 
 | [workflows/SUBMISSION_AND_SCORING_FLOW.md](workflows/SUBMISSION_AND_SCORING_FLOW.md) | Flag submission, transaction integrity, first blood, corrections |
 | [workflows/LEADERBOARD_FLOW.md](workflows/LEADERBOARD_FLOW.md) | Projection updates, ranking, freeze, publication |
 | [workflows/TICKET_AND_CHECKIN_FLOW.md](workflows/TICKET_AND_CHECKIN_FLOW.md) | Ticket issuance, QR boundary, validation, duplicate prevention |
+
+### Architecture review and finalization (Task 03)
+
+| Document | Purpose |
+|---|---|
+| [architecture/ARCHITECTURE_BASELINE.md](architecture/ARCHITECTURE_BASELINE.md) | Concise technical baseline and main entry point; links to all detail |
+| [planning/ARCHITECTURE_REVIEW.md](planning/ARCHITECTURE_REVIEW.md) | Findings F-01 to F-13, consistency cleanup, workflow validation |
+| [planning/OWNER_DECISIONS.md](planning/OWNER_DECISIONS.md) | Owner questions grouped as architecture, competition rules, security/privacy, operations, future |
+| [planning/IMPLEMENTATION_READINESS.md](planning/IMPLEMENTATION_READINESS.md) | Readiness by area and phase, with blocking decisions |
+| [planning/ARCHITECTURE_RISK_ASSESSMENT.md](planning/ARCHITECTURE_RISK_ASSESSMENT.md) | Risks AR-01 to AR-30, priority and residual risks |
 
 ### Architecture decision records
 
@@ -171,7 +188,10 @@ Before you finish a documentation change, verify these terms agree across all fi
 | Scoring | Hybrid fixed and dynamic. Dynamic formula **pending**. |
 | Competition states | `DRAFT`, `SCHEDULED`, `REGISTRATION_OPEN`, `REGISTRATION_CLOSED`, `ACTIVE`, `FROZEN`, `CLOSED`, `RESULTS_PUBLISHED`, `ARCHIVED` |
 | Registration states | `DRAFT`, `SUBMITTED`, `SLOT_RESERVED`, `UNDER_REVIEW`, `APPROVED`, `REJECTED`, `CANCELLED`, `EXPIRED` |
-| Ticket states | `ISSUED`, `VALID`, `CHECKED_IN`, `REVOKED`, `INVALID` |
-| Solve ownership | `Solve` belongs to `scoring`; `submissions` calls `scoring.record_valid_solve()` |
+| Ticket states | Stored lifecycle: `ISSUED`, `VALID`, `CHECKED_IN`, `REVOKED`. `INVALID` is only a validation result, never a stored ticket status. |
+| Solve ownership | `Solve` belongs to `scoring`; `submissions` calls `scoring.record_valid_solve()`, then `leaderboard.refresh_entry()` in the same transaction |
+| Scoring dependency rule | `scoring` imports neither `challenges` nor `leaderboard`; it receives a `ChallengeScoringInfo` value object. `audit` imports no domain app. |
+| Account activation | On email verification, or audited admin force-activate (`participant.manage`); approval does not bypass verification |
+| Existing account on registration | Anonymous `POST /registrations` with an account email returns `409 EMAIL_ACCOUNT_EXISTS`; log in and submit from the session |
 | Authorization model | Permission grants (`administrator_permissions`) with role bundles; roles are presets, not the check |
 | Decision records | Every proposed/approved technical decision has an ADR in `docs/decisions/`; open decisions are `D-xx` in the register |

@@ -82,7 +82,7 @@ flowchart TD
     L --> M[Applicant verifies email]
     M --> N[Administrator review queue]
     N --> O{Decision}
-    O -->|Approve| P[status APPROVED, account ACTIVE,<br/>ticket issued, notification sent]
+    O -->|Approve| P[status APPROVED, ticket issued,<br/>notification sent, account ACTIVE<br/>after email verification or admin force]
     O -->|Reject| Q[status REJECTED, seat released,<br/>reason recorded and shown]
 ```
 
@@ -134,7 +134,7 @@ An administrator may approve without a document verification only if the event c
 | Idempotency | A decision on an already-decided registration is refused with `409`, unless an authorised override is used with an audit reason. |
 | Self-decision | No administrator may decide their own registration. |
 | Batch actions | Allowed for approval only, with a confirmation that lists every affected registration. |
-| Effects of approval | Status changes, account becomes `ACTIVE`, ticket issued, notification sent, audit entry written. All in one transaction, with the notification queued after commit. |
+| Effects of approval | Status changes to `APPROVED`, ticket issued, notification sent, audit entry written. All in one transaction, with the notification queued after commit. Approval **does not** activate the account: the account becomes `ACTIVE` when the owner verifies the email, or when an administrator with `participant.manage` force-activates after an identity check (audited). |
 | Effects of rejection | Status changes, seat released atomically, ticket invalidated if one existed, notification with reason, audit entry. |
 
 ## 9. Capacity interaction

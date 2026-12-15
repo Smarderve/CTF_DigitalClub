@@ -80,7 +80,7 @@ A document should be readable by as few people as possible and for as short a ti
 
 ## 6. Retention
 
-Retention periods below are a **proposal**; the final periods need owner and club approval.
+Retention periods below are a **proposal** (D-15 in [OWNER_DECISIONS.md](../planning/OWNER_DECISIONS.md)); the final periods need owner and club approval.
 
 | Data | Proposed retention | Reason |
 |---|---|---|

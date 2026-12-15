@@ -56,7 +56,7 @@ Numbered requirements. Each has an ID used by other documents. Use these IDs in 
 | FR-EVENT-02 | The backend rejects operations that are not valid for the current state, regardless of what the client sends. | R |
 | FR-EVENT-03 | Start and end times are enforced on the server. A countdown in the frontend is a display feature, not a control. | R |
 | FR-EVENT-04 | After the competition closes, no new flag submission is accepted. | R |
-| FR-EVENT-05 | The event has an optional scoreboard freeze window; whether it is used is part of competition configuration. | P |
+| FR-EVENT-05 | The event has an optional scoreboard freeze window; whether it is used is part of competition configuration (see D-14). | P |
 | FR-EVENT-06 | State transitions that affect competitors are recorded in the audit log with the acting administrator. | R |
 
 ### 1.5 Challenges (`CHAL`)

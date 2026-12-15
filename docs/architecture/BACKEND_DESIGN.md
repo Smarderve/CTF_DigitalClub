@@ -140,7 +140,7 @@ Model field details are in the [data dictionary](../database/DATA_DICTIONARY.md)
 
 **Exposed API:** `/api/v1/universities*`, `/api/v1/admin/universities*`, `/api/v1/admin/universities/{id}/allocations`.
 
-**Depends on:** `audit`, `events` (for registration state checks only where relevant).
+**Depends on:** `audit` only. `universities` does not check event state; `registrations` checks the registration window before calling `reserve_slot()`.
 
 **Must not control:** registration records or decisions.
 
@@ -161,7 +161,8 @@ Model field details are in the [data dictionary](../database/DATA_DICTIONARY.md)
 - One registration per `(event, user)`. A competitor registration requires a university, a university registration number and the event's required fields (field list is D-05).
 - One competitor registration number per `(event, university)`, enforced by a unique constraint on a normalised value.
 - On submit: validate fields → call `universities.reserve_slot()` inside the transaction → create the registration in `SLOT_RESERVED` (then `UNDER_REVIEW` when queued). If competitor capacity is full, the service returns a typed outcome so the API can offer guest registration; if guest capacity is also full, it returns the contact message.
-- Approve: `registration.decide` permission, not the owner, not already decided; sets `APPROVED`, activates the account state transition, creates the ticket in the same transaction, queues the notification after commit.
+- Anonymous submission with an email that already belongs to an account is refused with `EMAIL_ACCOUNT_EXISTS`: the applicant must log in and submit the registration from their session (the body then omits the password). This stops one person attaching an application to another person's account.
+- Approve: `registration.decide` permission, not the owner, not already decided; sets `APPROVED`, creates the ticket in the same transaction and queues the notification after commit. Approval **does not** bypass email verification: the account stays `PENDING_VERIFICATION` until the owner verifies the email; an administrator with `participant.manage` may force-activate after an identity check, with an audit entry.
 - Reject: mandatory reason; releases the slot atomically with the status change; revokes any ticket.
 - Cancel: allowed per D-07; release and ticket revocation are atomic with the state change.
 - Expiry: a management command or scheduled task moves stale `SLOT_RESERVED`/`UNDER_REVIEW` rows to `EXPIRED` through the same release path (only if D-07 confirms an expiry window).
@@ -205,7 +206,7 @@ Model field details are in the [data dictionary](../database/DATA_DICTIONARY.md)
 
 **Exposed API:** `/api/v1/challenges*` (role-selected shape), attachment, hint endpoints; admin challenge, file, flag and hint endpoints.
 
-**Depends on:** `events`, `accounts`/`registrations` (via the actor's resolved role), `scoring` (hint cost only), `audit`.
+**Depends on:** `events`, `scoring` (hint cost only, if D-06 approves cost hints), `leaderboard` (refresh after a hint cost, same transaction), `audit`. The actor's role is resolved by the caller/API layer, not by importing `registrations`.
 
 **Must not control:** score awards, solve records, submission attempts. It exposes `challenge_is_open(challenge, event)` and `match_flag()` to `submissions`.
 
@@ -225,7 +226,7 @@ Model field details are in the [data dictionary](../database/DATA_DICTIONARY.md)
 
 - Accepted body is exactly `{ "challenge": "<slug>", "flag": "<string>" }`. Any other field returns `400 UNEXPECTED_FIELD`; the identity comes from the session.
 - Pipeline order (all fail-closed): authenticated → account `ACTIVE` → event role `COMPETITOR` with `APPROVED` registration → event accepting submissions → server time within the deadline → challenge available → rate limit passed → not already solved → compare flag → transactional write.
-- On a correct new solve, one transaction covers: call `scoring.record_valid_solve()` (which creates the `Solve` row, writes the ledger entry, claims first blood and refreshes the projection) and record the submission as `CORRECT`. `Solve` belongs to `scoring`, so `submissions` never writes it directly.
+- On a correct new solve, one transaction covers: call `scoring.record_valid_solve()` (which creates the `Solve` row, writes the ledger entry and claims first blood), call `leaderboard.refresh_entry()` and record the submission as `CORRECT`. `submissions` owns the transaction and the projection refresh; `Solve` belongs to `scoring`, so `submissions` never writes it directly.
 - If the unique constraint on `Solve` is violated (concurrent duplicate), the loser receives `ALREADY_SOLVED` with no points.
 - Invalid attempts are recorded with outcome `INCORRECT` or the applicable refusal outcome. A stored submitted value is hashed or truncated and never stored in plaintext when it was correct.
 - Submission response never reveals the expected flag, its length, prefix or closeness.
@@ -235,7 +236,7 @@ Model field details are in the [data dictionary](../database/DATA_DICTIONARY.md)
 
 **Exposed API:** `POST /api/v1/submissions`, `GET /api/v1/submissions/{id}`, `/api/v1/me/submissions`, `/api/v1/admin/submissions*`.
 
-**Depends on:** `accounts`, `registrations` (role and approval), `events` (state, deadline), `challenges` (availability, `match_flag`), `scoring` (`has_solve`, `record_valid_solve`), `audit` (abuse events at threshold).
+**Depends on:** `accounts`, `registrations` (role and approval), `events` (state, deadline), `challenges` (availability, `match_flag`, `scoring_info`), `scoring` (`has_solve`, `record_valid_solve`), `leaderboard` (`refresh_entry` in the same transaction), `audit` (abuse events at threshold).
 
 **Must not control:** scoring rules, challenge flags, event state. It calls `challenges.match_flag()` and `scoring.record_valid_solve()`; it does not read `ChallengeFlag` or write `ScoreLedgerEntry` or `Solve` itself.
 
@@ -261,14 +262,16 @@ Model field details are in the [data dictionary](../database/DATA_DICTIONARY.md)
 - A consistency check rebuilds totals from the ledger and compares them with the projection; it runs on demand, before each results publication and after bulk corrections.
 - Hint costs (if D-06 approves them) are posted as `HINT` ledger entries through the same ledger path.
 
-- `record_valid_solve(actor, challenge, event, submitted_at) -> SolveResult` is the single entry point used by `submissions` inside the submission transaction. It creates the `Solve` row (unique `(challenge, user)`), calculates the value, writes the `ScoreLedgerEntry`, calls `claim_first_blood()` and refreshes the leaderboard projection. It returns the solve, points awarded, new total and first-blood flag.
+- `record_valid_solve(actor, challenge_id, event_id, scoring_info, submitted_at) -> SolveResult` is the single entry point used by `submissions` inside the submission transaction. `scoring_info` is a plain `ChallengeScoringInfo` value object (mode, base points, minimum points, strategy key, parameters, solve count before this solve) supplied by the caller from `challenges.scoring_info()`. It creates the `Solve` row (unique `(challenge, user)`), calculates the value, writes the `ScoreLedgerEntry` and calls `claim_first_blood()`. It returns the solve, points awarded, new total and first-blood flag. It **does not** refresh the leaderboard; the caller calls `leaderboard.refresh_entry()` in the same transaction.
+- `scoring` does not import `challenges` or `leaderboard`. The database FK to `challenges` is a schema relationship only (see [MODULE_DEPENDENCIES.md](MODULE_DEPENDENCIES.md) M12).
 
-**Services owned:** `record_valid_solve(...)`, `claim_first_blood(challenge, solve) -> bool`, `adjust_score(actor, target_user, challenge_or_event, delta, entry_type, reason, second_approver=None)`, `get_total(user, event)`, `get_ledger(user, event)`, `list_first_bloods(event)`, `calculate_challenge_value(challenge, solve_count) -> int`, `run_consistency_check(event)`, `set_rule(actor, event, challenge, mode, params)`.
+**Services owned:** `record_valid_solve(...)`, `post_hint_cost(...)` (only if D-06 approves cost hints), `claim_first_blood(challenge_id, solve) -> bool`, `adjust_score(actor, target_user, challenge_or_event, delta, entry_type, reason, second_approver=None)`, `get_total(user, event)`, `get_ledger(user, event)`, `list_first_bloods(event)`, `calculate_challenge_value(scoring_info, solve_count) -> int`, `run_consistency_check(event)`, `set_rule(actor, event, challenge, mode, params)`.
 
 #### 3.7.1 Pluggable scoring strategy
 
 ```text
-ScoreStrategy.calculate(base_points, params, solve_count_before) -> int
+ScoreStrategy.calculate(config: ChallengeScoringInfo, solve_count_before) -> int
+# config: base_points, minimum_points, strategy_key, params, solve_count_before
 ```
 
 - The strategy interface is selected by `ScoringRule.strategy_key` (for example `fixed`, `linear_decay`, `logarithmic_decay`, `exponential_decay`).
@@ -280,9 +283,9 @@ ScoreStrategy.calculate(base_points, params, solve_count_before) -> int
 
 **Exposed API:** `/api/v1/scoring/challenges/{slug}`, `/api/v1/admin/scoring/*`, `/api/v1/me/score`, `/api/v1/me/solves`.
 
-**Depends on:** `events`, `challenges` (values and solve counts), `accounts`, `audit`.
+**Depends on:** `events`, `audit`. It receives challenge ids and a `ChallengeScoringInfo` value object from the caller; it does not import `challenges` or `leaderboard`.
 
-**Must not control:** whether a flag is correct (it receives an already-validated solve), ranking order (that is `leaderboard`), challenge availability.
+**Must not control:** whether a flag is correct (it receives an already-validated solve), ranking order (that is `leaderboard`), challenge availability, projection refresh (the caller refreshes in the same transaction).
 
 **Security notes:** ledger is append-only; adjustments are permission-checked and audited; no client-supplied points or totals. Flags never enter scoring.
 
@@ -360,11 +363,11 @@ ScoreStrategy.calculate(base_points, params, solve_count_before) -> int
 - Append-only: no update or delete path in the application. Database role for the application does not have `DELETE` on this table in production settings (recommended).
 - Read requires `audit.read`. Exports are audited.
 
-**Services owned:** `record(...)`, `list_entries(actor, filters, pagination)`, `export_entries(actor, filters)`.
+**Services owned:** `record(actor_id, actor_role, action_code, target, before, after, reason, request_meta, outcome)`, `list_entries(actor, filters, pagination)`, `export_entries(actor, filters)`.
 
 **Exposed API:** `/api/v1/admin/audit`.
 
-**Depends on:** `accounts` (actor reference only). Nothing else.
+**Depends on:** nothing. `record()` takes `actor_id` and `actor_role` as plain values, so `audit` imports no domain application.
 
 **Must not control:** business decisions. It only records them.
 
@@ -399,9 +402,10 @@ If a rule appears in two applications, one copy is wrong. Remove it and call the
 | Operation | Transaction owner | Modules touched inside the transaction |
 |---|---|---|
 | Submit registration | `registrations` | `registrations`, `universities` (reserve), then `accounts` (create pending account) |
-| Approve registration | `registrations` | `registrations`, `accounts` (activation), `registrations` ticket issue, `audit` |
-| Submit flag | `submissions` | `submissions`, `scoring` (solve, ledger, first blood), `leaderboard` (projection via `scoring`), optionally `audit` |
-| Adjust score | `scoring` | `scoring`, `leaderboard`, `audit` |
+| Approve registration | `registrations` | `registrations`, `registrations` ticket issue, `audit`. Account activation is separate: it happens when the owner verifies the email (or an admin force-activates with audit) |
+| Submit flag | `submissions` | `submissions`, `scoring` (solve, ledger, first blood), `leaderboard` (projection refresh called by `submissions`), optionally `audit` |
+| Adjust score | `administration` adjustment workflow | `scoring` (ledger entry, audit), `leaderboard` (projection refresh called by the workflow), `events` (state check) |
+| Hint cost (if D-06 approves) | `challenges.unlock_hint` | `challenges`, `scoring` (HINT ledger entry), `leaderboard` (refresh) |
 | Check in ticket | `registrations` | `registrations`, `audit` |
 | Publish results | `leaderboard` | `leaderboard`, `events` (state transition delegated), `audit` |
 

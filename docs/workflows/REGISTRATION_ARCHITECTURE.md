@@ -12,7 +12,7 @@ The end-to-end registration workflow: competitor and guest registration, slot re
 flowchart LR
     A[Applicant] -->|submits| R[Registration]
     R -->|reserves| UA[UniversityAllocation counter]
-    R -->|creates/activates| U[User account]
+    R -->|creates / references| U[User account]
     R -->|reviewed by| V[RegistrationVerification]
     R -->|decided| T[Ticket on approval]
     R -->|audited| AUD[AuditLog]
@@ -72,7 +72,7 @@ sequenceDiagram
 
 1. Shape validation (field format) happens in the serialiser. Capacity, uniqueness and state are checked in the service.
 2. The reservation and the registration insert are in **one transaction**. The account creation for a new email is in the same transaction; the verification email is sent after commit.
-3. If the applicant's email already has an account, that account is referenced, not re-created; the registration still needs a confirmed identity. If the account exists with an unverified email, the flow resumes verification.
+3. If the applicant's email already has an account and the request is **anonymous** (no session), return `409 EMAIL_ACCOUNT_EXISTS`: the applicant logs in and submits the registration from their session; the body then omits the password. Account creation and password verification are never combined into one anonymous request. A logged-in user without a registration references their own account without re-creating it. If the account's email is still unverified, the flow resumes verification.
 4. If the applicant already has a registration for this event, return `409 DUPLICATE_REGISTRATION` (no silent overwrite).
 5. A competitor registration number already used for `(event, university)` returns `409 DUPLICATE_REGISTRATION_NUMBER`.
 6. A failed reservation leaves no partial registration.
@@ -135,7 +135,7 @@ sequenceDiagram
     REG->>DB: SELECT registration FOR UPDATE
     alt APPROVED
         REG->>DB: UPDATE registration status = APPROVED
-        REG->>ACC: activate account (email verified or admin force)
+        Note over REG,ACC: approval does not bypass email verification; account ACTIVE only after verify_email or audited admin force-activate
         REG->>DB: INSERT ticket (ISSUED, opaque reference, same tx)
         REG->>DB: INSERT RegistrationVerification / audit entry
     else REJECTED
@@ -154,6 +154,7 @@ Rules:
 
 - Verification is recorded separately from the decision; the verifier and the approver can be different people.
 - Decision requires `registration.decide`; self-decision is refused.
+- Approval does not activate an unverified account. The account becomes `ACTIVE` on email verification, or an administrator with `participant.manage` force-activates after an identity check (audited). The ticket is issued on approval regardless of email verification state, and check-in still requires the ticket's registration to be `APPROVED`.
 - A decision on an already-decided registration returns `409 ALREADY_DECIDED` unless the audited override path is used with a reason.
 - Batch approval calls the same service per item; each item has its own audit entry and the confirmation lists every affected application.
 

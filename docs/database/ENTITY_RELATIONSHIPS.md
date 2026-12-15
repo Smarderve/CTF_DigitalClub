@@ -249,10 +249,11 @@ erDiagram
     }
     FIRST_BLOODS {
         bigint id PK
-        bigint challenge_id FK_UK
+        bigint challenge_id FK "partial UQ where voided_at IS NULL"
         bigint user_id FK
-        bigint solve_id FK_UK
+        bigint solve_id FK "UQ"
         timestamptz achieved_at
+        timestamptz voided_at "nullable"
     }
     SCORE_ADJUSTMENTS {
         bigint id PK
@@ -277,7 +278,7 @@ erDiagram
 |---|---|---|
 | `challenges` → `solves` | 1 : N | Unique `(challenge_id, user_id)` on `solves` |
 | `solves` → `score_ledger_entries` | 1 : 1 for the award | The solve stores its award ledger entry; later corrections are new ledger rows referencing the previous one |
-| `challenges` → `first_bloods` | 1 : 1 | Unique `(challenge_id)` |
+| `challenges` → `first_bloods` | 1 : 1 active (history may hold a voided row) | Partial unique `(challenge_id)` where `voided_at IS NULL` |
 | `solves` → `first_bloods` | 1 : 0..1 | A solve wins at most one first blood |
 | `users` → `score_ledger_entries` | 1 : N | Sum of `points_delta` is the score |
 | `score_ledger_entries` → `score_adjustments` | 1 : 0..1 | Optional workflow metadata; ledger is the authority |
@@ -285,7 +286,7 @@ erDiagram
 | `challenge_flags` → challenge content | 1 : N | At least one active flag before a challenge becomes available |
 | `submissions` | N per user per challenge | Attempt log, no uniqueness; every attempt recorded |
 
-**Ownership note:** `solves` belongs to `scoring`. `submissions` calls `scoring.record_valid_solve()`, which creates the solve inside the submission transaction. `leaderboard` reads solves and ledger entries through `scoring` selectors.
+**Ownership note:** `solves` belongs to `scoring`. `submissions` calls `scoring.record_valid_solve()`, which creates the solve inside the submission transaction, and then `submissions` calls `leaderboard.refresh_entry()` in the same transaction. `leaderboard` reads solves and ledger entries through `scoring` selectors; `scoring` does not import `leaderboard` (see [MODULE_DEPENDENCIES.md](../architecture/MODULE_DEPENDENCIES.md) §2.1).
 
 **Correction chain:** `previous_entry_id` links a correction to the entry it corrects (or to the latest entry for the same target). It does not replace the old row. A `REVERSAL` entry points at the original award; a later `ADJUSTMENT` can point at the reversal.
 

@@ -63,6 +63,8 @@ Read the documents that cover your change. Do not start from code alone.
 | Frontend design | [docs/architecture/FRONTEND_DESIGN.md](docs/architecture/FRONTEND_DESIGN.md) |
 | Data model | [docs/architecture/DATABASE_DESIGN.md](docs/architecture/DATABASE_DESIGN.md), [docs/database/DATABASE_ARCHITECTURE.md](docs/database/DATABASE_ARCHITECTURE.md), [docs/database/DATA_INTEGRITY_RULES.md](docs/database/DATA_INTEGRITY_RULES.md), [docs/database/DATA_DICTIONARY.md](docs/database/DATA_DICTIONARY.md) |
 | Authentication or authorization mechanism | [docs/security/AUTHENTICATION_DESIGN.md](docs/security/AUTHENTICATION_DESIGN.md), [docs/security/AUTHORIZATION_DESIGN.md](docs/security/AUTHORIZATION_DESIGN.md), [docs/security/SECURITY_BOUNDARIES.md](docs/security/SECURITY_BOUNDARIES.md) |
+| Start technical work — what is confirmed versus pending | [docs/architecture/ARCHITECTURE_BASELINE.md](docs/architecture/ARCHITECTURE_BASELINE.md) |
+| An owner decision that is still open | [docs/planning/OWNER_DECISIONS.md](docs/planning/OWNER_DECISIONS.md), [docs/planning/DECISION_REGISTER.md](docs/planning/DECISION_REGISTER.md) |
 | A design decision or change to one | [docs/decisions/](docs/decisions/) (ADRs) and [docs/planning/DECISION_REGISTER.md](docs/planning/DECISION_REGISTER.md) |
 | Tests | [docs/development/TESTING_STRATEGY.md](docs/development/TESTING_STRATEGY.md) |
 
@@ -116,7 +118,7 @@ Documentation is the project's source of truth. When an implementation decision 
 3. If you add a new open question, add it to the decision register with a new `D-xx` ID.
 4. Never mark a recommendation as a confirmed requirement. Never describe an unimplemented feature as done.
 5. Write or update an ADR in [docs/decisions/](docs/decisions/) when you make or change a technical decision. A pending ADR is not an approved decision; only the project owner can change it to `Accepted`.
-6. Keep the two rule owners intact: `scoring` owns `Solve`, the ledger and first blood; `submissions` owns only the attempt log and calls `scoring.record_valid_solve()`. Do not add rules to views, serialisers or signals.
+6. Keep the rule owners intact: `scoring` owns `Solve`, the ledger and first blood; `submissions` owns only the attempt log and calls `scoring.record_valid_solve()`, then `leaderboard.refresh_entry()` in the same transaction. `scoring` imports neither `leaderboard` nor `challenges`; `audit` imports no domain app. Do not add rules to views, serialisers or signals. Any new ledger-mutating path must be added to the closed list in [MODULE_DEPENDENCIES.md](docs/architecture/MODULE_DEPENDENCIES.md) §2.1.
 
 ## 12. Reporting
 

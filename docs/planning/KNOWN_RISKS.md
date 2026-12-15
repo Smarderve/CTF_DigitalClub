@@ -35,7 +35,7 @@ Risks that can stop the project or damage a competition. Each risk has an owner 
 
 ### R-01 — Open decisions block the build
 
-**Why it matters:** 13 decisions are open (see [DECISION_REGISTER.md](DECISION_REGISTER.md)). Phase 1 needs D-01 and D-02; Phase 3 needs D-05 and D-07; Phase 6 needs D-03; Phase 7 needs D-04, D-08 and D-13; Phase 8 needs D-11; Phase 9 needs D-10.
+**Why it matters:** 15 decisions are open (see [DECISION_REGISTER.md](DECISION_REGISTER.md) and [OWNER_DECISIONS.md](OWNER_DECISIONS.md)). Phase 1 needs D-01 and D-02; Phase 3 needs D-05 and D-07; Phase 6 needs D-03; Phase 7 needs D-04, D-08 and D-13; Phase 8 needs D-11; Phase 9 needs D-10.
 
 **Mitigation:** owner reviews the decision register before Phase 1 starts. Agents build around open decisions only where the documentation says the design allows it. An agent never closes a decision.
 

@@ -137,7 +137,7 @@ Backstops:
 | Registration rejected / cancelled / expired | Active ticket set `REVOKED` automatically in the same transaction | Confirmed |
 | Re-approval after reversal | New ticket issued | Confirmed |
 | Administrative revoke | `ticket.manage`, mandatory reason, ticket `REVOKED`, audited | Confirmed action; who/may may be confirmed with D-10 |
-| Administrative reissue | New ticket row with new reference, old set `REVOKED`, `replacement_of_id` links them; old check-in history kept | Recommended; D-11 decides whether a used ticket can be reissued |
+| Administrative reissue | Same transaction: old ticket set `REVOKED` **first**, then new ticket row inserted with new reference and `replacement_of_id` linking them; old check-in history kept. Revoking first keeps the partial unique index on active `(event, registration)` satisfied (INT-61/INT-67) | Recommended; D-11 decides whether a used ticket can be reissued |
 | Reissue of a checked-in ticket | Refused with `409` unless D-11 explicitly allows it | Pending D-11 |
 
 ---

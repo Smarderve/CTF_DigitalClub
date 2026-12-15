@@ -215,7 +215,7 @@ Constants `5`, `10` and "unlimited" exist only in the event creation template an
 | `event_id` | bigint | N | FK events, IX | — | Internal | System |
 | `registration_id` | bigint | N | FK registrations, partial UK `(event_id, registration_id)` where status in (`ISSUED`, `VALID`, `CHECKED_IN`) | One active ticket per registration | Internal | System |
 | `reference` | text | N | UK | Random ≥ 128-bit URL-safe string; opaque; the only QR payload content (plus optional HMAC) | Confidential | Immutable |
-| `status` | text | N | CHECK in (`ISSUED`, `VALID`, `CHECKED_IN`, `REVOKED`, `INVALID`) | Only via services | Confidential | System |
+| `status` | text | N | CHECK in (`ISSUED`, `VALID`, `CHECKED_IN`, `REVOKED`); `INVALID` is never persisted by a normal transition — it is only a check-in validation result for an unresolvable or unapproved reference | Only via services; stored ticket rows move only between the four lifecycle states | Confidential | System |
 | `issued_at` | timestamptz | N | — | Same transaction as approval | Internal | System |
 | `first_viewed_at` | timestamptz | Y | — | Sets `VALID` on first view | Internal | System |
 | `checked_in_at` | timestamptz | Y | — | Set once; condition for check-in update | Confidential | System |
@@ -403,7 +403,7 @@ No read serialiser exists for this table for any role. The admin API returns onl
 | Field | Type | Null | Key / constraint | Validation | Sensitivity | Editable |
 |---|---|---|---|---|---|---|
 | `id` | bigint | N | PK | — | Internal | System |
-| `challenge_id` | bigint | N | FK challenges, **UK** | Exactly one first blood per challenge | Public | System |
+| `challenge_id` | bigint | N | FK challenges, **partial UK where `voided_at IS NULL`** | At most one active first blood per challenge; voided history kept | Public | System |
 | `user_id` | bigint | N | FK users | — | Public per D-13 | System |
 | `solve_id` | bigint | N | FK solves, UK | The winning solve | Internal | System |
 | `achieved_at` | timestamptz | N | — | Same as the winning solve time | Public | System |

@@ -185,11 +185,11 @@ sequenceDiagram
     CH-->>SUB: true | false
     alt correct
         SUB->>DB: BEGIN
-        SUB->>SC: record_solve + award_solve + claim_first_blood
+        SUB->>SC: record_valid_solve(actor, challenge_id, event_id, scoring_info)
         SC->>DB: INSERT Solve (unique challenge,user)
         SC->>DB: INSERT ScoreLedgerEntry (points, context)
         SC->>DB: INSERT FirstBlood ... WHERE not exists
-        SC->>LB: refresh_entry(user, event) [same tx]
+        SUB->>LB: refresh_entry(user, event) [same tx, called by submissions]
         LB->>DB: UPDATE LeaderboardEntry
         SUB->>DB: INSERT Submission CORRECT
         SUB->>DB: COMMIT

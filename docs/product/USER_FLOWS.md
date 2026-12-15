@@ -24,7 +24,7 @@ flowchart TD
     L --> M[status = UNDER_REVIEW]
     J --> N[Administrator reviews application<br/>and identity document]
     M --> N
-    N -->|Approved| O[status = APPROVED<br/>account ACTIVE<br/>ticket issued]
+    N -->|Approved| O[status = APPROVED<br/>ticket issued<br/>account ACTIVE after email verification]
     N -->|Rejected| P[status = REJECTED<br/>slot released<br/>reason shown to applicant]
     O --> Q[Notification to applicant]
     P --> Q
@@ -35,7 +35,7 @@ flowchart TD
 - The applicant never chooses to "skip" the capacity check.
 - A slot is reserved **before** the review, so that the university cannot be oversold while applications wait.
 - Review happens on a queue ordered by submission time, unless an administrator filters the queue.
-- Approval activates the account and issues the ticket. Rejection releases the reservation.
+- Approval issues the ticket. The account becomes `ACTIVE` when the applicant verifies the email (or an administrator force-activates with an audit entry); approval does not bypass email verification. Rejection releases the reservation.
 - The applicant can log in and see the status at each step, but cannot use participant features until approval.
 - Cancellation and expiry of stale reservations are open (D-07).
 
