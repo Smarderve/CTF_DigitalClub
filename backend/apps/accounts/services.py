@@ -1,0 +1,700 @@
+"""Account, authentication, MFA and administrator-permission services.
+
+All rules live here; views and serializers only translate HTTP.
+"""
+
+import io
+import logging
+from datetime import timedelta
+
+import qrcode
+import qrcode.image.svg
+from django.conf import settings
+from django.contrib.auth import login as django_login
+from django.contrib.auth import logout as django_logout
+from django.contrib.auth import update_session_auth_hash
+from django.contrib.auth.hashers import check_password, make_password
+from django.contrib.auth.password_validation import validate_password
+from django.core import signing
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from apps.accounts import mfa as mfa_utils
+from apps.accounts.models import (
+    LoginAttempt,
+    PermissionGrant,
+    RoleAssignment,
+    User,
+    normalize_registration_number,
+)
+from apps.accounts.roles import ALL_PERMISSION_CODES, ROLE_BUNDLES, PermissionCode, RoleName
+from apps.audit import services as audit
+from apps.audit.models import AuditLog
+from apps.events.models import Event
+from apps.universities.models import University
+from common.exceptions import ApiError
+
+logger = logging.getLogger("apps.accounts")
+MFA_CHALLENGE_SALT = "kiut-ctf.mfa.challenge"
+MFA_CHALLENGE_MAX_AGE = 10 * 60
+_DUMMY_HASH = make_password("dummy-password-for-timing-equalisation")
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _normalize_email(email: str) -> str:
+    return (email or "").strip().lower()
+
+
+def _identifier_hash(email: str) -> str:
+    return audit.hash_identifier("email:" + _normalize_email(email))
+
+
+def _ip_hash(ip: str) -> str:
+    if not ip:
+        return ""
+    return audit.hash_identifier("ip:" + ip)
+
+
+def _client_ip(request) -> str:
+    return audit.client_ip(getattr(request, "_request", request))
+
+
+def _record_attempt(email: str, ip: str, outcome: str) -> None:
+    identifier = _identifier_hash(email)
+    iph = _ip_hash(ip)
+    LoginAttempt.objects.create(identifier_hash=identifier, ip_hash=iph, outcome=outcome)
+    if outcome == LoginAttempt.Outcome.SUCCESS:
+        LoginAttempt.objects.filter(identifier_hash=identifier).exclude(
+            outcome=LoginAttempt.Outcome.SUCCESS
+        ).delete()
+
+
+def _throttle_remaining(email: str, ip: str, now) -> int:
+    window_start = now - timedelta(seconds=settings.LOGIN_FAILURE_WINDOW_SECONDS)
+    identifier = _identifier_hash(email)
+    identifier_failures = LoginAttempt.objects.filter(
+        identifier_hash=identifier,
+        outcome=LoginAttempt.Outcome.INVALID_CREDENTIALS,
+        created_at__gte=window_start,
+    ).count()
+    if identifier_failures >= settings.LOGIN_MAX_FAILURES:
+        return settings.LOGIN_LOCKOUT_SECONDS
+    if ip:
+        ip_failures = LoginAttempt.objects.filter(
+            ip_hash=_ip_hash(ip),
+            outcome=LoginAttempt.Outcome.INVALID_CREDENTIALS,
+            created_at__gte=window_start,
+        ).count()
+        if ip_failures >= settings.LOGIN_MAX_FAILURES * 4:
+            return settings.LOGIN_LOCKOUT_SECONDS
+    return 0
+
+
+def _validate_password_or_error(password: str, user: User, field: str = "password") -> None:
+    try:
+        validate_password(password, user=user)
+    except DjangoValidationError as exc:
+        raise ApiError(
+            "VALIDATION_ERROR",
+            "Some fields are invalid.",
+            400,
+            {"fields": {field: list(exc.messages)}},
+        )
+
+
+# ---------------------------------------------------------------------------
+# Registration
+# ---------------------------------------------------------------------------
+
+@transaction.atomic
+def register_user(
+    *,
+    audience: str,
+    full_name: str,
+    email: str,
+    password: str,
+    university: University,
+    registration_number: str = "",
+    consent: bool,
+    request=None,
+) -> User:
+    if audience not in (User.AccountCategory.COMPETITOR, User.AccountCategory.GUEST):
+        raise ApiError(
+            "VALIDATION_ERROR",
+            "Some fields are invalid.",
+            400,
+            {"fields": {"audience": ["Choose competitor or guest."]}},
+        )
+    if not consent:
+        raise ApiError(
+            "VALIDATION_ERROR",
+            "Some fields are invalid.",
+            400,
+            {"fields": {"consent": ["You must accept the privacy notice and consent to register."]}},
+        )
+    email = _normalize_email(email)
+    full_name = (full_name or "").strip()
+    university = University.objects.filter(pk=getattr(university, "pk", university), active=True).first()
+    if university is None:
+        raise ApiError(
+            "VALIDATION_ERROR",
+            "Some fields are invalid.",
+            400,
+            {"fields": {"university": ["Choose an active university."]}},
+        )
+
+    registration_number = (registration_number or "").strip()
+    if audience == User.AccountCategory.COMPETITOR:
+        if not registration_number:
+            raise ApiError(
+                "VALIDATION_ERROR",
+                "Some fields are invalid.",
+                400,
+                {"fields": {"registration_number": ["Enter your student ID or registration number."]}},
+            )
+        if not normalize_registration_number(registration_number):
+            raise ApiError(
+                "VALIDATION_ERROR",
+                "Some fields are invalid.",
+                400,
+                {"fields": {"registration_number": ["Enter a valid student ID or registration number."]}},
+            )
+    else:
+        registration_number = ""
+
+    if User.objects.filter(email=email).exists():
+        raise ApiError(
+            "EMAIL_ACCOUNT_EXISTS",
+            "An account with this email address already exists. Log in or reset your password.",
+            409,
+        )
+
+    candidate = User(
+        email=email,
+        full_name=full_name,
+        university=university,
+        account_category=audience,
+    )
+    _validate_password_or_error(password, candidate)
+
+    now = timezone.now()
+    try:
+        with transaction.atomic():
+            user = User.objects.create_user(
+                email=email,
+                password=password,
+                full_name=full_name,
+                account_category=audience,
+                account_status=User.AccountStatus.ACTIVE,
+                university=university,
+                registration_number=registration_number,
+                registration_number_normalized=normalize_registration_number(registration_number),
+                consent_accepted=True,
+                consent_accepted_at=now,
+                consent_version=settings.CONSENT_VERSION,
+                is_active=True,
+            )
+    except IntegrityError:
+        if User.objects.filter(email=email).exists():
+            raise ApiError(
+                "EMAIL_ACCOUNT_EXISTS",
+                "An account with this email address already exists. Log in or reset your password.",
+                409,
+            )
+        raise ApiError(
+            "VALIDATION_ERROR",
+            "Some fields are invalid.",
+            400,
+            {"fields": {"registration_number": ["This registration number is already registered at this university."]}},
+        )
+
+    audit.record(
+        actor=user,
+        action_code="auth.register",
+        target_type="user",
+        target_id=user.pk,
+        request=request,
+        after={"account_category": audience, "university_id": university.pk},
+        outcome=AuditLog.Outcome.SUCCESS,
+    )
+    return user
+
+
+# ---------------------------------------------------------------------------
+# Login / sessions / MFA
+# ---------------------------------------------------------------------------
+
+def _make_mfa_challenge(user: User) -> str:
+    payload = {"uid": user.pk, "hash": user.get_session_auth_hash()[:16]}
+    return signing.dumps(payload, salt=MFA_CHALLENGE_SALT, compress=True)
+
+
+def resolve_mfa_challenge(challenge_token: str) -> User:
+    try:
+        payload = signing.loads(
+            challenge_token, salt=MFA_CHALLENGE_SALT, max_age=MFA_CHALLENGE_MAX_AGE
+        )
+    except signing.BadSignature:
+        raise ApiError(
+            "INVALID_CHALLENGE",
+            "The verification session has expired. Log in again.",
+            400,
+        )
+    user = User.objects.filter(pk=payload.get("uid")).first()
+    if user is None or not user.is_active or user.account_status != User.AccountStatus.ACTIVE:
+        raise ApiError("INVALID_CHALLENGE", "The verification session is not valid.", 400)
+    if user.get_session_auth_hash()[:16] != payload.get("hash"):
+        raise ApiError("INVALID_CHALLENGE", "The verification session is not valid.", 400)
+    return user
+
+
+def complete_login(request, user: User, *, mfa_verified: bool = False) -> None:
+    django_request = getattr(request, "_request", request)
+    if django_request.session.session_key:
+        django_request.session.cycle_key()
+    django_login(
+        django_request,
+        user,
+        backend="django.contrib.auth.backends.ModelBackend",
+    )
+    # login() rotates the key when the session already holds another user;
+    # cycle again after login so the authenticated session id is always fresh.
+    django_request.session.cycle_key()
+    now = timezone.now()
+    django_request.session["mfa_verified"] = bool(mfa_verified)
+    django_request.session["session_started_at"] = now.isoformat()
+    django_request.session["last_activity"] = now.isoformat()
+    user.last_login_at = now
+    user.save(update_fields=["last_login_at"])
+
+
+def authenticate_password(request, email: str, password: str) -> dict:
+    email = _normalize_email(email)
+    ip = _client_ip(request)
+    now = timezone.now()
+
+    retry_after = _throttle_remaining(email, ip, now)
+    if retry_after:
+        _record_attempt(email, ip, LoginAttempt.Outcome.LOCKED)
+        audit.record(
+            action_code="auth.login_throttled",
+            target_type="account",
+            target_id=_identifier_hash(email)[:16],
+            request=request,
+            outcome=AuditLog.Outcome.REFUSED,
+        )
+        raise ApiError(
+            "RATE_LIMITED",
+            "Too many failed login attempts. Try again later.",
+            429,
+            {"retry_after": retry_after},
+            headers={"Retry-After": str(retry_after)},
+        )
+
+    user = User.objects.filter(email=email).first()
+    if user is None:
+        check_password(password, _DUMMY_HASH)
+        _record_attempt(email, ip, LoginAttempt.Outcome.INVALID_CREDENTIALS)
+        audit.record(
+            action_code="auth.login_failed",
+            target_type="account",
+            target_id=_identifier_hash(email)[:16],
+            request=request,
+            outcome=AuditLog.Outcome.REFUSED,
+        )
+        raise ApiError("INVALID_CREDENTIALS", "Invalid email or password.", 401)
+
+    if not user.check_password(password):
+        _record_attempt(email, ip, LoginAttempt.Outcome.INVALID_CREDENTIALS)
+        audit.record(
+            actor=user,
+            action_code="auth.login_failed",
+            target_type="user",
+            target_id=user.pk,
+            request=request,
+            outcome=AuditLog.Outcome.REFUSED,
+        )
+        raise ApiError("INVALID_CREDENTIALS", "Invalid email or password.", 401)
+
+    if not user.is_active or user.account_status != User.AccountStatus.ACTIVE:
+        _record_attempt(email, ip, LoginAttempt.Outcome.INACTIVE)
+        audit.record(
+            actor=user,
+            action_code="auth.login_failed",
+            target_type="user",
+            target_id=user.pk,
+            request=request,
+            outcome=AuditLog.Outcome.REFUSED,
+            reason="inactive_account",
+        )
+        raise ApiError("ACCOUNT_INACTIVE", "This account is not active. Contact the organisers.", 403)
+
+    if user.is_administrator:
+        _record_attempt(email, ip, LoginAttempt.Outcome.MFA_REQUIRED)
+        # Do not leave a previous session active while the administrator
+        # completes the second factor. The challenge token is independent
+        # of the session, so the old session can be discarded safely.
+        django_request = getattr(request, "_request", request)
+        if django_request.session.session_key:
+            django_request.session.flush()
+        return {
+            "mfa_required": True,
+            "enrollment_required": not user.has_confirmed_mfa,
+            "challenge_token": _make_mfa_challenge(user),
+        }
+
+    with transaction.atomic():
+        _record_attempt(email, ip, LoginAttempt.Outcome.SUCCESS)
+        complete_login(request, user, mfa_verified=False)
+        audit.record(
+            actor=user,
+            action_code="auth.login",
+            target_type="user",
+            target_id=user.pk,
+            request=request,
+            outcome=AuditLog.Outcome.SUCCESS,
+        )
+    return {"mfa_required": False}
+
+
+def start_mfa_enrollment(challenge_token: str, request=None) -> dict:
+    user = resolve_mfa_challenge(challenge_token)
+    if user.has_confirmed_mfa:
+        raise ApiError("ALREADY_ENROLLED", "MFA is already enrolled for this account.", 409)
+    secret = mfa_utils.generate_secret()
+    user.mfa_secret_encrypted = mfa_utils.encrypt_secret(secret)
+    user.mfa_enabled = False
+    user.mfa_confirmed_at = None
+    user.save(update_fields=["mfa_secret_encrypted", "mfa_enabled", "mfa_confirmed_at", "updated_at"])
+    uri = mfa_utils.provisioning_uri(secret, user.email)
+    image = qrcode.make(uri, image_factory=qrcode.image.svg.SvgPathImage)
+    buffer = io.BytesIO()
+    image.save(buffer)
+    svg = buffer.getvalue().decode("utf-8")
+    audit.record(
+        actor=user,
+        action_code="auth.mfa_enrollment_started",
+        target_type="user",
+        target_id=user.pk,
+        request=request,
+        outcome=AuditLog.Outcome.SUCCESS,
+    )
+    return {"secret": secret, "otpauth_uri": uri, "qr_svg": svg}
+
+
+def confirm_mfa_enrollment(challenge_token: str, code: str, request=None) -> dict:
+    user = resolve_mfa_challenge(challenge_token)
+    if user.has_confirmed_mfa:
+        raise ApiError("ALREADY_ENROLLED", "MFA is already enrolled for this account.", 409)
+    secret = mfa_utils.decrypt_secret(user.mfa_secret_encrypted)
+    if not mfa_utils.verify_totp(secret, code):
+        _record_attempt(user.email, _client_ip(request), LoginAttempt.Outcome.MFA_FAILED)
+        audit.record(
+            actor=user,
+            action_code="auth.mfa_failed",
+            target_type="user",
+            target_id=user.pk,
+            request=request,
+            outcome=AuditLog.Outcome.REFUSED,
+            reason="enrollment_code",
+        )
+        raise ApiError("INVALID_MFA_CODE", "The verification code is not valid.", 400)
+
+    plain_codes, hashed_codes = mfa_utils.generate_recovery_codes()
+    user.mfa_enabled = True
+    user.mfa_confirmed_at = timezone.now()
+    user.mfa_recovery_codes = hashed_codes
+    user.save(
+        update_fields=[
+            "mfa_enabled",
+            "mfa_confirmed_at",
+            "mfa_recovery_codes",
+            "updated_at",
+        ]
+    )
+    with transaction.atomic():
+        _record_attempt(user.email, _client_ip(request), LoginAttempt.Outcome.SUCCESS)
+        complete_login(request, user, mfa_verified=True)
+        audit.record(
+            actor=user,
+            action_code="auth.mfa_enrolled",
+            target_type="user",
+            target_id=user.pk,
+            request=request,
+            outcome=AuditLog.Outcome.SUCCESS,
+        )
+    return {"recovery_codes": plain_codes}
+
+
+def verify_mfa_login(
+    request, challenge_token: str, code: str | None = None, recovery_code: str | None = None
+) -> None:
+    user = resolve_mfa_challenge(challenge_token)
+    if not user.has_confirmed_mfa:
+        raise ApiError(
+            "MFA_ENROLLMENT_REQUIRED",
+            "MFA enrollment must be completed before login.",
+            409,
+        )
+    ok = False
+    used_recovery = False
+    if recovery_code:
+        ok, remaining = mfa_utils.consume_recovery_code(recovery_code, user.mfa_recovery_codes)
+        if ok:
+            used_recovery = True
+            user.mfa_recovery_codes = remaining
+            user.save(update_fields=["mfa_recovery_codes", "updated_at"])
+    else:
+        secret = mfa_utils.decrypt_secret(user.mfa_secret_encrypted)
+        ok = mfa_utils.verify_totp(secret, code or "")
+
+    if not ok:
+        _record_attempt(user.email, _client_ip(request), LoginAttempt.Outcome.MFA_FAILED)
+        audit.record(
+            actor=user,
+            action_code="auth.mfa_failed",
+            target_type="user",
+            target_id=user.pk,
+            request=request,
+            outcome=AuditLog.Outcome.REFUSED,
+        )
+        raise ApiError("INVALID_MFA_CODE", "The verification code is not valid.", 400)
+
+    with transaction.atomic():
+        _record_attempt(user.email, _client_ip(request), LoginAttempt.Outcome.SUCCESS)
+        complete_login(request, user, mfa_verified=True)
+        audit.record(
+            actor=user,
+            action_code="auth.mfa_recovery_used" if used_recovery else "auth.mfa_verified",
+            target_type="user",
+            target_id=user.pk,
+            request=request,
+            outcome=AuditLog.Outcome.SUCCESS,
+        )
+
+
+def logout_user(request) -> None:
+    user = request.user
+    audit.record(
+        actor=user,
+        action_code="auth.logout",
+        target_type="user",
+        target_id=getattr(user, "pk", ""),
+        request=request,
+        outcome=AuditLog.Outcome.SUCCESS,
+    )
+    django_logout(getattr(request, "_request", request))
+
+
+def change_password(request, user: User, current_password: str, new_password: str) -> None:
+    if not user.check_password(current_password):
+        raise ApiError(
+            "VALIDATION_ERROR",
+            "Some fields are invalid.",
+            400,
+            {"fields": {"current_password": ["The current password is not correct."]}},
+        )
+    if current_password == new_password:
+        raise ApiError(
+            "VALIDATION_ERROR",
+            "Some fields are invalid.",
+            400,
+            {"fields": {"new_password": ["Choose a password different from the current password."]}},
+        )
+    _validate_password_or_error(new_password, user, field="new_password")
+    with transaction.atomic():
+        user.set_password(new_password)
+        user.save(update_fields=["password", "updated_at"])
+        update_session_auth_hash(getattr(request, "_request", request), user)
+        audit.record(
+            actor=user,
+            action_code="auth.password_change",
+            target_type="user",
+            target_id=user.pk,
+            request=request,
+            outcome=AuditLog.Outcome.SUCCESS,
+        )
+
+
+# ---------------------------------------------------------------------------
+# Session payload
+# ---------------------------------------------------------------------------
+
+def session_payload(user: User, request=None) -> dict:
+    university = user.university
+    return {
+        "user": {
+            "id": user.pk,
+            "email": user.email,
+            "full_name": user.full_name,
+            "display_name": user.full_name,
+            "account_category": user.effective_category,
+            "account_status": user.account_status,
+        },
+        "university": (
+            {"id": university.pk, "name": university.name, "short_name": university.short_name}
+            if university
+            else None
+        ),
+        "registration_number": user.registration_number if user.account_category == User.AccountCategory.COMPETITOR else "",
+        "is_administrator": user.is_administrator,
+        "permissions": user.get_permission_codes() if user.is_administrator else [],
+        "mfa_enabled": user.mfa_enabled,
+        "mfa_verified": bool(getattr(request, "session", {}).get("mfa_verified", False)) if request is not None else False,
+        "roles": sorted(user._active_role_names()) if user.is_administrator else [],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Administrator roles and permissions (D-10)
+# ---------------------------------------------------------------------------
+
+def _require_admin_manager(actor: User) -> None:
+    if actor is None or not actor.is_authenticated or not actor.has_permission(PermissionCode.ADMIN_MANAGE):
+        raise ApiError("FORBIDDEN", "Only a Super Administrator can manage roles.", 403)
+    if not actor.has_confirmed_mfa:
+        raise ApiError("MFA_REQUIRED", "MFA is mandatory for administrators.", 403)
+
+
+@transaction.atomic
+def grant_access(
+    actor: User,
+    target_user_id: int,
+    *,
+    role: str | None = None,
+    permission_code: str | None = None,
+    reason: str = "",
+    request=None,
+) -> User:
+    _require_admin_manager(actor)
+    if role and permission_code:
+        raise ApiError("VALIDATION_ERROR", "Provide either a role or a permission code, not both.", 400)
+    if not role and not permission_code:
+        raise ApiError("VALIDATION_ERROR", "Provide a role or a permission code.", 400)
+    target = User.objects.filter(pk=target_user_id).first()
+    if target is None:
+        raise ApiError("NOT_FOUND", "User not found.", 404)
+    if target.pk == actor.pk:
+        raise ApiError("SELF_GRANT", "You cannot grant yourself an administrative role or permission.", 403)
+
+    if role:
+        if role not in ROLE_BUNDLES:
+            raise ApiError("VALIDATION_ERROR", "Unknown role bundle.", 400, {"fields": {"role": ["Unknown role bundle."]}})
+        existing = RoleAssignment.objects.filter(user=target, role=role, revoked_at__isnull=True).first()
+        if existing:
+            return target
+        assignment = RoleAssignment.objects.create(
+            user=target, role=role, granted_by=actor, reason=reason.strip()[:255]
+        )
+        audit.record(
+            actor=actor,
+            action_code="admin.role_assigned",
+            target_type="user",
+            target_id=target.pk,
+            reason=reason,
+            request=request,
+            after={"role": role, "assignment_id": assignment.pk, "permissions": sorted(str(c) for c in ROLE_BUNDLES[role])},
+        )
+    else:
+        if permission_code not in ALL_PERMISSION_CODES:
+            raise ApiError("VALIDATION_ERROR", "Unknown permission code.", 400, {"fields": {"permission_code": ["Unknown permission code."]}})
+        if permission_code == PermissionCode.ADMIN_MANAGE:
+            raise ApiError(
+                "VALIDATION_ERROR",
+                "Assign the Super Administrator role to grant admin.manage.",
+                400,
+                {"fields": {"permission_code": ["Use the Super Administrator role for admin.manage."]}},
+            )
+        existing = PermissionGrant.objects.filter(
+            user=target, permission_code=permission_code, revoked_at__isnull=True
+        ).first()
+        if existing:
+            return target
+        grant = PermissionGrant.objects.create(
+            user=target, permission_code=permission_code, granted_by=actor, reason=reason.strip()[:255]
+        )
+        audit.record(
+            actor=actor,
+            action_code="admin.permission_granted",
+            target_type="user",
+            target_id=target.pk,
+            reason=reason,
+            request=request,
+            after={"permission_code": permission_code, "grant_id": grant.pk},
+        )
+
+    target.clear_permission_cache()
+    return target
+
+
+@transaction.atomic
+def revoke_access(
+    actor: User,
+    target_user_id: int,
+    *,
+    role: str | None = None,
+    permission_code: str | None = None,
+    reason: str = "",
+    request=None,
+) -> User:
+    _require_admin_manager(actor)
+    if bool(role) == bool(permission_code):
+        raise ApiError("VALIDATION_ERROR", "Provide either a role or a permission code.", 400)
+    target = User.objects.filter(pk=target_user_id).first()
+    if target is None:
+        raise ApiError("NOT_FOUND", "User not found.", 404)
+    now = timezone.now()
+    if role:
+        assignment = RoleAssignment.objects.filter(user=target, role=role, revoked_at__isnull=True).first()
+        if assignment is None:
+            raise ApiError("NOT_FOUND", "Active role assignment not found.", 404)
+        assignment.revoked_at = now
+        assignment.revoked_by = actor
+        assignment.save(update_fields=["revoked_at", "revoked_by"])
+        audit.record(
+            actor=actor,
+            action_code="admin.role_revoked",
+            target_type="user",
+            target_id=target.pk,
+            reason=reason,
+            request=request,
+            before={"role": role, "assignment_id": assignment.pk},
+            after={"role": role, "revoked_at": now.isoformat()},
+        )
+    else:
+        grant = PermissionGrant.objects.filter(
+            user=target, permission_code=permission_code, revoked_at__isnull=True
+        ).first()
+        if grant is None:
+            raise ApiError("NOT_FOUND", "Active permission grant not found.", 404)
+        grant.revoked_at = now
+        grant.revoked_by = actor
+        grant.save(update_fields=["revoked_at", "revoked_by"])
+        audit.record(
+            actor=actor,
+            action_code="admin.permission_revoked",
+            target_type="user",
+            target_id=target.pk,
+            reason=reason,
+            request=request,
+            before={"permission_code": permission_code, "grant_id": grant.pk},
+            after={"permission_code": permission_code, "revoked_at": now.isoformat()},
+        )
+    target.clear_permission_cache()
+    return target
+
+
+def admin_overview_payload() -> dict:
+    return {
+        "users_total": User.objects.count(),
+        "competitors": User.objects.filter(account_category=User.AccountCategory.COMPETITOR, is_active=True).count(),
+        "guests": User.objects.filter(account_category=User.AccountCategory.GUEST, is_active=True).count(),
+        "active_role_assignments": RoleAssignment.objects.filter(revoked_at__isnull=True).count(),
+        "active_permission_grants": PermissionGrant.objects.filter(revoked_at__isnull=True).count(),
+        "events": Event.objects.count(),
+        "universities": University.objects.filter(active=True).count(),
+    }

@@ -4,8 +4,8 @@ An independent Capture The Flag (CTF) competition platform for **KIUT Digital Cl
 
 KIUT Cyber CTF is a competition platform. KIUT Digital Club organises cybersecurity competitions with it. It is a separate product from the existing KIUT Digital Club website. It has its own codebase, backend, database, authentication, administration system and competition data. It has no code dependencies on the Digital Club website repository.
 
-> **Project status: documentation and foundation stage.**
-> No application code exists yet. This repository currently contains the project documentation only. The React frontend, the Django backend, the database and every platform feature are **not** implemented.
+> **Project status: Phase 1 foundation implemented.**
+> The repository now contains a working Django + DRF backend and a React + TypeScript frontend for accounts, registration, server-side sessions, permission-code authorization and administrator MFA. Competition features (challenges, submissions, scoring, leaderboard, tickets, check-in) are **not** implemented yet.
 
 - **Repository:** https://github.com/Smarderve/CTF_DigitalClub
 - **Organising institution:** KIUT Digital Club
@@ -31,15 +31,15 @@ The goal is a platform that can run an actual competition: competitors play onli
 | Event registration | Event-specific accounts, competitor and guest registration, document upload, admin verification, approval or rejection |
 | University allocations | Configurable competitor and guest quotas per university, automatic slot reservation, safe handling of simultaneous registrations |
 | Competition lifecycle | Defined states from creation to published results, enforced by the backend |
-| Challenge engine | Categories, challenges, attachments, hints, flags, static and live challenge delivery |
+| Challenge engine | Categories, challenges, attachments, free hints, flags, static delivery in the first release (live challenges deferred) |
 | Submissions | Server-side flag validation, attempt recording, eligibility checks, rate limits |
-| Scoring | Hybrid fixed and dynamic scoring, score ledger, administrative corrections with audit trail |
+| Scoring | Hybrid fixed and logarithmic dynamic scoring with frozen awards, score ledger, administrative corrections with audit trail |
 | First blood | Accurate first-solver detection under concurrent correct submissions |
 | Leaderboard | Rankings from trusted server data, tie-breaking rules, public and final standings |
 | Spectator experience | A real guest dashboard with public metadata, never partial competitor data |
 | Administration | Competition configuration, quotas, registrations, challenges, scoring, monitoring, announcements, audit logs |
 | Tickets and check-in | Unique QR event tickets, backend validation, single-use venue check-in |
-| Live updates | Competition activity feed, leaderboard refresh and announcements |
+| Live updates | Competition activity feed, leaderboard refresh and announcements by API polling (first release) |
 
 ## User categories
 
@@ -102,22 +102,152 @@ Start with [docs/README.md](docs/README.md). The short version:
 1. [Product overview](docs/product/PRODUCT_OVERVIEW.md)
 2. [Requirements](docs/product/REQUIREMENTS.md)
 3. [User roles and permissions](docs/product/USER_ROLES_AND_PERMISSIONS.md)
-4. [Architecture baseline](docs/architecture/ARCHITECTURE_BASELINE.md) — confirmed, recommended-pending and deferred items
-5. [Owner decisions](docs/planning/OWNER_DECISIONS.md) and [decision register](docs/planning/DECISION_REGISTER.md) — the open questions, so you do not assume an answer.
+4. [Architecture baseline](docs/architecture/ARCHITECTURE_BASELINE.md) — the approved architecture and deferred items
+5. [Owner decisions](docs/planning/OWNER_DECISIONS.md) and [decision register](docs/planning/DECISION_REGISTER.md) — accepted decisions D-01 to D-15 and the one open decision D-16.
 
-## What is decided and what is not
+## What is decided
 
-**Confirmed:** product purpose, independence from the Digital Club website, the three user categories, individual competition, the registration-approval model, configurable university quotas with the 5/5/10 starting policy, backend authority, a versioned API, the proposed Django module boundaries, and a documentation-first start.
+**Accepted (2026-12-15):** the project owner approved all fifteen recommended decisions **D-01 to D-15**:
 
-**Not decided:** the CTF engine (custom Django versus CTFd), session-cookie versus token authentication, the dynamic scoring formula, tie-breaking rules, the exact registration fields, hint rules, slot-release rules, the real-time transport, live challenge infrastructure, the final admin role model, ticket revocation/reissue policy, attachment retention, public leaderboard display, scoreboard freeze usage, and data retention periods. The current review and recommendations are in [docs/planning/OWNER_DECISIONS.md](docs/planning/OWNER_DECISIONS.md).
+- **D-01** Custom Django CTF engine in the modular monolith; no CTFd.
+- **D-02** Django server-side sessions with CSRF protection; MFA mandatory for every administrator.
+- **D-03** Hybrid fixed and logarithmic dynamic scoring with frozen awards.
+- **D-04** Ranking: total points → number of solves → earlier time the final total was reached.
+- **D-05** Reduced registration fields (no college, department, year, programme or phone by default).
+- **D-06** Free hints with configurable per-challenge access limits; no point deduction; guests refused.
+- **D-07** 72-hour review window with automatic expiry and release rules; 48-hour audited extension.
+- **D-08** API polling for the first release.
+- **D-09** Static challenges only for the first event; live targets deferred.
+- **D-10** Permission codes with eight role bundles; two-person approval for sensitive score adjustments.
+- **D-11** Revoke-first ticket reissue; checked-in ticket correction needs Super Administrator authorization, reason, second approver and full audit.
+- **D-12** Challenge attachments only for eligible competitors in `ACTIVE`/`FROZEN`; removed at `ARCHIVED`.
+- **D-13** Public leaderboard shows display name and university; genuine public-listing opt-out.
+- **D-14** Optional scoreboard freeze, default OFF; submissions and scoring continue during freeze.
+- **D-15** Short document retention with the approved baseline periods.
 
-Every open decision is tracked in [docs/planning/DECISION_REGISTER.md](docs/planning/DECISION_REGISTER.md). Do not treat a recommendation in these documents as an approved decision.
+**Confirmed:** product purpose, independence from the Digital Club website, the three user categories, individual competition, the registration-approval model, configurable university quotas with the 5/5/10 starting policy, backend authority, a versioned API, the ten Django applications, and a documentation-first start.
+
+**Still open:** **D-16** — how a person without a university registers. See [docs/planning/DECISION_REGISTER.md](docs/planning/DECISION_REGISTER.md) §3. Do not invent a policy.
+
+**Not yet done:** no application code exists; engineering prerequisites, deployment design and the Tanzanian privacy/data-protection legal review remain. See [docs/planning/IMPLEMENTATION_READINESS.md](docs/planning/IMPLEMENTATION_READINESS.md).
+
+## Run the application locally
+
+### Requirements
+
+- Python 3.14 (Django 6.1)
+- Node.js 20 or newer
+- PostgreSQL 14 or newer (recommended), or SQLite for a quick local check
+
+### 1. Backend installation
+
+From the repository root:
+
+```bash
+python -m venv .venv
+# Windows Git Bash:
+source .venv/Scripts/activate
+# Windows PowerShell:
+# .venv\Scripts\Activate.ps1
+# macOS / Linux:
+# source .venv/bin/activate
+
+pip install -r backend/requirements.txt
+```
+
+### 2. Database configuration
+
+Create a PostgreSQL database and user, then copy the environment template:
+
+```bash
+cd backend
+cp .env.example .env
+```
+
+Edit `backend/.env` and set `DJANGO_SECRET_KEY`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST` and `POSTGRES_PORT`. Use a long random secret. Never commit `.env`.
+
+For a quick local database without PostgreSQL, set `DB_ENGINE=sqlite` in `backend/.env`. PostgreSQL is the project database; SQLite is only a local convenience.
+
+### 3. Migrations and initial data
+
+```bash
+cd backend
+python manage.py migrate
+python manage.py seed_universities
+python manage.py create_superadmin --email admin@example.ac.tz --full-name "Platform Administrator"
+```
+
+The command asks for the administrator password. The first administrator login requires TOTP MFA enrolment with an authenticator app. Recovery codes are shown once.
+
+### 4. Run the backend
+
+```bash
+cd backend
+python manage.py runserver 127.0.0.1:8000
+```
+
+Health check: `http://127.0.0.1:8000/api/v1/health/`
+
+### 5. Run the frontend
+
+In a second terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://127.0.0.1:5173`. Vite proxies `/api` to the backend at `127.0.0.1:8000`, so the browser uses same-site cookies and CSRF protection.
+
+### 6. Run the tests
+
+```bash
+cd backend
+DJANGO_SETTINGS_MODULE=config.settings.test python manage.py test apps
+
+cd ../frontend
+npm test
+npm run typecheck
+npm run build
+```
+
+On Windows PowerShell, set the test settings with `$env:DJANGO_SETTINGS_MODULE="config.settings.test"` before the backend test command.
+
+### Implemented API endpoints
+
+All endpoints are under `/api/v1/`:
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `health/` | Service and database health |
+| GET | `auth/session/` | Current session, or `401`; also sets the CSRF cookie |
+| POST | `auth/register/` or `registrations/` | Competitor or guest registration |
+| POST | `auth/login/` | Password login; administrators receive an MFA challenge |
+| POST | `auth/mfa/enroll/` | Start administrator TOTP enrolment |
+| POST | `auth/mfa/enroll/confirm/` | Confirm enrolment and create the session |
+| POST | `auth/mfa/verify/` | Verify TOTP or a recovery code |
+| POST | `auth/logout/` | End the server-side session |
+| POST | `auth/password/change/` | Change password and invalidate other sessions |
+| GET | `universities/` | Active universities for the registration form |
+| GET | `admin/overview/` | Aggregate overview; any administrator with MFA |
+| GET | `admin/audit/` | Audit log; requires `audit.read` |
+| GET | `admin/roles/` | Role bundles and permission codes; requires `admin.manage` |
+| POST | `admin/roles/assign/` | Grant a role or individual permission; Super Administrator only |
+| POST | `admin/roles/revoke/` | Revoke a role or individual permission; Super Administrator only |
+
+### Security notes for local use
+
+- Keep `DJANGO_DEBUG=true` only on your machine.
+- In production set `DJANGO_SETTINGS_MODULE=config.settings.production`, `DJANGO_SECURE_COOKIES=true`, a strong `DJANGO_SECRET_KEY`, real `DJANGO_ALLOWED_HOSTS`, and HTTPS.
+- Session cookies are `HttpOnly` and `SameSite=Lax`. CSRF is enforced on every state-changing request, including login and registration.
+- Do not put authentication tokens in `localStorage` or `sessionStorage`.
 
 ## Working on the repository
 
 Read [AGENTS.md](AGENTS.md) before you change anything. It sets the repository boundary, the authority rules, the Git safety rules and the documentation-update rule.
 
-Summary: documentation only for now. Do not scaffold the application, do not install dependencies, and **never push, deploy or publish** without explicit authorization from the project owner.
+Summary: implement against the accepted decisions, keep the backend authoritative, run the tests before committing, and **never push, deploy or publish** without explicit authorization from the project owner.
 
 ## License and ownership
 

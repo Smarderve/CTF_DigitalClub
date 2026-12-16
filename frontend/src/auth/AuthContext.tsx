@@ -1,0 +1,115 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { api, ApiError } from "../api/client";
+import type { MfaCompleteResponse, Session } from "../api/types";
+
+type AuthStatus = "loading" | "authenticated" | "anonymous" | "error";
+
+export interface MfaChallenge {
+  challengeToken: string;
+  enrollmentRequired: boolean;
+  email: string;
+}
+
+interface AuthContextValue {
+  status: AuthStatus;
+  session: Session | null;
+  bootError: string | null;
+  mfaChallenge: MfaChallenge | null;
+  retryBoot: () => Promise<void>;
+  login: (email: string, password: string) => Promise<{ mfaRequired: boolean }>;
+  completeMfa: (result: MfaCompleteResponse) => void;
+  logout: () => Promise<void>;
+  clearMfaChallenge: () => void;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [status, setStatus] = useState<AuthStatus>("loading");
+  const [session, setSession] = useState<Session | null>(null);
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [mfaChallenge, setMfaChallenge] = useState<MfaChallenge | null>(null);
+
+  const refreshSession = useCallback(async () => {
+    setStatus("loading");
+    setBootError(null);
+    try {
+      const current = await api.getSession();
+      setSession(current);
+      setStatus("authenticated");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setSession(null);
+        setStatus("anonymous");
+      } else {
+        setSession(null);
+        setBootError(error instanceof Error ? error.message : "Cannot check your session.");
+        setStatus("error");
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshSession();
+  }, [refreshSession]);
+
+  const login = useCallback(async (email: string, password: string) => {
+    const result = await api.login(email, password);
+    if (result.mfa_required && result.challenge_token) {
+      setSession(null);
+      setStatus("anonymous");
+      setMfaChallenge({
+        challengeToken: result.challenge_token,
+        enrollmentRequired: Boolean(result.enrollment_required),
+        email,
+      });
+      return { mfaRequired: true };
+    }
+    if (result.session) {
+      setSession(result.session);
+      setStatus("authenticated");
+    }
+    return { mfaRequired: false };
+  }, []);
+
+  const completeMfa = useCallback((result: MfaCompleteResponse) => {
+    setSession(result.session);
+    setStatus("authenticated");
+    setMfaChallenge(null);
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await api.logout();
+    } finally {
+      setSession(null);
+      setMfaChallenge(null);
+      setStatus("anonymous");
+    }
+  }, []);
+
+  const clearMfaChallenge = useCallback(() => setMfaChallenge(null), []);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      status,
+      session,
+      bootError,
+      mfaChallenge,
+      retryBoot: refreshSession,
+      login,
+      completeMfa,
+      logout,
+      clearMfaChallenge,
+    }),
+    [status, session, bootError, mfaChallenge, refreshSession, login, completeMfa, logout, clearMfaChallenge],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const context = useContext(AuthContext);
+  if (!context) throw new Error("useAuth must be used inside AuthProvider");
+  return context;
+}

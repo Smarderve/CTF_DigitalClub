@@ -1,0 +1,215 @@
+from django.contrib.auth.base_user import AbstractBaseUser
+from django.db import models
+from django.db.models import Q
+from django.utils import timezone
+
+from apps.accounts.managers import UserManager
+from apps.accounts.roles import ROLE_BUNDLES, PermissionCode, RoleName
+
+
+def normalize_registration_number(value: str) -> str:
+    return "".join((value or "").strip().upper().split())
+
+
+class User(AbstractBaseUser):
+    class AccountCategory(models.TextChoices):
+        COMPETITOR = "COMPETITOR", "Competitor"
+        GUEST = "GUEST", "Guest"
+        ADMINISTRATOR = "ADMINISTRATOR", "Administrator"
+
+    class AccountStatus(models.TextChoices):
+        PENDING_VERIFICATION = "PENDING_VERIFICATION", "Pending verification"
+        ACTIVE = "ACTIVE", "Active"
+        SUSPENDED = "SUSPENDED", "Suspended"
+        DEACTIVATED = "DEACTIVATED", "Deactivated"
+
+    email = models.EmailField(max_length=254, unique=True)
+    full_name = models.CharField(max_length=150)
+    account_category = models.CharField(
+        max_length=16, choices=AccountCategory.choices, default=AccountCategory.COMPETITOR
+    )
+    account_status = models.CharField(
+        max_length=24, choices=AccountStatus.choices, default=AccountStatus.ACTIVE
+    )
+    university = models.ForeignKey(
+        "universities.University",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="users",
+    )
+    registration_number = models.CharField(max_length=64, blank=True, default="")
+    registration_number_normalized = models.CharField(max_length=64, blank=True, default="")
+    consent_accepted = models.BooleanField(default=False)
+    consent_accepted_at = models.DateTimeField(null=True, blank=True)
+    consent_version = models.CharField(max_length=20, blank=True, default="")
+
+    # MFA (administrator accounts). The TOTP secret is stored encrypted.
+    mfa_secret_encrypted = models.TextField(blank=True, default="")
+    mfa_enabled = models.BooleanField(default=False)
+    mfa_confirmed_at = models.DateTimeField(null=True, blank=True)
+    mfa_recovery_codes = models.JSONField(default=list, blank=True)
+
+    is_active = models.BooleanField(default=True)
+    last_login_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    objects = UserManager()
+
+    USERNAME_FIELD = "email"
+    REQUIRED_FIELDS = ["full_name"]
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["university", "registration_number_normalized"],
+                condition=Q(account_category="COMPETITOR")
+                & ~Q(registration_number_normalized=""),
+                name="uniq_competitor_number_per_university",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~Q(account_category="COMPETITOR")
+                    | (Q(university__isnull=False) & ~Q(registration_number_normalized=""))
+                ),
+                name="competitor_requires_university_and_number",
+            ),
+        ]
+
+    def __str__(self):
+        return self.email
+
+    def save(self, *args, **kwargs):
+        self.email = (self.email or "").strip().lower()
+        self.registration_number_normalized = normalize_registration_number(self.registration_number)
+        super().save(*args, **kwargs)
+
+    def _active_role_names(self) -> set[str]:
+        cache = getattr(self, "_role_names_cache", None)
+        if cache is None:
+            cache = set(
+                RoleAssignment.objects.filter(user=self, revoked_at__isnull=True).values_list(
+                    "role", flat=True
+                )
+            )
+            self._role_names_cache = cache
+        return cache
+
+    def _active_individual_codes(self) -> set[str]:
+        cache = getattr(self, "_individual_codes_cache", None)
+        if cache is None:
+            cache = set(
+                PermissionGrant.objects.filter(user=self, revoked_at__isnull=True).values_list(
+                    "permission_code", flat=True
+                )
+            )
+            self._individual_codes_cache = cache
+        return cache
+
+    def clear_permission_cache(self) -> None:
+        for attr in ("_role_names_cache", "_individual_codes_cache"):
+            if hasattr(self, attr):
+                delattr(self, attr)
+
+    @property
+    def is_administrator(self) -> bool:
+        if self.account_category == self.AccountCategory.ADMINISTRATOR:
+            return True
+        return bool(self._active_role_names() or self._active_individual_codes())
+
+    @property
+    def effective_category(self) -> str:
+        return (
+            self.AccountCategory.ADMINISTRATOR
+            if self.is_administrator
+            else self.account_category
+        )
+
+    @property
+    def has_confirmed_mfa(self) -> bool:
+        return bool(self.mfa_enabled and self.mfa_confirmed_at and self.mfa_secret_encrypted)
+
+    def get_permission_codes(self) -> list[str]:
+        codes: set[str] = set()
+        for role in self._active_role_names():
+            codes.update(str(code) for code in ROLE_BUNDLES.get(role, frozenset()))
+        codes.update(str(code) for code in self._active_individual_codes())
+        return sorted(codes)
+
+    def has_permission(self, code: str) -> bool:
+        return code in self.get_permission_codes()
+
+    def get_session_auth_hash(self) -> str:
+        return super().get_session_auth_hash()
+
+
+class RoleAssignment(models.Model):
+    """An active or revoked administrator role bundle held by a user."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="role_assignments")
+    role = models.CharField(max_length=32, choices=RoleName.choices)
+    granted_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="granted_roles"
+    )
+    granted_at = models.DateTimeField(default=timezone.now)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="revoked_roles"
+    )
+    reason = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "role"],
+                condition=Q(revoked_at__isnull=True),
+                name="uniq_active_role_per_user",
+            )
+        ]
+
+
+class PermissionGrant(models.Model):
+    """An individual permission code, used for codes not in any role bundle."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="permission_grants")
+    permission_code = models.CharField(max_length=64, choices=PermissionCode.choices)
+    granted_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="granted_permissions"
+    )
+    granted_at = models.DateTimeField(default=timezone.now)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="revoked_permissions"
+    )
+    reason = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "permission_code"],
+                condition=Q(revoked_at__isnull=True),
+                name="uniq_active_permission_per_user",
+            )
+        ]
+
+
+class LoginAttempt(models.Model):
+    class Outcome(models.TextChoices):
+        SUCCESS = "SUCCESS", "Success"
+        INVALID_CREDENTIALS = "INVALID_CREDENTIALS", "Invalid credentials"
+        LOCKED = "LOCKED", "Locked (throttled)"
+        MFA_REQUIRED = "MFA_REQUIRED", "MFA required"
+        MFA_FAILED = "MFA_FAILED", "MFA failed"
+        INACTIVE = "INACTIVE", "Inactive account"
+
+    identifier_hash = models.CharField(max_length=64, db_index=True)
+    ip_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    outcome = models.CharField(max_length=24, choices=Outcome.choices)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]

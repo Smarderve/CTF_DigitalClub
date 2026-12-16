@@ -1,0 +1,25 @@
+"""Test settings: fast local database, same security code as development."""
+
+from .base import *  # noqa: F401,F403
+
+DEBUG = False
+SECRET_KEY = "test-secret-key-not-for-production-use-0123456789abcdef"
+ALLOWED_HOSTS = ["testserver", "localhost", "127.0.0.1"]
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": ":memory:",
+    }
+}
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+]
+# Use a real Argon2 hash for hashing tests, but lower cost is not needed:
+# Django's Argon2 defaults are fast enough for this small test suite.
+EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+LOGIN_MAX_FAILURES = 5
+LOGIN_FAILURE_WINDOW_SECONDS = 900
+LOGIN_LOCKOUT_SECONDS = 900
+SESSION_IDLE_TIMEOUT_SECONDS = 1800
+SESSION_COOKIE_AGE = 8 * 60 * 60
