@@ -6,6 +6,7 @@ import { AuthLayout } from "../components/Layout";
 
 interface LoginLocationState {
   from?: string;
+  identifier?: string;
   email?: string;
   notice?: string;
 }
@@ -15,7 +16,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const incoming = (location.state as LoginLocationState | null) ?? {};
-  const [email, setEmail] = useState(incoming.email ?? "");
+  const [identifier, setIdentifier] = useState(incoming.identifier ?? incoming.email ?? "");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +26,7 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      const result = await login(email, password);
+      const result = await login(identifier, password);
       if (result.mfaRequired) {
         navigate("/mfa", { replace: true });
       } else {
@@ -51,7 +52,7 @@ export default function LoginPage() {
   return (
     <AuthLayout
       title="Sign in to compete."
-      intro="Use the email address and password you registered with. Sessions are held on the server and never stored in browser storage."
+      intro="Use your username or email address and your password. Sessions are held on the server and never stored in browser storage."
       aside={
         <ul className="aside-list">
           <li>Session cookies are HTTP-only and SameSite=Lax.</li>
@@ -81,15 +82,17 @@ export default function LoginPage() {
         )}
 
         <div className="field">
-          <label htmlFor="login_email">Email address</label>
+          <label htmlFor="login_identifier">Username or Email</label>
           <input
-            id="login_email"
-            name="email"
-            type="email"
-            autoComplete="email"
+            id="login_identifier"
+            name="identifier"
+            type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
             required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
           />
         </div>
 

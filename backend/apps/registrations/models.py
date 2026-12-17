@@ -65,6 +65,12 @@ class Registration(models.Model):
     status = models.CharField(max_length=24, choices=RegistrationStatus.choices, default=RegistrationStatus.SUBMITTED)
     registration_number = models.CharField(max_length=64, blank=True, default="")
     registration_number_normalized = models.CharField(max_length=64, blank=True, default="")
+    college_id_document = models.FileField(upload_to="private/college_ids/%Y/%m/", blank=True, default="")
+    college_id_original_name = models.CharField(max_length=255, blank=True, default="")
+    college_id_content_type = models.CharField(max_length=100, blank=True, default="")
+    college_id_size = models.PositiveIntegerField(default=0)
+    college_id_sha256 = models.CharField(max_length=64, blank=True, default="")
+    college_id_uploaded_at = models.DateTimeField(null=True, blank=True)
 
     submitted_at = models.DateTimeField(default=timezone.now, db_index=True)
     reservation_created_at = models.DateTimeField(null=True, blank=True)
@@ -129,7 +135,7 @@ class Registration(models.Model):
             ),
             models.UniqueConstraint(
                 fields=["event", "university", "registration_number_normalized"],
-                condition=Q(audience="COMPETITOR", status__in=["SUBMITTED", "SLOT_RESERVED", "UNDER_REVIEW", "APPROVED"])
+                condition=Q(status__in=["SUBMITTED", "SLOT_RESERVED", "UNDER_REVIEW", "APPROVED"])
                 & ~Q(registration_number_normalized=""),
                 name="uniq_active_competitor_number_per_event_university",
             ),

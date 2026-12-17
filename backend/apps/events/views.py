@@ -6,7 +6,7 @@ from apps.accounts.roles import PermissionCode
 from apps.events import services
 from apps.events.models import Event
 from apps.events.serializers import EventPatchSerializer, EventTransitionSerializer, EventWriteSerializer
-from common.permissions import ActiveAccount, RequiresAnyAdminAccess, SecureAPIView, require_permission
+from common.permissions import RequiresAnyAdminAccess, SessionAccount, SecureAPIView, require_permission
 
 
 class EventPublicListView(SecureAPIView):
@@ -26,7 +26,7 @@ class EventPublicDetailView(SecureAPIView):
 
 
 class EventAvailabilityView(SecureAPIView):
-    permission_classes = [IsAuthenticated, ActiveAccount]
+    permission_classes = [IsAuthenticated, SessionAccount]
 
     def get(self, request, slug: str):
         from apps.registrations import services as registration_services

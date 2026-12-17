@@ -209,8 +209,18 @@ export default function EventDetailPage() {
                       </div>
                     </dl>
                     <p className="muted">{availability.message}</p>
+                    {session?.user.account_status !== "ACTIVE" && (
+                      <p className="hint">
+                        Your account is pending registration approval. You can follow your application status on your
+                        dashboard. Applying again is available after approval.
+                      </p>
+                    )}
                     <form className="stack-form" onSubmit={handleApply}>
-                      <button className="button" type="submit" disabled={!availability.can_apply || applying}>
+                      <button
+                        className="button"
+                        type="submit"
+                        disabled={!availability.can_apply || applying || session?.user.account_status !== "ACTIVE"}
+                      >
                         {applying ? "Submitting application…" : "Apply to this event"}
                       </button>
                       {availability.audience === "COMPETITOR" &&

@@ -55,6 +55,18 @@ class ActiveAccount(permissions.BasePermission):
         return True
 
 
+class SessionAccount(permissions.BasePermission):
+    """Authenticated account that may still be awaiting registration approval."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not user or not user.is_authenticated:
+            raise ApiError("NOT_AUTHENTICATED", "Authentication is required.", 401)
+        if not user.is_active or user.account_status not in ("ACTIVE", "PENDING_VERIFICATION"):
+            raise ApiError("ACCOUNT_INACTIVE", "This account is not active.", 403)
+        return True
+
+
 class RequiresPermission(permissions.BasePermission):
     """Checks one permission code and requires MFA for administrator sessions."""
 

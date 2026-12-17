@@ -49,8 +49,9 @@ def _normalize_email(email: str) -> str:
     return (email or "").strip().lower()
 
 
-def _identifier_hash(email: str) -> str:
-    return audit.hash_identifier("email:" + _normalize_email(email))
+def _identifier_hash(identifier: str) -> str:
+    cleaned = (identifier or "").strip().lower()
+    return audit.hash_identifier("login:" + cleaned)
 
 
 def _ip_hash(ip: str) -> str:
@@ -272,18 +273,21 @@ def complete_login(request, user: User, *, mfa_verified: bool = False) -> None:
     user.save(update_fields=["last_login_at"])
 
 
-def authenticate_password(request, email: str, password: str) -> dict:
-    email = _normalize_email(email)
+def authenticate_password(request, identifier: str, password: str) -> dict:
+    """Authenticate with either a username or an email address."""
+    from django.db.models import Q
+
+    identifier = (identifier or "").strip().lower()
     ip = _client_ip(request)
     now = timezone.now()
 
-    retry_after = _throttle_remaining(email, ip, now)
+    retry_after = _throttle_remaining(identifier, ip, now)
     if retry_after:
-        _record_attempt(email, ip, LoginAttempt.Outcome.LOCKED)
+        _record_attempt(identifier, ip, LoginAttempt.Outcome.LOCKED)
         audit.record(
             action_code="auth.login_throttled",
             target_type="account",
-            target_id=_identifier_hash(email)[:16],
+            target_id=_identifier_hash(identifier)[:16],
             request=request,
             outcome=AuditLog.Outcome.REFUSED,
         )
@@ -295,21 +299,21 @@ def authenticate_password(request, email: str, password: str) -> dict:
             headers={"Retry-After": str(retry_after)},
         )
 
-    user = User.objects.filter(email=email).first()
+    user = User.objects.filter(Q(username=identifier) | Q(email=identifier)).first()
     if user is None:
         check_password(password, _DUMMY_HASH)
-        _record_attempt(email, ip, LoginAttempt.Outcome.INVALID_CREDENTIALS)
+        _record_attempt(identifier, ip, LoginAttempt.Outcome.INVALID_CREDENTIALS)
         audit.record(
             action_code="auth.login_failed",
             target_type="account",
-            target_id=_identifier_hash(email)[:16],
+            target_id=_identifier_hash(identifier)[:16],
             request=request,
             outcome=AuditLog.Outcome.REFUSED,
         )
-        raise ApiError("INVALID_CREDENTIALS", "Invalid email or password.", 401)
+        raise ApiError("INVALID_CREDENTIALS", "Invalid username, email or password.", 401)
 
     if not user.check_password(password):
-        _record_attempt(email, ip, LoginAttempt.Outcome.INVALID_CREDENTIALS)
+        _record_attempt(identifier, ip, LoginAttempt.Outcome.INVALID_CREDENTIALS)
         audit.record(
             actor=user,
             action_code="auth.login_failed",
@@ -318,10 +322,11 @@ def authenticate_password(request, email: str, password: str) -> dict:
             request=request,
             outcome=AuditLog.Outcome.REFUSED,
         )
-        raise ApiError("INVALID_CREDENTIALS", "Invalid email or password.", 401)
+        raise ApiError("INVALID_CREDENTIALS", "Invalid username, email or password.", 401)
 
-    if not user.is_active or user.account_status != User.AccountStatus.ACTIVE:
-        _record_attempt(email, ip, LoginAttempt.Outcome.INACTIVE)
+    allowed_statuses = (User.AccountStatus.ACTIVE, User.AccountStatus.PENDING_VERIFICATION)
+    if not user.is_active or user.account_status not in allowed_statuses:
+        _record_attempt(identifier, ip, LoginAttempt.Outcome.INACTIVE)
         audit.record(
             actor=user,
             action_code="auth.login_failed",
@@ -334,7 +339,7 @@ def authenticate_password(request, email: str, password: str) -> dict:
         raise ApiError("ACCOUNT_INACTIVE", "This account is not active. Contact the organisers.", 403)
 
     if user.is_administrator:
-        _record_attempt(email, ip, LoginAttempt.Outcome.MFA_REQUIRED)
+        _record_attempt(identifier, ip, LoginAttempt.Outcome.MFA_REQUIRED)
         # Do not leave a previous session active while the administrator
         # completes the second factor. The challenge token is independent
         # of the session, so the old session can be discarded safely.
@@ -348,7 +353,7 @@ def authenticate_password(request, email: str, password: str) -> dict:
         }
 
     with transaction.atomic():
-        _record_attempt(email, ip, LoginAttempt.Outcome.SUCCESS)
+        _record_attempt(identifier, ip, LoginAttempt.Outcome.SUCCESS)
         complete_login(request, user, mfa_verified=False)
         audit.record(
             actor=user,
@@ -529,11 +534,13 @@ def session_payload(user: User, request=None) -> dict:
     return {
         "user": {
             "id": user.pk,
+            "username": user.username,
             "email": user.email,
             "full_name": user.full_name,
-            "display_name": user.full_name,
+            "display_name": user.username or user.full_name,
             "account_category": user.effective_category,
             "account_status": user.account_status,
+            "public_listing_opt_out": user.public_listing_opt_out,
         },
         "university": (
             {"id": university.pk, "name": university.name, "short_name": university.short_name}

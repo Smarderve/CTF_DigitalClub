@@ -185,7 +185,7 @@ export default function AdminRegistrationDetailPage() {
                 <div>
                   <dt>Applicant</dt>
                   <dd>
-                    {registration.applicant.full_name} · {registration.applicant.email}
+                    {registration.applicant.full_name} · @{registration.applicant.username} · {registration.applicant.email}
                   </dd>
                 </div>
                 <div>
@@ -204,12 +204,26 @@ export default function AdminRegistrationDetailPage() {
                   <dt>Participant category</dt>
                   <dd>{audienceLabels[registration.audience] ?? registration.audience}</dd>
                 </div>
-                {registration.audience === "COMPETITOR" && (
-                  <div>
-                    <dt>Student ID / registration number</dt>
-                    <dd>{registration.registration_number || "—"}</dd>
-                  </div>
-                )}
+                <div>
+                  <dt>Student ID / registration number</dt>
+                  <dd>{registration.registration_number || "—"}</dd>
+                </div>
+                <div>
+                  <dt>College ID document</dt>
+                  <dd>
+                    {registration.college_id_document ? (
+                      <>
+                        {registration.college_id_document.original_name} (
+                        {Math.round(registration.college_id_document.size / 1024)} KB) ·{" "}
+                        <a href={registration.college_id_document.download_url} target="_blank" rel="noreferrer">
+                          Open private document
+                        </a>
+                      </>
+                    ) : (
+                      "No document uploaded"
+                    )}
+                  </dd>
+                </div>
                 <div>
                   <dt>Submitted</dt>
                   <dd>{formatDateTime(registration.submitted_at)}</dd>

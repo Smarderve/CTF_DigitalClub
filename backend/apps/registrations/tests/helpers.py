@@ -32,6 +32,7 @@ class Phase2TestMixin(ApiTestMixin):
             registration_number = f"REG/{email}" if category == "COMPETITOR" else ""
         user = User.objects.create_user(
             email=email,
+            username=email.split("@", 1)[0].replace(".", "_")[:30],
             password=PARTICIPANT_PASSWORD if with_password else None,
             full_name="Test Participant",
             account_category=category,
@@ -88,7 +89,7 @@ class Phase2TestMixin(ApiTestMixin):
 
     def participant_client(self, user) -> APIClient:
         client = APIClient()
-        response = self.login(client, user.email, PARTICIPANT_PASSWORD)
+        response = self.login(client, user.username, PARTICIPANT_PASSWORD)
         assert response.status_code == 200, response.content
         return client
 

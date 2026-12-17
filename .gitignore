@@ -23,6 +23,10 @@ coverage/
 .DS_Store
 Thumbs.db
 
+# Private uploaded identity documents
+private_media/
+backend/private_media/
+
 # Test and tool caches
 .pytest_cache/
 .mypy_cache/

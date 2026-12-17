@@ -2,6 +2,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from apps.accounts import usernames
 from apps.accounts.models import User
 from apps.accounts.roles import PermissionCode, RoleName
 from apps.universities.models import University
@@ -21,19 +22,29 @@ class RejectUnknownFieldsMixin:
 
 
 class RegisterSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    event = serializers.SlugField(max_length=80)
     audience = serializers.ChoiceField(choices=["COMPETITOR", "GUEST"])
     full_name = serializers.CharField(max_length=150)
+    username = serializers.CharField(max_length=30)
     email = serializers.EmailField(max_length=254)
     password = serializers.CharField(write_only=True, max_length=1024, trim_whitespace=False)
     password_confirm = serializers.CharField(write_only=True, max_length=1024, trim_whitespace=False)
     university = serializers.PrimaryKeyRelatedField(
         queryset=University.objects.filter(active=True), error_messages={"does_not_exist": "Choose an active university."}
     )
-    registration_number = serializers.CharField(max_length=64, required=False, allow_blank=True)
+    registration_number = serializers.CharField(max_length=64)
+    college_id_image = serializers.FileField(write_only=True)
     consent = serializers.BooleanField()
 
     def validate_email(self, value):
         return value.strip().lower()
+
+    def validate_username(self, value):
+        cleaned = usernames.normalize_username(value)
+        errors = usernames.username_errors(cleaned)
+        if errors:
+            raise serializers.ValidationError(errors)
+        return cleaned
 
     def validate_full_name(self, value):
         value = " ".join(value.split())
@@ -41,18 +52,21 @@ class RegisterSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
             raise serializers.ValidationError("Enter your full name.")
         return value
 
+    def validate_registration_number(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("Enter your student ID or college registration number.")
+        return cleaned
+
     def validate(self, attrs):
         if attrs["password"] != attrs["password_confirm"]:
             raise serializers.ValidationError({"password_confirm": ["The passwords do not match."]})
         if not attrs.get("consent"):
             raise serializers.ValidationError({"consent": ["You must accept the privacy notice and consent to register."]})
-        if attrs["audience"] == "COMPETITOR" and not (attrs.get("registration_number") or "").strip():
-            raise serializers.ValidationError({"registration_number": ["Enter your student ID or registration number."]})
-        if attrs["audience"] == "GUEST" and (attrs.get("registration_number") or "").strip():
-            raise serializers.ValidationError({"registration_number": ["Guests do not provide a student ID or registration number."]})
 
         candidate = User(
             email=attrs["email"],
+            username=attrs.get("username", ""),
             full_name=attrs["full_name"],
             university=attrs["university"],
             account_category=attrs["audience"],
@@ -65,11 +79,18 @@ class RegisterSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
 
 
 class LoginSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
-    email = serializers.CharField(max_length=254)
+    identifier = serializers.CharField(max_length=254)
     password = serializers.CharField(max_length=1024, trim_whitespace=False)
 
-    def validate_email(self, value):
-        return value.strip().lower()
+    def validate_identifier(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("Enter your username or email address.")
+        return cleaned.lower()
+
+
+class PublicListingPreferenceSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    public_listing_opt_out = serializers.BooleanField()
 
 
 class MfaVerifySerializer(RejectUnknownFieldsMixin, serializers.Serializer):

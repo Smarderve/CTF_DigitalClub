@@ -1,5 +1,9 @@
 import type {
   AdminEvent,
+  DashboardData,
+  EventRegistrationOptions,
+  PublicCompetition,
+  UsernameAvailability,
   AdminOverview,
   AdminRegistrationDetail,
   AdminRegistrationListResponse,
@@ -156,13 +160,39 @@ export function fieldErrors(error: unknown): Record<string, string[]> {
 export const api = {
   getSession: () => request<Session>("/auth/session/"),
   getUniversities: () => request<{ results: University[] }>("/universities/"),
-  register: (payload: RegisterRequest) =>
-    request<{ id: number; email: string; full_name: string; account_category: string; account_status: string }>(
-      "/auth/register/",
-      { method: "POST", body: payload as unknown as BodyInit },
-    ),
-  login: (email: string, password: string) =>
-    request<LoginResponse>("/auth/login/", { method: "POST", body: JSON.stringify({ email, password }) }),
+  register: (payload: RegisterRequest) => {
+    const form = new FormData();
+    form.append("event", payload.event);
+    form.append("audience", payload.audience);
+    form.append("full_name", payload.full_name);
+    form.append("username", payload.username);
+    form.append("email", payload.email);
+    form.append("password", payload.password);
+    form.append("password_confirm", payload.password_confirm);
+    form.append("university", String(payload.university));
+    form.append("registration_number", payload.registration_number);
+    form.append("consent", payload.consent ? "true" : "false");
+    form.append("college_id_image", payload.college_id_image);
+    return request<{
+      id: number;
+      username: string;
+      email: string;
+      full_name: string;
+      account_category: string;
+      account_status: string;
+      application: ParticipantRegistration;
+      message: string;
+    }>("/auth/register/", { method: "POST", body: form });
+  },
+  checkUsername: (username: string) =>
+    request<UsernameAvailability>(`/auth/username-available/?username=${encodeURIComponent(username)}`),
+  login: (identifier: string, password: string) =>
+    request<LoginResponse>("/auth/login/", { method: "POST", body: JSON.stringify({ identifier, password }) }),
+  updatePreferences: (publicListingOptOut: boolean) =>
+    request<{ public_listing_opt_out: boolean }>("/auth/preferences/", {
+      method: "PATCH",
+      body: JSON.stringify({ public_listing_opt_out: publicListingOptOut }),
+    }),
   logout: () => request<void>("/auth/logout/", { method: "POST", body: JSON.stringify({}) }),
   mfaEnroll: (challengeToken: string) =>
     request<MfaEnrollResponse>("/auth/mfa/enroll/", {
@@ -200,6 +230,23 @@ export const api = {
   getEvent: (slug: string) => request<EventPublic>(`/events/${encodeURIComponent(slug)}/`),
   getEventAvailability: (slug: string) =>
     request<EventAvailability>(`/events/${encodeURIComponent(slug)}/availability/`),
+  getRegistrationOptions: (slug: string) =>
+    request<EventRegistrationOptions>(`/events/${encodeURIComponent(slug)}/registration-options/`),
+
+  // Participant dashboard, onboarding and public competition identity
+  getDashboard: () => request<DashboardData>("/dashboard/"),
+  completeOnboarding: () =>
+    request<{ role: string; completed: boolean; completed_at: string | null }>("/onboarding/complete/", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  replayOnboarding: () =>
+    request<{ role: string; completed: boolean; completed_at: string | null }>("/onboarding/replay/", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  getPublicCompetition: (eventSlug?: string) =>
+    request<PublicCompetition>("/competition/public/" + (eventSlug ? `?event=${encodeURIComponent(eventSlug)}` : "")),
 
   // Registrations (participant)
   applyToEvent: (slug: string) =>

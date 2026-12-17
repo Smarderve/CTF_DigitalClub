@@ -16,11 +16,13 @@ export interface AdminUniversity extends University {
 
 export interface SessionUser {
   id: number;
+  username: string;
   email: string;
   full_name: string;
   display_name: string;
   account_category: AccountCategory;
   account_status: string;
+  public_listing_opt_out: boolean;
 }
 
 export interface Session {
@@ -35,14 +37,68 @@ export interface Session {
 }
 
 export interface RegisterRequest {
+  event: string;
   audience: "COMPETITOR" | "GUEST";
   full_name: string;
+  username: string;
   email: string;
   password: string;
   password_confirm: string;
   university: number;
-  registration_number?: string;
+  registration_number: string;
+  college_id_image: File;
   consent: boolean;
+}
+
+export interface UsernameAvailability {
+  username: string;
+  available: boolean;
+  message: string;
+  suggestions: string[];
+}
+
+export interface ParticipationOption {
+  type: "COMPETITOR" | "GUEST";
+  label: string;
+  remaining: number | null;
+  unlimited: boolean;
+  available: boolean;
+  status: "AVAILABLE" | "FULLY_BOOKED" | "REGISTRATION_CLOSED";
+  available_label: string;
+  reason: string;
+}
+
+export interface CollegeOption {
+  university: University;
+  challenger: ParticipationOption;
+  guest: ParticipationOption;
+  competitor_available: boolean;
+  guest_available: boolean;
+  both_full: boolean;
+  registration_open: boolean;
+}
+
+export interface EventContact {
+  configured: boolean;
+  name: string;
+  email: string;
+  phone: string;
+  note: string;
+}
+
+export interface EventRegistrationOptions {
+  event: {
+    id: number;
+    slug: string;
+    name: string;
+    state: EventState;
+    starts_at: string | null;
+    ends_at: string | null;
+    registration_open: boolean;
+    registration_message: string;
+  };
+  universities: CollegeOption[];
+  contact: EventContact;
 }
 
 export interface LoginResponse {
@@ -102,6 +158,7 @@ export interface EventPublic {
 }
 
 export interface AdminEvent extends EventPublic {
+  contact?: { name: string; email: string; phone: string; note: string };
   created_by: { id: number; full_name: string; email: string } | null;
   responsible_administrator: { id: number; full_name: string; email: string } | null;
   competitor_capacity: number | null;
@@ -132,6 +189,10 @@ export interface EventWritePayload {
   starts_at?: string | null;
   ends_at?: string | null;
   scoreboard_freeze_enabled?: boolean;
+  leadership_contact_name?: string;
+  leadership_contact_email?: string;
+  leadership_contact_phone?: string;
+  leadership_contact_note?: string;
   competitor_capacity?: number | null;
   guest_capacity?: number | null;
   force?: boolean;
@@ -191,7 +252,7 @@ export interface ParticipantRegistration {
 export interface AdminRegistrationSummary {
   id: number;
   event: EventSummary;
-  applicant: { id: number; full_name: string; email: string };
+  applicant: { id: number; username: string; full_name: string; email: string };
   university: University;
   audience: "COMPETITOR" | "GUEST";
   status: RegistrationStatus;
@@ -222,6 +283,13 @@ export interface RegistrationTransition {
 }
 
 export interface AdminRegistrationDetail extends AdminRegistrationSummary {
+  college_id_document: {
+    original_name: string;
+    content_type: string;
+    size: number;
+    uploaded_at: string | null;
+    download_url: string;
+  } | null;
   decision: "APPROVED" | "REJECTED" | null;
   decision_reason: string;
   decided_by: { id: number; full_name: string } | null;
@@ -314,6 +382,64 @@ export interface UniversityStatistics {
     expired: number;
     released: number;
   }>;
+}
+
+export interface DashboardLeaderboardEntry {
+  rank: number;
+  username: string;
+  university: { name: string; short_name: string };
+  points: number;
+  solves: number;
+}
+
+export interface AnnouncementItem {
+  id: number;
+  kind: string;
+  title: string;
+  message: string;
+  created_at: string;
+  read: boolean;
+}
+
+export interface DashboardData {
+  role: "CHALLENGER" | "GUEST";
+  username: string;
+  full_name: string;
+  account_status: string;
+  public_listing_opt_out: boolean;
+  university: { id: number; name: string; short_name: string } | null;
+  event: EventPublic | null;
+  registration: {
+    id: number;
+    status: RegistrationStatus;
+    audience: "COMPETITOR" | "GUEST";
+    verification_status: VerificationStatus;
+    submitted_at: string | null;
+    review_deadline_at: string | null;
+    decision_reason: string;
+    can_cancel: boolean;
+  } | null;
+  approved: boolean;
+  competition_status: "UPCOMING" | "ACTIVE" | "COMPLETED" | "NOT_STARTED";
+  competition_active: boolean;
+  countdown_target: string | null;
+  leaderboard: { results: DashboardLeaderboardEntry[]; count: number };
+  announcements: AnnouncementItem[];
+  onboarding: { role: "CHALLENGER" | "GUEST"; completed: boolean; completed_at: string | null };
+  ticket: { available: boolean; message: string };
+  dashboard_message: string;
+  challenges?: { available: boolean; message: string; items: unknown[] };
+  solve_history?: unknown[];
+  certificate?: { available: boolean; message: string };
+}
+
+export interface PublicCompetition {
+  event: EventPublic | null;
+  results: DashboardLeaderboardEntry[];
+  leaderboard: { results: DashboardLeaderboardEntry[]; count: number };
+  activity: unknown[];
+  first_bloods: unknown[];
+  stats: { approved_participants: number; listed_participants: number; hidden_participants: number };
 }
 
 export interface NotificationItem {

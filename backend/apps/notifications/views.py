@@ -3,11 +3,11 @@ from rest_framework.response import Response
 
 from apps.accounts.models import User
 from apps.notifications import services
-from common.permissions import ActiveAccount, SecureAPIView
+from common.permissions import SessionAccount, SecureAPIView
 
 
 class NotificationListView(SecureAPIView):
-    permission_classes = [IsAuthenticated, ActiveAccount]
+    permission_classes = [IsAuthenticated, SessionAccount]
 
     def get(self, request):
         queryset = services.notifications_for_user(request.user)
@@ -26,7 +26,7 @@ class NotificationListView(SecureAPIView):
 
 
 class NotificationReadView(SecureAPIView):
-    permission_classes = [IsAuthenticated, ActiveAccount]
+    permission_classes = [IsAuthenticated, SessionAccount]
 
     def post(self, request, pk: int):
         notification = services.mark_notification_read(user=request.user, notification_id=pk)
@@ -34,7 +34,7 @@ class NotificationReadView(SecureAPIView):
 
 
 class NotificationReadAllView(SecureAPIView):
-    permission_classes = [IsAuthenticated, ActiveAccount]
+    permission_classes = [IsAuthenticated, SessionAccount]
 
     def post(self, request):
         updated = services.mark_all_read(user=request.user)

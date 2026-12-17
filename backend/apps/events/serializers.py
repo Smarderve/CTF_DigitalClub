@@ -18,6 +18,10 @@ class EventWriteSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
     starts_at = serializers.DateTimeField(required=False, allow_null=True)
     ends_at = serializers.DateTimeField(required=False, allow_null=True)
     scoreboard_freeze_enabled = serializers.BooleanField(required=False)
+    leadership_contact_name = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    leadership_contact_email = serializers.EmailField(required=False, allow_blank=True, max_length=254)
+    leadership_contact_phone = serializers.CharField(required=False, allow_blank=True, max_length=50)
+    leadership_contact_note = serializers.CharField(required=False, allow_blank=True, max_length=5000)
     competitor_capacity = serializers.IntegerField(min_value=0, required=False, allow_null=True)
     guest_capacity = serializers.IntegerField(min_value=0, required=False, allow_null=True)
     responsible_administrator = serializers.PrimaryKeyRelatedField(

@@ -1,10 +1,12 @@
-from rest_framework.permissions import IsAuthenticated
+from django.http import FileResponse
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
+from apps.accounts.models import User
 from apps.accounts.roles import PermissionCode
 from apps.events.models import Event
-from apps.registrations import services
+from apps.registrations import participant, services
 from apps.registrations.models import Registration, RegistrationStatus
 from apps.registrations.serializers import (
     CancellationSerializer,
@@ -14,7 +16,13 @@ from apps.registrations.serializers import (
     VerificationCreateSerializer,
 )
 from common.exceptions import ApiError
-from common.permissions import ActiveAccount, SecureAPIView, require_any_permission, require_permission
+from common.permissions import (
+    ActiveAccount,
+    SessionAccount,
+    SecureAPIView,
+    require_any_permission,
+    require_permission,
+)
 
 
 def _owned_registration(user, pk: int) -> Registration:
@@ -53,7 +61,7 @@ class RegistrationCreateView(SecureAPIView):
 
 
 class MyRegistrationsView(SecureAPIView):
-    permission_classes = [IsAuthenticated, ActiveAccount]
+    permission_classes = [IsAuthenticated, SessionAccount]
 
     def get(self, request):
         queryset = Registration.objects.filter(user=request.user).select_related("event", "university")
@@ -69,7 +77,7 @@ class MyRegistrationsView(SecureAPIView):
 
 
 class RegistrationDetailView(SecureAPIView):
-    permission_classes = [IsAuthenticated, ActiveAccount]
+    permission_classes = [IsAuthenticated, SessionAccount]
 
     def get(self, request, pk: int):
         registration = _owned_registration(request.user, pk)
@@ -81,7 +89,7 @@ class RegistrationDetailView(SecureAPIView):
 
 
 class RegistrationCancelView(SecureAPIView):
-    permission_classes = [IsAuthenticated, ActiveAccount]
+    permission_classes = [IsAuthenticated, SessionAccount]
 
     def post(self, request, pk: int):
         serializer = CancellationSerializer(data=request.data if request.data else {})
@@ -90,6 +98,126 @@ class RegistrationCancelView(SecureAPIView):
             request.user, pk, reason=serializer.validated_data.get("reason", ""), request=request
         )
         return Response(services.participant_payload(registration))
+
+
+class RegistrationOptionsView(SecureAPIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request, slug: str):
+        event = Event.objects.filter(slug=slug).first()
+        if event is None or event.state == Event.State.DRAFT:
+            raise ApiError("NOT_FOUND", "Event not found.", 404)
+        return Response(services.allocation_options_for_event(event))
+
+
+class DashboardView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request):
+        return Response(participant.dashboard_payload(request.user))
+
+
+class OnboardingCompleteView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def post(self, request):
+        return Response(participant.set_onboarding_state(request.user, completed=True))
+
+
+class OnboardingReplayView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def post(self, request):
+        return Response(participant.set_onboarding_state(request.user, completed=False))
+
+
+class PublicCompetitionView(SecureAPIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response(participant.public_competition_payload(request.query_params.get("event")))
+
+
+def _require_approved_challenger(user):
+    role = participant.participant_role(user)
+    if role != "CHALLENGER":
+        raise ApiError("FORBIDDEN", "This area is only available to challengers.", 403)
+    registration = participant.primary_registration(user)
+    if not registration or registration.status != RegistrationStatus.APPROVED or user.account_status != User.AccountStatus.ACTIVE:
+        raise ApiError("FORBIDDEN", "Your registration must be approved before you can access challenges.", 403)
+    return registration
+
+
+class ChallengesView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request):
+        registration = _require_approved_challenger(request.user)
+        event = registration.event
+        if event.state not in (Event.State.ACTIVE, Event.State.FROZEN):
+            return Response(
+                {
+                    "available": False,
+                    "message": "The challenges will become available when the competition begins.",
+                    "challenges": [],
+                }
+            )
+        return Response({"available": True, "message": "Challenges are now available.", "challenges": []})
+
+
+class SubmissionCreateView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def post(self, request):
+        registration = _require_approved_challenger(request.user)
+        if registration.event.state not in (Event.State.ACTIVE, Event.State.FROZEN):
+            raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
+        raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+
+
+class ChallengeDetailView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request, pk: int):
+        _require_approved_challenger(request.user)
+        raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+
+
+class HintListView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request, pk: int | None = None):
+        _require_approved_challenger(request.user)
+        return Response({"results": [], "count": 0})
+
+
+class ChallengeAttachmentListView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request, pk: int):
+        _require_approved_challenger(request.user)
+        raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+
+
+class AdminRegistrationDocumentView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.REGISTRATION_REVIEW)]
+
+    def get(self, request, pk: int):
+        registration = _admin_registration(pk)
+        if not registration.college_id_document:
+            raise ApiError("NOT_FOUND", "No college ID document was uploaded.", 404)
+        try:
+            file_handle = registration.college_id_document.open("rb")
+        except OSError:
+            raise ApiError("NOT_FOUND", "The uploaded document is no longer available.", 404)
+        return FileResponse(
+            file_handle,
+            as_attachment=True,
+            filename=registration.college_id_original_name or "college-id",
+            content_type=registration.college_id_content_type or "application/octet-stream",
+        )
 
 
 class AdminRegistrationListView(SecureAPIView):

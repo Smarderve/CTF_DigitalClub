@@ -4,10 +4,11 @@ from django.db import connection
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from apps.accounts import services
+from apps.accounts import services, usernames
 from apps.accounts.models import User
 from apps.accounts.serializers import (
     LoginSerializer,
@@ -15,6 +16,7 @@ from apps.accounts.serializers import (
     MfaEnrollSerializer,
     MfaVerifySerializer,
     PasswordChangeSerializer,
+    PublicListingPreferenceSerializer,
     RegisterSerializer,
 )
 from common.exceptions import ApiError
@@ -51,30 +53,59 @@ class SessionView(SecureAPIView):
 class RegisterView(SecureAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        user = services.register_user(
+        data = dict(serializer.validated_data)
+        from apps.registrations import registration_flow, services as registration_services
+
+        registration = registration_flow.register_account_and_application(
+            event_slug=data["event"],
             audience=data["audience"],
             full_name=data["full_name"],
+            username=data["username"],
             email=data["email"],
             password=data["password"],
             university=data["university"],
-            registration_number=data.get("registration_number", ""),
+            registration_number=data["registration_number"],
             consent=data["consent"],
+            college_id_file=data["college_id_image"],
             request=request,
         )
+        user = registration.user
         return Response(
             {
                 "id": user.pk,
+                "username": user.username,
                 "email": user.email,
                 "full_name": user.full_name,
                 "account_category": user.account_category,
                 "account_status": user.account_status,
+                "application": registration_services.participant_payload(registration),
+                "message": "Application submitted. Your place is reserved while the organisers review it.",
             },
             status=status.HTTP_201_CREATED,
+        )
+
+
+class UsernameAvailabilityView(SecureAPIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        raw = request.query_params.get("username", "")
+        cleaned = usernames.normalize_username(raw)
+        available, message = usernames.username_available(cleaned)
+        suggestions = [] if available else usernames.suggest_usernames(cleaned, limit=4)
+        return Response(
+            {
+                "username": cleaned,
+                "available": available,
+                "message": message,
+                "suggestions": suggestions,
+            }
         )
 
 
@@ -86,7 +117,7 @@ class LoginView(SecureAPIView):
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         result = services.authenticate_password(
-            request, serializer.validated_data["email"], serializer.validated_data["password"]
+            request, serializer.validated_data["identifier"], serializer.validated_data["password"]
         )
         if result["mfa_required"]:
             return Response(result)
@@ -94,8 +125,22 @@ class LoginView(SecureAPIView):
         return Response({"mfa_required": False, "session": services.session_payload(user, request)})
 
 
+class AccountPreferencesView(SecureAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({"public_listing_opt_out": request.user.public_listing_opt_out})
+
+    def patch(self, request):
+        serializer = PublicListingPreferenceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        request.user.public_listing_opt_out = serializer.validated_data["public_listing_opt_out"]
+        request.user.save(update_fields=["public_listing_opt_out", "updated_at"])
+        return Response({"public_listing_opt_out": request.user.public_listing_opt_out})
+
+
 class LogoutView(SecureAPIView):
-    permission_classes = [IsAuthenticated, ActiveAccount]
+    permission_classes = [IsAuthenticated]
 
     def post(self, request):
         services.logout_user(request)
@@ -105,7 +150,7 @@ class LogoutView(SecureAPIView):
 
 
 class PasswordChangeView(SecureAPIView):
-    permission_classes = [IsAuthenticated, ActiveAccount]
+    permission_classes = [IsAuthenticated]
 
     def post(self, request):
         serializer = PasswordChangeSerializer(data=request.data)

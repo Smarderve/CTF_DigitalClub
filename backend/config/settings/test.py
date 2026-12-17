@@ -22,6 +22,7 @@ PASSWORD_HASHERS = [
 ]
 # Use a real Argon2 hash for hashing tests, but lower cost is not needed:
 # Django's Argon2 defaults are fast enough for this small test suite.
+MEDIA_ROOT = os.path.join(tempfile.gettempdir(), f"kiut_ctf_test_media_{os.getpid()}")
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 LOGIN_MAX_FAILURES = 5
 LOGIN_FAILURE_WINDOW_SECONDS = 900

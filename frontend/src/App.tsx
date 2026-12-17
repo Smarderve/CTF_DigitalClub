@@ -3,6 +3,7 @@ import { useAuth } from "./auth/AuthContext";
 import { AuthErrorScreen, LoadingScreen, RequireAuth } from "./components/Layout";
 import { useScrollReveal } from "./scrollReveal";
 import AdminPage from "./pages/AdminPage";
+import DashboardPage from "./pages/DashboardPage";
 import DeniedPage from "./pages/DeniedPage";
 import EventDetailPage from "./pages/EventDetailPage";
 import EventsPage from "./pages/EventsPage";
@@ -24,6 +25,11 @@ function Protected({ children }: { children: React.ReactNode }) {
   return <RequireAuth>{children}</RequireAuth>;
 }
 
+function HomeRoute() {
+  const { session } = useAuth();
+  return session?.is_administrator ? <HomePage /> : <DashboardPage />;
+}
+
 function AppRoutes() {
   const { status, bootError, retryBoot } = useAuth();
   useScrollReveal();
@@ -40,7 +46,7 @@ function AppRoutes() {
         path="/"
         element={
           <Protected>
-            <HomePage />
+            <HomeRoute />
           </Protected>
         }
       />

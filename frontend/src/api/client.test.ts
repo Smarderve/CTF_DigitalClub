@@ -36,7 +36,7 @@ describe("API client", () => {
     expect(options?.credentials).toBe("include");
     expect((options?.headers as Headers).get("X-CSRFToken")).toBe("test-csrf-token");
     expect((options?.headers as Headers).get("Content-Type")).toBe("application/json");
-    expect(options?.body).toBe(JSON.stringify({ email: "a@example.ac.tz", password: "password" }));
+    expect(options?.body).toBe(JSON.stringify({ identifier: "a@example.ac.tz", password: "password" }));
   });
 
   it("does not put the CSRF header on GET requests", async () => {

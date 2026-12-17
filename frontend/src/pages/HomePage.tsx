@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, ApiError, fieldErrors } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { FieldError, PageShell, TopBar } from "../components/Layout";
+import { PASSWORD_HINT } from "../passwordValidation";
 
 const categoryLabels: Record<string, string> = {
   COMPETITOR: "Competitor",
@@ -188,10 +189,11 @@ export default function HomePage() {
                   type="password"
                   autoComplete="new-password"
                   required
-                  minLength={12}
+                  minLength={8}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                 />
+                <p className="hint">{PASSWORD_HINT}</p>
                 <FieldError messages={changeErrors.new_password} />
               </div>
               <div className="field">

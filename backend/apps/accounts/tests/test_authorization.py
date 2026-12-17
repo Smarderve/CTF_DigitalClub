@@ -36,7 +36,7 @@ class AuthorizationTests(ApiTestMixin, APITestCase):
         self.assertEqual(self.client.get("/api/v1/admin/overview/").status_code, 403)
 
         guest_client = APIClient()
-        self.register(guest_client, audience="GUEST", email="guest@example.ac.tz", registration_number="")
+        self.register(guest_client, audience="GUEST", email="guest@example.ac.tz", username="guestuser", registration_number="GUEST/001")
         self.login(guest_client, "guest@example.ac.tz", "Correct-Horse-Battery-9")
         self.assertEqual(guest_client.get("/api/v1/admin/overview/").status_code, 403)
         self.assertEqual(guest_client.get("/api/v1/admin/audit/").status_code, 403)

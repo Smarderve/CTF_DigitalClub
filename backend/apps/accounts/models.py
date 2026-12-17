@@ -1,10 +1,12 @@
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 from apps.accounts.managers import UserManager
 from apps.accounts.roles import ROLE_BUNDLES, PermissionCode, RoleName
+from apps.accounts.usernames import normalize_username
 
 
 def normalize_registration_number(value: str) -> str:
@@ -24,6 +26,7 @@ class User(AbstractBaseUser):
         DEACTIVATED = "DEACTIVATED", "Deactivated"
 
     email = models.EmailField(max_length=254, unique=True)
+    username = models.CharField(max_length=30, unique=True)
     full_name = models.CharField(max_length=150)
     account_category = models.CharField(
         max_length=16, choices=AccountCategory.choices, default=AccountCategory.COMPETITOR
@@ -43,6 +46,9 @@ class User(AbstractBaseUser):
     consent_accepted = models.BooleanField(default=False)
     consent_accepted_at = models.DateTimeField(null=True, blank=True)
     consent_version = models.CharField(max_length=20, blank=True, default="")
+    public_listing_opt_out = models.BooleanField(default=False)
+    onboarding_challenger_completed_at = models.DateTimeField(null=True, blank=True)
+    onboarding_guest_completed_at = models.DateTimeField(null=True, blank=True)
 
     # MFA (administrator accounts). The TOTP secret is stored encrypted.
     mfa_secret_encrypted = models.TextField(blank=True, default="")
@@ -76,6 +82,10 @@ class User(AbstractBaseUser):
                 ),
                 name="competitor_requires_university_and_number",
             ),
+            models.UniqueConstraint(
+                Lower("username"),
+                name="uniq_username_case_insensitive",
+            ),
         ]
 
     def __str__(self):
@@ -83,6 +93,8 @@ class User(AbstractBaseUser):
 
     def save(self, *args, **kwargs):
         self.email = (self.email or "").strip().lower()
+        if self.username:
+            self.username = normalize_username(self.username)
         self.registration_number_normalized = normalize_registration_number(self.registration_number)
         super().save(*args, **kwargs)
 

@@ -30,6 +30,12 @@ class Event(models.Model):
     # the event lifecycle FROZEN state.
     scoreboard_freeze_enabled = models.BooleanField(default=False)
 
+    # Contact information shown when a college has no remaining positions.
+    leadership_contact_name = models.CharField(max_length=150, blank=True, default="")
+    leadership_contact_email = models.EmailField(max_length=254, blank=True, default="")
+    leadership_contact_phone = models.CharField(max_length=50, blank=True, default="")
+    leadership_contact_note = models.TextField(blank=True, default="")
+
     # Optional event-wide capacity. NULL means unlimited.
     competitor_capacity = models.PositiveIntegerField(null=True, blank=True)
     guest_capacity = models.PositiveIntegerField(null=True, blank=True)

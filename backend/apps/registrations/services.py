@@ -408,7 +408,7 @@ def submit_application(actor, event_slug: str, *, request=None, now=None) -> Reg
             "university_short_name": university.short_name,
             "audience": audience,
             "guest_available": guest_available,
-            "contact_route": CONTACT_ROUTE,
+            "contact": event_contact_payload(event),
             "scope": str(exc),
         }
         if audience == Registration.Audience.COMPETITOR and guest_available:
@@ -672,6 +672,12 @@ def decide_registration(
             registration.save(
                 update_fields=["status", "decision", "decision_reason", "decided_at", "decided_by", "updated_at"]
             )
+            # The account becomes active only when an administrator approves
+            # the registration. Pending accounts can log in and see status, but
+            # cannot access competition privileges before approval.
+            if registration.user.account_status != User.AccountStatus.ACTIVE:
+                registration.user.account_status = User.AccountStatus.ACTIVE
+                registration.user.save(update_fields=["account_status", "updated_at"])
             _record_transition(registration, previous, RegistrationStatus.APPROVED, actor, reason or "Approved")
             audit.record(
                 actor=actor,
@@ -974,6 +980,7 @@ def admin_list_payload(registration: Registration) -> dict:
         "event": _event_summary(registration.event),
         "applicant": {
             "id": registration.user_id,
+            "username": registration.user.username,
             "full_name": registration.user.full_name,
             "email": registration.user.email,
         },
@@ -1008,6 +1015,21 @@ def admin_detail_payload(registration: Registration) -> dict:
     payload = admin_list_payload(registration)
     payload.update(
         {
+            "college_id_document": (
+                {
+                    "original_name": registration.college_id_original_name,
+                    "content_type": registration.college_id_content_type,
+                    "size": registration.college_id_size,
+                    "uploaded_at": (
+                        registration.college_id_uploaded_at.isoformat()
+                        if registration.college_id_uploaded_at
+                        else None
+                    ),
+                    "download_url": f"/api/v1/admin/registrations/{registration.pk}/document/",
+                }
+                if registration.college_id_document
+                else None
+            ),
             "decision": registration.decision,
             "decision_reason": registration.decision_reason,
             "decided_by": (
@@ -1060,3 +1082,202 @@ def admin_detail_payload(registration: Registration) -> dict:
         }
     )
     return payload
+
+
+# ---------------------------------------------------------------------------
+# Public two-stage registration, college capacity and private identity proof
+# ---------------------------------------------------------------------------
+
+ALLOWED_COLLEGE_ID_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
+ALLOWED_COLLEGE_ID_CONTENT_TYPES = {
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+}
+MAX_COLLEGE_ID_BYTES = 5 * 1024 * 1024
+
+
+def event_contact_payload(event: Event) -> dict:
+    name = (event.leadership_contact_name or "").strip()
+    email = (event.leadership_contact_email or "").strip()
+    phone = (event.leadership_contact_phone or "").strip()
+    note = (event.leadership_contact_note or "").strip()
+    return {
+        "configured": bool(name or email or phone or note),
+        "name": name,
+        "email": email,
+        "phone": phone,
+        "note": note,
+    }
+
+
+def _detect_image_type(content: bytes) -> str | None:
+    if content.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def validate_college_id_upload(uploaded_file) -> dict:
+    import hashlib
+    from pathlib import Path
+
+    errors: list[str] = []
+    if uploaded_file is None:
+        errors.append("Upload a clear image of your college ID.")
+    else:
+        name = getattr(uploaded_file, "name", "") or ""
+        extension = Path(name).suffix.lower().lstrip(".")
+        size = int(getattr(uploaded_file, "size", 0) or 0)
+        if size <= 0:
+            errors.append("The uploaded college ID image is empty.")
+        if size > MAX_COLLEGE_ID_BYTES:
+            errors.append("The college ID image must be 5 MB or smaller.")
+        if extension not in ALLOWED_COLLEGE_ID_EXTENSIONS:
+            errors.append("Upload a JPG, JPEG, PNG or WebP image.")
+        try:
+            uploaded_file.seek(0)
+            content = uploaded_file.read(MAX_COLLEGE_ID_BYTES + 1)
+        except Exception:
+            content = b""
+        finally:
+            try:
+                uploaded_file.seek(0)
+            except Exception:
+                pass
+        if len(content) > MAX_COLLEGE_ID_BYTES:
+            if not errors:
+                errors.append("The college ID image must be 5 MB or smaller.")
+        detected = _detect_image_type(content)
+        if detected is None:
+            errors.append("The file is not a valid JPG, PNG or WebP image.")
+        elif detected == "image/jpeg" and extension not in {"jpg", "jpeg"}:
+            errors.append("The file extension does not match the image content.")
+        elif detected == "image/png" and extension != "png":
+            errors.append("The file extension does not match the image content.")
+        elif detected == "image/webp" and extension != "webp":
+            errors.append("The file extension does not match the image content.")
+        if errors:
+            raise _validation_error({"college_id_image": errors})
+        return {
+            "original_name": Path(name).name[:255],
+            "content_type": detected,
+            "size": size,
+            "sha256": hashlib.sha256(content).hexdigest(),
+            "extension": "jpg" if detected == "image/jpeg" else ("png" if detected == "image/png" else "webp"),
+        }
+    raise _validation_error({"college_id_image": errors})
+
+
+def _remaining(limit, reserved) -> int | None:
+    if limit is None:
+        return None
+    return max(0, int(limit) - int(reserved))
+
+
+def allocation_option_payload(event: Event, allocation: UniversityAllocation, now=None) -> dict:
+    now = now or timezone.now()
+    registration_open = event.registration_window_open(now)
+    university = allocation.university
+
+    def option(kind: str) -> dict:
+        if kind == Registration.Audience.COMPETITOR:
+            allocation_limit = allocation.competitor_limit
+            allocation_reserved = allocation.competitor_reserved
+            event_limit = event.competitor_capacity
+            event_reserved = event.competitor_reserved
+        else:
+            allocation_limit = allocation.guest_limit
+            allocation_reserved = allocation.guest_reserved
+            event_limit = event.guest_capacity
+            event_reserved = event.guest_reserved
+        remaining_values = [
+            value
+            for value in (
+                _remaining(allocation_limit, allocation_reserved),
+                _remaining(event_limit, event_reserved),
+            )
+            if value is not None
+        ]
+        remaining = min(remaining_values) if remaining_values else None
+        unlimited = remaining is None
+        if not registration_open:
+            status = "REGISTRATION_CLOSED"
+            available = False
+        elif remaining is not None and remaining <= 0:
+            status = "FULLY_BOOKED"
+            available = False
+        else:
+            status = "AVAILABLE"
+            available = True
+        return {
+            "type": kind,
+            "label": "Challenger" if kind == Registration.Audience.COMPETITOR else "Guest",
+            "remaining": remaining,
+            "unlimited": unlimited,
+            "available": available,
+            "status": status,
+            "available_label": (
+                "Unlimited"
+                if unlimited and available
+                else ("Available" if available else ("Fully Booked" if registration_open else "Registration Closed"))
+            ),
+            "reason": (
+                ""
+                if available
+                else (
+                    "Registration is not open for this event."
+                    if not registration_open
+                    else "No Positions Available"
+                )
+            ),
+        }
+
+    challenger = option(Registration.Audience.COMPETITOR)
+    guest = option(Registration.Audience.GUEST)
+    return {
+        "university": {
+            "id": university.pk,
+            "name": university.name,
+            "short_name": university.short_name,
+            "type": university.type,
+        },
+        "challenger": challenger,
+        "guest": guest,
+        "competitor_available": challenger["available"],
+        "guest_available": guest["available"],
+        "both_full": bool(registration_open and not challenger["available"] and not guest["available"]),
+        "registration_open": registration_open,
+    }
+
+
+def allocation_options_for_event(event: Event, *, now=None) -> dict:
+    now = now or timezone.now()
+    university_ids = set(
+        UniversityAllocation.objects.filter(event=event).values_list("university_id", flat=True)
+    )
+    for university in University.objects.filter(active=True):
+        if university.pk not in university_ids:
+            _ensure_allocation(event, university)
+    allocations = (
+        UniversityAllocation.objects.filter(event=event, university__active=True)
+        .select_related("university")
+        .order_by("university__name")
+    )
+    return {
+        "event": {
+            "id": event.pk,
+            "slug": event.slug,
+            "name": event.name,
+            "state": event.state,
+            "starts_at": event.starts_at.isoformat() if event.starts_at else None,
+            "ends_at": event.ends_at.isoformat() if event.ends_at else None,
+            "registration_open": event.registration_window_open(now),
+            "registration_message": event.registration_window_reason(now),
+        },
+        "universities": [allocation_option_payload(event, item, now) for item in allocations],
+        "contact": event_contact_payload(event),
+    }

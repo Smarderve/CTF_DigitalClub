@@ -16,7 +16,7 @@ interface AuthContextValue {
   bootError: string | null;
   mfaChallenge: MfaChallenge | null;
   retryBoot: () => Promise<void>;
-  login: (email: string, password: string) => Promise<{ mfaRequired: boolean }>;
+  login: (identifier: string, password: string) => Promise<{ mfaRequired: boolean }>;
   completeMfa: (result: MfaCompleteResponse) => void;
   logout: () => Promise<void>;
   clearMfaChallenge: () => void;

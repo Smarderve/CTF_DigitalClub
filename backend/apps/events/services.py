@@ -123,6 +123,12 @@ def event_public_payload(event: Event, now=None) -> dict:
         "registration_open": event.registration_window_open(now),
         "registration_message": event.registration_window_reason(now),
         "scoreboard_freeze_enabled": event.scoreboard_freeze_enabled,
+        "contact": {
+            "name": event.leadership_contact_name,
+            "email": event.leadership_contact_email,
+            "phone": event.leadership_contact_phone,
+            "note": event.leadership_contact_note,
+        },
     }
 
 
@@ -191,6 +197,10 @@ def create_event(actor, data: dict, *, request=None) -> Event:
         starts_at=data.get("starts_at"),
         ends_at=data.get("ends_at"),
         scoreboard_freeze_enabled=bool(data.get("scoreboard_freeze_enabled", False)),
+        leadership_contact_name=data.get("leadership_contact_name", "") or "",
+        leadership_contact_email=data.get("leadership_contact_email", "") or "",
+        leadership_contact_phone=data.get("leadership_contact_phone", "") or "",
+        leadership_contact_note=data.get("leadership_contact_note", "") or "",
         competitor_capacity=data.get("competitor_capacity"),
         guest_capacity=data.get("guest_capacity"),
         created_by=actor,
@@ -234,6 +244,10 @@ def update_event(actor, event_id: int, data: dict, *, request=None, force: bool 
         "starts_at": event.starts_at.isoformat() if event.starts_at else None,
         "ends_at": event.ends_at.isoformat() if event.ends_at else None,
         "scoreboard_freeze_enabled": event.scoreboard_freeze_enabled,
+        "leadership_contact_name": event.leadership_contact_name,
+        "leadership_contact_email": event.leadership_contact_email,
+        "leadership_contact_phone": event.leadership_contact_phone,
+        "leadership_contact_note": event.leadership_contact_note,
         "competitor_capacity": event.competitor_capacity,
         "guest_capacity": event.guest_capacity,
         "responsible_administrator_id": event.responsible_administrator_id,
@@ -269,6 +283,14 @@ def update_event(actor, event_id: int, data: dict, *, request=None, force: bool 
             setattr(event, field, data.get(field))
     if "scoreboard_freeze_enabled" in data:
         event.scoreboard_freeze_enabled = bool(data["scoreboard_freeze_enabled"])
+    for field in (
+        "leadership_contact_name",
+        "leadership_contact_email",
+        "leadership_contact_phone",
+        "leadership_contact_note",
+    ):
+        if field in data:
+            setattr(event, field, data.get(field) or "")
     if "responsible_administrator" in data:
         event.responsible_administrator = data.get("responsible_administrator")
 
@@ -316,6 +338,10 @@ def update_event(actor, event_id: int, data: dict, *, request=None, force: bool 
             "starts_at": event.starts_at.isoformat() if event.starts_at else None,
             "ends_at": event.ends_at.isoformat() if event.ends_at else None,
             "scoreboard_freeze_enabled": event.scoreboard_freeze_enabled,
+            "leadership_contact_name": event.leadership_contact_name,
+            "leadership_contact_email": event.leadership_contact_email,
+            "leadership_contact_phone": event.leadership_contact_phone,
+            "leadership_contact_note": event.leadership_contact_note,
             "competitor_capacity": event.competitor_capacity,
             "guest_capacity": event.guest_capacity,
             "responsible_administrator_id": event.responsible_administrator_id,

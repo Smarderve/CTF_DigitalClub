@@ -11,48 +11,60 @@ class IntegrationFlowTests(ApiTestMixin, APITestCase):
     def setUp(self):
         self.client = APIClient()
         self.university = self.make_university()
+        self.event = self.make_open_event(university=self.university)
 
     def test_frontend_registration_login_session_logout_sequence(self):
-        # 1. Frontend boot: GET session returns 401 and sets the CSRF cookie.
         boot = self.client.get("/api/v1/auth/session/")
         self.assertEqual(boot.status_code, 401)
         csrf_cookie = boot.cookies.get(settings.CSRF_COOKIE_NAME)
         self.assertIsNotNone(csrf_cookie)
         csrf_token = csrf_cookie.value
 
-        # 2. Frontend loads universities from the real API.
         universities = self.client.get("/api/v1/universities/")
         self.assertEqual(universities.status_code, 200)
         self.assertEqual(universities.json()["results"][0]["short_name"], "KIUT")
 
-        # 3. Frontend registers a competitor using the real endpoint.
-        payload = self.register_payload(university=self.university.pk, email="ui@example.ac.tz")
+        options = self.client.get(f"/api/v1/events/{self.event.slug}/registration-options/")
+        self.assertEqual(options.status_code, 200, options.content)
+        self.assertEqual(options.json()["universities"][0]["university"]["short_name"], "KIUT")
+
+        payload = self.register_payload(
+            university=self.university.pk,
+            email="ui@example.ac.tz",
+            username="uiplayer",
+        )
         created = self.client.post(
-            "/api/v1/auth/register/", payload, format="json", HTTP_X_CSRFTOKEN=csrf_token
+            "/api/v1/auth/register/", payload, format="multipart", HTTP_X_CSRFTOKEN=csrf_token
         )
         self.assertEqual(created.status_code, 201, created.content)
         self.assertEqual(User.objects.filter(email="ui@example.ac.tz").count(), 1)
+        self.assertEqual(created.json()["account_status"], "PENDING_VERIFICATION")
+        self.assertEqual(created.json()["application"]["status"], "UNDER_REVIEW")
 
-        # 4. Frontend logs in; session cookie is set and user is returned.
         refreshed_token = self.client.cookies[settings.CSRF_COOKIE_NAME].value
         login = self.client.post(
             "/api/v1/auth/login/",
-            {"email": "ui@example.ac.tz", "password": "Correct-Horse-Battery-9"},
+            {"identifier": "uiplayer", "password": "Correct-Horse-Battery-9"},
             format="json",
             HTTP_X_CSRFTOKEN=refreshed_token,
         )
         self.assertEqual(login.status_code, 200, login.content)
         self.assertFalse(login.json()["mfa_required"])
         self.assertEqual(login.json()["session"]["user"]["email"], "ui@example.ac.tz")
+        self.assertEqual(login.json()["session"]["user"]["username"], "uiplayer")
         self.assertIn(settings.SESSION_COOKIE_NAME, login.cookies)
 
-        # 5. Authenticated-user retrieval on reload.
         me = self.client.get("/api/v1/auth/session/")
         self.assertEqual(me.status_code, 200)
         self.assertEqual(me.json()["user"]["email"], "ui@example.ac.tz")
         self.assertFalse(me.json()["is_administrator"])
 
-        # 6. Logout; redirect target (session check) is 401 afterwards.
+        dashboard = self.client.get("/api/v1/dashboard/")
+        self.assertEqual(dashboard.status_code, 200, dashboard.content)
+        self.assertEqual(dashboard.json()["role"], "CHALLENGER")
+        self.assertEqual(dashboard.json()["username"], "uiplayer")
+        self.assertFalse(dashboard.json()["approved"])
+
         logout_token = self.client.cookies[settings.CSRF_COOKIE_NAME].value
         logout = self.client.post("/api/v1/auth/logout/", {}, format="json", HTTP_X_CSRFTOKEN=logout_token)
         self.assertEqual(logout.status_code, 204)

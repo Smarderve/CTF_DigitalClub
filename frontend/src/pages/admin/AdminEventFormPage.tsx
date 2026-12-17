@@ -33,6 +33,10 @@ export default function AdminEventFormPage() {
   const [scoreboardFreeze, setScoreboardFreeze] = useState(false);
   const [competitorCapacity, setCompetitorCapacity] = useState("");
   const [guestCapacity, setGuestCapacity] = useState("");
+  const [contactName, setContactName] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
+  const [contactNote, setContactNote] = useState("");
   const [force, setForce] = useState(false);
   const [reason, setReason] = useState("");
 
@@ -67,6 +71,10 @@ export default function AdminEventFormPage() {
         setScoreboardFreeze(event.scoreboard_freeze_enabled);
         setCompetitorCapacity(event.competitor_capacity === null ? "" : String(event.competitor_capacity));
         setGuestCapacity(event.guest_capacity === null ? "" : String(event.guest_capacity));
+        setContactName(event.contact?.name ?? "");
+        setContactEmail(event.contact?.email ?? "");
+        setContactPhone(event.contact?.phone ?? "");
+        setContactNote(event.contact?.note ?? "");
       })
       .catch((err) => {
         if (!cancelled) setLoadError(errorMessage(err, "The event could not be loaded."));
@@ -100,6 +108,10 @@ export default function AdminEventFormPage() {
       starts_at: fromDateTimeLocal(startsAt),
       ends_at: fromDateTimeLocal(endsAt),
       scoreboard_freeze_enabled: scoreboardFreeze,
+      leadership_contact_name: contactName,
+      leadership_contact_email: contactEmail,
+      leadership_contact_phone: contactPhone,
+      leadership_contact_note: contactNote,
       competitor_capacity: parseCapacity(competitorCapacity),
       guest_capacity: parseCapacity(guestCapacity),
     };
@@ -334,6 +346,54 @@ export default function AdminEventFormPage() {
                     />
                     {existing && <p className="hint">Currently reserved: {existing.guest_reserved}</p>}
                     <FieldError messages={errors.guest_capacity} />
+                  </div>
+                </div>
+
+                <p className="label-line">Leadership contact for full capacity</p>
+                <p className="hint">Shown on the registration page when both Challenger and Guest positions are full.</p>
+                <div className="field-row">
+                  <div className="field">
+                    <label htmlFor="leadership_contact_name">Contact name</label>
+                    <input
+                      id="leadership_contact_name"
+                      maxLength={150}
+                      value={contactName}
+                      onChange={(e) => setContactName(e.target.value)}
+                    />
+                    <FieldError messages={errors.leadership_contact_name} />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="leadership_contact_email">Contact email</label>
+                    <input
+                      id="leadership_contact_email"
+                      type="email"
+                      maxLength={254}
+                      value={contactEmail}
+                      onChange={(e) => setContactEmail(e.target.value)}
+                    />
+                    <FieldError messages={errors.leadership_contact_email} />
+                  </div>
+                </div>
+                <div className="field-row">
+                  <div className="field">
+                    <label htmlFor="leadership_contact_phone">Contact phone</label>
+                    <input
+                      id="leadership_contact_phone"
+                      maxLength={50}
+                      value={contactPhone}
+                      onChange={(e) => setContactPhone(e.target.value)}
+                    />
+                    <FieldError messages={errors.leadership_contact_phone} />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="leadership_contact_note">Contact note</label>
+                    <input
+                      id="leadership_contact_note"
+                      maxLength={5000}
+                      value={contactNote}
+                      onChange={(e) => setContactNote(e.target.value)}
+                    />
+                    <FieldError messages={errors.leadership_contact_note} />
                   </div>
                 </div>
 
