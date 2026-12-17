@@ -1,6 +1,7 @@
 import { Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { AuthErrorScreen, LoadingScreen, RequireAuth } from "./components/Layout";
+import { useScrollReveal } from "./scrollReveal";
 import AdminPage from "./pages/AdminPage";
 import DeniedPage from "./pages/DeniedPage";
 import EventDetailPage from "./pages/EventDetailPage";
@@ -25,6 +26,7 @@ function Protected({ children }: { children: React.ReactNode }) {
 
 function AppRoutes() {
   const { status, bootError, retryBoot } = useAuth();
+  useScrollReveal();
   if (status === "loading") return <LoadingScreen />;
   if (status === "error") return <AuthErrorScreen message={bootError ?? "Cannot check your session."} onRetry={() => void retryBoot()} />;
 
