@@ -66,6 +66,9 @@ export default function HomePage() {
   return (
     <>
       <TopBar>
+        <Link to="/events">Events</Link>
+        <Link to="/applications">My applications</Link>
+        <Link to="/notifications">Notifications</Link>
         <span className="nav-session">{session.user.email}</span>
         {session.is_administrator && <Link to="/admin">Admin access</Link>}
         <button type="button" className="button button-small button-quiet" onClick={handleLogout} disabled={loggingOut}>
@@ -78,8 +81,20 @@ export default function HomePage() {
           <h1>Welcome, {session.user.full_name}.</h1>
           <p className="lead">
             You are signed in as a <strong>{categoryLabels[session.user.account_category] ?? session.user.account_category}</strong>.
-            Competition features such as challenges, scoring and leaderboards arrive in later milestones.
+            Browse published events to check availability and apply. Challenges, scoring and leaderboards arrive in
+            later milestones.
           </p>
+          <div className="actions">
+            <Link className="button" to="/events">
+              Browse events
+            </Link>
+            <Link className="button button-secondary" to="/applications">
+              My applications
+            </Link>
+            <Link className="button button-secondary" to="/notifications">
+              Notifications
+            </Link>
+          </div>
           {logoutError && (
             <div className="alert alert-error" role="alert">
               {logoutError}

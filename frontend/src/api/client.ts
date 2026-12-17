@@ -1,11 +1,24 @@
 import type {
+  AdminEvent,
   AdminOverview,
+  AdminRegistrationDetail,
+  AdminRegistrationListResponse,
+  AdminUniversity,
+  Allocation,
+  EventAvailability,
+  EventPublic,
+  EventStatistics,
+  EventWritePayload,
   LoginResponse,
   MfaCompleteResponse,
   MfaEnrollResponse,
+  NotificationItem,
+  NotificationListResponse,
+  ParticipantRegistration,
   RegisterRequest,
   Session,
   University,
+  UniversityStatistics,
 } from "./types";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api/v1";
@@ -181,4 +194,115 @@ export const api = {
       }),
     }),
   getAdminOverview: () => request<AdminOverview>("/admin/overview/"),
+
+  // Events (public and participant)
+  getEvents: () => request<{ results: EventPublic[] }>("/events/"),
+  getEvent: (slug: string) => request<EventPublic>(`/events/${encodeURIComponent(slug)}/`),
+  getEventAvailability: (slug: string) =>
+    request<EventAvailability>(`/events/${encodeURIComponent(slug)}/availability/`),
+
+  // Registrations (participant)
+  applyToEvent: (slug: string) =>
+    request<ParticipantRegistration>("/registrations/", {
+      method: "POST",
+      body: JSON.stringify({ event: slug }),
+    }),
+  getMyRegistrations: () =>
+    request<{ results: ParticipantRegistration[]; count: number }>("/me/registrations/"),
+  cancelRegistration: (id: number, reason: string) =>
+    request<ParticipantRegistration>(`/registrations/${id}/cancel/`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+
+  // Notifications
+  getNotifications: () => request<NotificationListResponse>("/notifications/"),
+  markNotificationRead: (id: number) =>
+    request<NotificationItem>(`/notifications/${id}/read/`, { method: "POST", body: JSON.stringify({}) }),
+  markAllNotificationsRead: () =>
+    request<{ updated: number; unread_count: number }>("/notifications/read-all/", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  // Event administration
+  getAdminEvents: () => request<{ results: AdminEvent[] }>("/admin/events/"),
+  getAdminEvent: (id: number) => request<AdminEvent>(`/admin/events/${id}/`),
+  createAdminEvent: (payload: EventWritePayload) =>
+    request<AdminEvent>("/admin/events/", { method: "POST", body: JSON.stringify(payload) }),
+  updateAdminEvent: (id: number, payload: EventWritePayload) =>
+    request<AdminEvent>(`/admin/events/${id}/`, { method: "PATCH", body: JSON.stringify(payload) }),
+  transitionEvent: (id: number, toState: string, reason: string) =>
+    request<AdminEvent>(`/admin/events/${id}/transitions/`, {
+      method: "POST",
+      body: JSON.stringify({ to_state: toState, reason }),
+    }),
+  getEventStatistics: (id: number) => request<EventStatistics>(`/admin/events/${id}/statistics/`),
+  getEventAllocations: (id: number) =>
+    request<{ results: Allocation[] }>(`/admin/events/${id}/allocations/`),
+  updateAllocation: (
+    eventId: number,
+    universityId: number,
+    payload: {
+      competitor_limit?: number | null;
+      guest_limit?: number | null;
+      force?: boolean;
+      reason?: string;
+    },
+  ) =>
+    request<Allocation>(`/admin/events/${eventId}/allocations/${universityId}/`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  // University administration
+  getAdminUniversities: () => request<{ results: AdminUniversity[] }>("/admin/universities/"),
+  createAdminUniversity: (payload: { name: string; short_name: string; type: string; active?: boolean }) =>
+    request<AdminUniversity>("/admin/universities/", { method: "POST", body: JSON.stringify(payload) }),
+  updateAdminUniversity: (
+    id: number,
+    payload: { name?: string; short_name?: string; type?: string; active?: boolean },
+  ) =>
+    request<AdminUniversity>(`/admin/universities/${id}/`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  getUniversityStatistics: (id: number) =>
+    request<UniversityStatistics>(`/admin/universities/${id}/statistics/`),
+
+  // Registration administration
+  getAdminRegistrations: (params: {
+    event?: string;
+    university?: string;
+    audience?: string;
+    status?: string;
+    page?: number;
+    page_size?: number;
+  }) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== "") query.set(key, String(value));
+    }
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request<AdminRegistrationListResponse>(`/admin/registrations/${suffix}`);
+  },
+  getAdminRegistration: (id: number) => request<AdminRegistrationDetail>(`/admin/registrations/${id}/`),
+  submitVerification: (
+    id: number,
+    payload: { verification_type: string; outcome: string; notes: string },
+  ) =>
+    request<{ verification: unknown; registration: AdminRegistrationDetail }>(
+      `/admin/registrations/${id}/verification/`,
+      { method: "POST", body: JSON.stringify(payload) },
+    ),
+  submitDecision: (id: number, payload: { decision: "APPROVED" | "REJECTED"; reason: string }) =>
+    request<AdminRegistrationDetail>(`/admin/registrations/${id}/decision/`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  extendRegistration: (id: number, reason: string) =>
+    request<AdminRegistrationDetail>(`/admin/registrations/${id}/extend/`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
 };

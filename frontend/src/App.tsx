@@ -3,11 +3,25 @@ import { useAuth } from "./auth/AuthContext";
 import { AuthErrorScreen, LoadingScreen, RequireAuth } from "./components/Layout";
 import AdminPage from "./pages/AdminPage";
 import DeniedPage from "./pages/DeniedPage";
+import EventDetailPage from "./pages/EventDetailPage";
+import EventsPage from "./pages/EventsPage";
 import HomePage from "./pages/HomePage";
 import LoginPage from "./pages/LoginPage";
 import MfaPage from "./pages/MfaPage";
+import MyApplicationsPage from "./pages/MyApplicationsPage";
 import NotFoundPage from "./pages/NotFoundPage";
+import NotificationsPage from "./pages/NotificationsPage";
 import RegisterPage from "./pages/RegisterPage";
+import AdminEventDetailPage from "./pages/admin/AdminEventDetailPage";
+import AdminEventFormPage from "./pages/admin/AdminEventFormPage";
+import AdminEventsPage from "./pages/admin/AdminEventsPage";
+import AdminRegistrationDetailPage from "./pages/admin/AdminRegistrationDetailPage";
+import AdminRegistrationsPage from "./pages/admin/AdminRegistrationsPage";
+import AdminUniversitiesPage from "./pages/admin/AdminUniversitiesPage";
+
+function Protected({ children }: { children: React.ReactNode }) {
+  return <RequireAuth>{children}</RequireAuth>;
+}
 
 function AppRoutes() {
   const { status, bootError, retryBoot } = useAuth();
@@ -23,17 +37,105 @@ function AppRoutes() {
       <Route
         path="/"
         element={
-          <RequireAuth>
+          <Protected>
             <HomePage />
-          </RequireAuth>
+          </Protected>
+        }
+      />
+      <Route
+        path="/events"
+        element={
+          <Protected>
+            <EventsPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/events/:slug"
+        element={
+          <Protected>
+            <EventDetailPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/applications"
+        element={
+          <Protected>
+            <MyApplicationsPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/notifications"
+        element={
+          <Protected>
+            <NotificationsPage />
+          </Protected>
         }
       />
       <Route
         path="/admin"
         element={
-          <RequireAuth>
+          <Protected>
             <AdminPage />
-          </RequireAuth>
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin/events"
+        element={
+          <Protected>
+            <AdminEventsPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin/events/new"
+        element={
+          <Protected>
+            <AdminEventFormPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin/events/:id"
+        element={
+          <Protected>
+            <AdminEventDetailPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin/events/:id/edit"
+        element={
+          <Protected>
+            <AdminEventFormPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin/universities"
+        element={
+          <Protected>
+            <AdminUniversitiesPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin/registrations"
+        element={
+          <Protected>
+            <AdminRegistrationsPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin/registrations/:id"
+        element={
+          <Protected>
+            <AdminRegistrationDetailPage />
+          </Protected>
         }
       />
       <Route path="*" element={<NotFoundPage />} />

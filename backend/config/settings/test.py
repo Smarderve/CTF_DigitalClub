@@ -1,4 +1,7 @@
-"""Test settings: fast local database, same security code as development."""
+"""Test settings: local SQLite database, same security code as development."""
+
+import os
+import tempfile
 
 from .base import *  # noqa: F401,F403
 
@@ -9,6 +12,8 @@ DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": ":memory:",
+        "TEST": {"NAME": os.path.join(tempfile.gettempdir(), f"kiut_ctf_test_{os.getpid()}.sqlite3")},
+        "OPTIONS": {"timeout": 20},
     }
 }
 PASSWORD_HASHERS = [

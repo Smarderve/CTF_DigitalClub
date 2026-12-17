@@ -74,6 +74,25 @@ class RequiresPermission(permissions.BasePermission):
         return True
 
 
+class RequiresAnyPermission(permissions.BasePermission):
+    """Checks that the actor holds at least one of a list of permission codes."""
+
+    permission_codes = ()
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not user or not user.is_authenticated:
+            raise ApiError("NOT_AUTHENTICATED", "Authentication is required.", 401)
+        if not user.is_active or user.account_status != "ACTIVE":
+            raise ApiError("ACCOUNT_INACTIVE", "This account is not active.", 403)
+        codes = getattr(view, "required_permissions", None) or self.permission_codes
+        if not any(user.has_permission(code) for code in codes):
+            raise ApiError("FORBIDDEN", "You do not have permission to perform this action.", 403)
+        if not request.session.get("mfa_verified"):
+            raise ApiError("MFA_REQUIRED", "Multi-factor authentication is required for administrative access.", 403)
+        return True
+
+
 class RequiresAnyAdminAccess(permissions.BasePermission):
     """Allows any administrator with a confirmed MFA session."""
 
@@ -95,6 +114,18 @@ def require_permission(code: str):
     if code not in _VALID_CODES:
         raise ValueError(f"Unknown permission code: {code}")
     return type("Requires_" + code.replace(".", "_"), (RequiresPermission,), {"permission_code": code})
+
+
+def require_any_permission(*codes: str):
+    """Return a permission class that accepts any one of the given codes."""
+    for code in codes:
+        if code not in _VALID_CODES:
+            raise ValueError(f"Unknown permission code: {code}")
+    return type(
+        "RequiresAny_" + "_".join(code.replace(".", "_") for code in codes),
+        (RequiresAnyPermission,),
+        {"permission_codes": tuple(codes)},
+    )
 
 
 # Imported lazily to avoid import cycles at module import time.

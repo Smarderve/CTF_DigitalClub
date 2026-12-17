@@ -1,0 +1,214 @@
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework import status
+
+from apps.accounts.roles import PermissionCode
+from apps.events.models import Event
+from apps.registrations import services
+from apps.registrations.models import Registration, RegistrationStatus
+from apps.registrations.serializers import (
+    CancellationSerializer,
+    DecisionSerializer,
+    ExtensionSerializer,
+    RegistrationCreateSerializer,
+    VerificationCreateSerializer,
+)
+from common.exceptions import ApiError
+from common.permissions import ActiveAccount, SecureAPIView, require_any_permission, require_permission
+
+
+def _owned_registration(user, pk: int) -> Registration:
+    registration = (
+        Registration.objects.select_related("event", "university", "user")
+        .filter(pk=pk, user=user)
+        .first()
+    )
+    if registration is None:
+        raise ApiError("NOT_FOUND", "Application not found.", 404)
+    return registration
+
+
+def _admin_registration(pk: int) -> Registration:
+    registration = (
+        Registration.objects.select_related("event", "university", "user", "decided_by", "extended_by")
+        .prefetch_related("verifications__verifier", "transitions__actor")
+        .filter(pk=pk)
+        .first()
+    )
+    if registration is None:
+        raise ApiError("NOT_FOUND", "Application not found.", 404)
+    return registration
+
+
+class RegistrationCreateView(SecureAPIView):
+    permission_classes = [IsAuthenticated, ActiveAccount]
+
+    def post(self, request):
+        serializer = RegistrationCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        registration = services.submit_application(
+            request.user, serializer.validated_data["event"], request=request
+        )
+        return Response(services.participant_payload(registration), status=status.HTTP_201_CREATED)
+
+
+class MyRegistrationsView(SecureAPIView):
+    permission_classes = [IsAuthenticated, ActiveAccount]
+
+    def get(self, request):
+        queryset = Registration.objects.filter(user=request.user).select_related("event", "university")
+        event_slug = request.query_params.get("event")
+        if event_slug:
+            queryset = queryset.filter(event__slug=event_slug)
+        return Response(
+            {
+                "results": [services.participant_payload(item) for item in queryset],
+                "count": queryset.count(),
+            }
+        )
+
+
+class RegistrationDetailView(SecureAPIView):
+    permission_classes = [IsAuthenticated, ActiveAccount]
+
+    def get(self, request, pk: int):
+        registration = _owned_registration(request.user, pk)
+        return Response(services.participant_payload(registration))
+
+    def delete(self, request, pk: int):
+        registration = services.cancel_registration(request.user, pk, request=request)
+        return Response(services.participant_payload(registration))
+
+
+class RegistrationCancelView(SecureAPIView):
+    permission_classes = [IsAuthenticated, ActiveAccount]
+
+    def post(self, request, pk: int):
+        serializer = CancellationSerializer(data=request.data if request.data else {})
+        serializer.is_valid(raise_exception=True)
+        registration = services.cancel_registration(
+            request.user, pk, reason=serializer.validated_data.get("reason", ""), request=request
+        )
+        return Response(services.participant_payload(registration))
+
+
+class AdminRegistrationListView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.REGISTRATION_REVIEW)]
+
+    def get(self, request):
+        queryset = Registration.objects.select_related("event", "university", "user")
+        params = request.query_params
+
+        event_param = params.get("event")
+        if event_param:
+            if str(event_param).isdigit():
+                event = Event.objects.filter(pk=int(event_param)).first()
+            else:
+                event = Event.objects.filter(slug=event_param).first()
+            if event is None:
+                raise ApiError("VALIDATION_ERROR", "Unknown event filter.", 400, {"fields": {"event": ["Event not found."]}})
+            queryset = queryset.filter(event=event)
+
+        university_param = params.get("university")
+        if university_param:
+            if not str(university_param).isdigit():
+                raise ApiError("VALIDATION_ERROR", "Invalid university filter.", 400, {"fields": {"university": ["Enter a university id."]}})
+            queryset = queryset.filter(university_id=int(university_param))
+
+        audience = params.get("audience")
+        if audience:
+            if audience not in Registration.Audience.values:
+                raise ApiError("VALIDATION_ERROR", "Invalid audience filter.", 400, {"fields": {"audience": ["Unknown audience."]}})
+            queryset = queryset.filter(audience=audience)
+
+        status_filter = params.get("status")
+        if status_filter:
+            if status_filter not in RegistrationStatus.values:
+                raise ApiError("VALIDATION_ERROR", "Invalid status filter.", 400, {"fields": {"status": ["Unknown status."]}})
+            queryset = queryset.filter(status=status_filter)
+
+        try:
+            page = max(int(params.get("page", 1)), 1)
+            page_size = min(max(int(params.get("page_size", 50)), 1), 100)
+        except (TypeError, ValueError):
+            page = 1
+            page_size = 50
+        count = queryset.count()
+        start = (page - 1) * page_size
+        results = [services.admin_list_payload(item) for item in queryset[start : start + page_size]]
+        return Response(
+            {
+                "results": results,
+                "count": count,
+                "page": page,
+                "page_size": page_size,
+                "pages": (count + page_size - 1) // page_size,
+            }
+        )
+
+
+class AdminRegistrationDetailView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.REGISTRATION_REVIEW)]
+
+    def get(self, request, pk: int):
+        registration = _admin_registration(pk)
+        return Response(services.admin_detail_payload(registration))
+
+
+class AdminRegistrationVerificationView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.REGISTRATION_REVIEW)]
+
+    def post(self, request, pk: int):
+        serializer = VerificationCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        registration = _admin_registration(pk)
+        payload = serializer.validated_data
+        verification = services.record_verification(
+            request.user,
+            registration.pk,
+            verification_type=payload["verification_type"],
+            outcome=payload["outcome"],
+            notes=payload.get("notes", ""),
+            request=request,
+        )
+        registration = _admin_registration(pk)
+        return Response(
+            {
+                "verification": services.verification_payload(verification),
+                "registration": services.admin_detail_payload(registration),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class AdminRegistrationDecisionView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.REGISTRATION_DECIDE)]
+
+    def post(self, request, pk: int):
+        serializer = DecisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.decide_registration(
+            request.user,
+            pk,
+            decision=serializer.validated_data["decision"],
+            reason=serializer.validated_data.get("reason", ""),
+            request=request,
+        )
+        registration = _admin_registration(pk)
+        return Response(services.admin_detail_payload(registration))
+
+
+class AdminRegistrationExtendView(SecureAPIView):
+    permission_classes = [require_any_permission(PermissionCode.REGISTRATION_REVIEW, PermissionCode.REGISTRATION_DECIDE)]
+
+    def post(self, request, pk: int):
+        serializer = ExtensionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.extend_reservation(
+            request.user,
+            pk,
+            reason=serializer.validated_data["reason"],
+            request=request,
+        )
+        registration = _admin_registration(pk)
+        return Response(services.admin_detail_payload(registration))

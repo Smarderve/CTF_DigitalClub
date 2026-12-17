@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { AdminOverview } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import AdminNav from "../components/AdminNav";
 import { AccessDenied, PageShell, TopBar } from "../components/Layout";
 
 export default function AdminPage() {
@@ -45,6 +46,7 @@ export default function AdminPage() {
         <span className="nav-session">{session?.user.email}</span>
       </TopBar>
       <PageShell>
+        <AdminNav />
         {state === "loading" && (
           <div className="state-panel" role="status">
             <p className="eyebrow">Administrator access</p>

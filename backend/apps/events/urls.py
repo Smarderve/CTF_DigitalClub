@@ -1,0 +1,13 @@
+from django.urls import path
+
+from apps.events import views
+
+urlpatterns = [
+    path("events/", views.EventPublicListView.as_view(), name="events-public-list"),
+    path("events/<slug:slug>/", views.EventPublicDetailView.as_view(), name="events-public-detail"),
+    path("events/<slug:slug>/availability/", views.EventAvailabilityView.as_view(), name="events-availability"),
+    path("admin/events/", views.AdminEventListCreateView.as_view(), name="admin-events"),
+    path("admin/events/<int:pk>/", views.AdminEventDetailView.as_view(), name="admin-event-detail"),
+    path("admin/events/<int:pk>/transitions/", views.AdminEventTransitionView.as_view(), name="admin-event-transition"),
+    path("admin/events/<int:pk>/statistics/", views.AdminEventStatisticsView.as_view(), name="admin-event-statistics"),
+]

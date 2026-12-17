@@ -46,6 +46,8 @@ INSTALLED_APPS = [
     "apps.accounts.apps.AccountsConfig",
     "apps.events.apps.EventsConfig",
     "apps.universities.apps.UniversitiesConfig",
+    "apps.registrations.apps.RegistrationsConfig",
+    "apps.notifications.apps.NotificationsConfig",
     "apps.audit.apps.AuditConfig",
     "apps.administration.apps.AdministrationConfig",
 ]

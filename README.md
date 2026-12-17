@@ -4,8 +4,8 @@ An independent Capture The Flag (CTF) competition platform for **KIUT Digital Cl
 
 KIUT Cyber CTF is a competition platform. KIUT Digital Club organises cybersecurity competitions with it. It is a separate product from the existing KIUT Digital Club website. It has its own codebase, backend, database, authentication, administration system and competition data. It has no code dependencies on the Digital Club website repository.
 
-> **Project status: Phase 1 foundation implemented.**
-> The repository now contains a working Django + DRF backend and a React + TypeScript frontend for accounts, registration, server-side sessions, permission-code authorization and administrator MFA. Competition features (challenges, submissions, scoring, leaderboard, tickets, check-in) are **not** implemented yet.
+> **Project status: Phase 2 event registration implemented.**
+> The repository contains a working Django + DRF backend and a React + TypeScript frontend for accounts, authentication, event management, university management, per-event quotas, registration applications, verification and approval, notifications and administrator MFA. Competition features (challenges, submissions, scoring, leaderboard, tickets, check-in) are **not** implemented yet.
 
 - **Repository:** https://github.com/Smarderve/CTF_DigitalClub
 - **Organising institution:** KIUT Digital Club
@@ -200,7 +200,24 @@ npm run dev
 
 Open `http://127.0.0.1:5173`. Vite proxies `/api` to the backend at `127.0.0.1:8000`, so the browser uses same-site cookies and CSRF protection.
 
-### 6. Run the tests
+### 6. Scheduled reservation expiry
+
+Reservations expire automatically 72 hours after submission, including when the applicant does not open the site. Run the expiry command every few minutes with cron, systemd, or Windows Task Scheduler:
+
+```bash
+cd backend
+python manage.py process_registration_expiry
+```
+
+For example, a cron entry:
+
+```cron
+*/5 * * * * cd /path/to/CTF_DigitalClub/backend && /path/to/CTF_DigitalClub/.venv/bin/python manage.py process_registration_expiry
+```
+
+On Windows, create a Task Scheduler task that runs `.venv\Scripts\python.exe` with arguments `manage.py process_registration_expiry` and start folder `backend`. The command uses the configured database directly. It does not need Redis or Celery. It expires stale reservations, releases capacity atomically, records audit entries and sends in-app expiry notifications. It also sends one warning notification for reservations that expire within six hours.
+
+### 7. Run the tests
 
 ```bash
 cd backend
@@ -222,14 +239,34 @@ All endpoints are under `/api/v1/`:
 |---|---|---|
 | GET | `health/` | Service and database health |
 | GET | `auth/session/` | Current session, or `401`; also sets the CSRF cookie |
-| POST | `auth/register/` or `registrations/` | Competitor or guest registration |
+| POST | `auth/register/` | Account registration for competitors or guests |
+| GET | `events/`, `events/<slug>/` | Published events and event details |
+| GET | `events/<slug>/availability/` | Registration availability for the signed-in user |
+| POST | `registrations/` | Apply to an event; reserves a place atomically |
+| GET | `me/registrations/`, `registrations/<id>/` | Own applications and application detail |
+| POST | `registrations/<id>/cancel/` | Cancel an eligible application |
+| GET | `notifications/` | In-app notifications and unread count |
+| POST | `notifications/<id>/read/`, `notifications/read-all/` | Mark notifications as read |
+| GET/POST | `admin/events/` | List events / create an event with `event.configure` |
+| GET/PATCH | `admin/events/<id>/` | Event detail / edit event with `event.configure` |
+| POST | `admin/events/<id>/transitions/` | Lifecycle transition with `event.transition` |
+| GET | `admin/events/<id>/statistics/` | Event registration statistics |
+| GET/PATCH | `admin/events/<id>/allocations/`, `admin/events/<id>/allocations/<university_id>/` | University quotas for an event |
+| GET/POST | `admin/universities/` | List / create universities with `university.manage` |
+| GET/PATCH | `admin/universities/<id>/` | University detail / edit and activation |
+| GET | `admin/universities/<id>/statistics/` | University participation and registration statistics |
+| GET | `admin/registrations/` | Filterable application queue with `registration.review` |
+| GET | `admin/registrations/<id>/` | Application detail with verification and transition history |
+| POST | `admin/registrations/<id>/verification/` | Record verification with `registration.review` |
+| POST | `admin/registrations/<id>/decision/` | Approve or reject with `registration.decide` |
+| POST | `admin/registrations/<id>/extend/` | One 48-hour extension with a reason |
 | POST | `auth/login/` | Password login; administrators receive an MFA challenge |
 | POST | `auth/mfa/enroll/` | Start administrator TOTP enrolment |
 | POST | `auth/mfa/enroll/confirm/` | Confirm enrolment and create the session |
 | POST | `auth/mfa/verify/` | Verify TOTP or a recovery code |
 | POST | `auth/logout/` | End the server-side session |
 | POST | `auth/password/change/` | Change password and invalidate other sessions |
-| GET | `universities/` | Active universities for the registration form |
+| GET | `universities/` | Active universities for account registration and filters |
 | GET | `admin/overview/` | Aggregate overview; any administrator with MFA |
 | GET | `admin/audit/` | Audit log; requires `audit.read` |
 | GET | `admin/roles/` | Role bundles and permission codes; requires `admin.manage` |
