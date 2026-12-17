@@ -459,3 +459,157 @@ export interface NotificationListResponse {
   count: number;
   unread_count: number;
 }
+
+export interface ChallengeAttachment {
+  id: number;
+  filename: string;
+  content_type: string;
+  size: number;
+  uploaded_at?: string;
+}
+
+export interface ChallengeHint {
+  id: number;
+  order: number;
+  title: string;
+  released?: boolean;
+  unlocked: boolean;
+  body?: string;
+  released_at?: string | null;
+}
+
+export interface ChallengeItem {
+  id: number;
+  title: string;
+  slug?: string;
+  description?: string;
+  category: string;
+  difficulty: string;
+  points_mode?: string;
+  current_points?: number;
+  solve_count?: number;
+  hint_limit?: number | null;
+  hints?: ChallengeHint[];
+  attachments?: ChallengeAttachment[];
+  solved?: boolean;
+  state?: string;
+  flag_configured?: boolean;
+  fixed_points?: number;
+  initial_points?: number;
+  minimum_points?: number;
+  decay_span?: number;
+  order?: number;
+  public_writeup?: string;
+  event_id?: number;
+}
+
+export interface ChallengeListResponse {
+  available: boolean;
+  message: string;
+  challenges: ChallengeItem[];
+}
+
+export interface SubmissionResult {
+  result: string;
+  correct: boolean;
+  duplicate: boolean;
+  message: string;
+  points_awarded: number;
+  first_blood: boolean;
+  total_score: number;
+  submission_id?: number;
+}
+
+export interface SubmissionHistoryItem {
+  id: number;
+  challenge: { id: number; title: string; category: string };
+  result: string;
+  points_awarded: number;
+  created_at: string;
+}
+
+export interface AnnouncementItem {
+  id: number;
+  event: { id: number; name: string; slug: string };
+  title: string;
+  body: string;
+  audience: string;
+  published_at: string | null;
+  status?: string;
+  revisions?: Array<{ title: string; body: string; audience: string; edited_at: string }>;
+}
+
+export interface TicketItem {
+  id: number;
+  reference: string;
+  event: { id: number; name: string; slug: string };
+  status: string;
+  issued_at: string;
+  revoked_at: string | null;
+  checked_in_at: string | null;
+  replacement_of_id: number | null;
+  token?: string;
+  qr_svg?: string;
+  username?: string;
+  university?: string;
+}
+
+export interface AdminLeaderboardRow {
+  rank: number;
+  user_id?: number;
+  username: string;
+  full_name?: string;
+  email?: string;
+  university: { name: string; short_name: string };
+  points: number;
+  solves: number;
+  public_listing_opt_out?: boolean;
+  final_score_reached_at?: string | null;
+}
+
+export interface ScoreAdjustmentItem {
+  id: number;
+  event_id: number;
+  user_id: number;
+  points: number;
+  reason: string;
+  requires_dual_approval: boolean;
+  status: string;
+  requested_by_id: number;
+  approved_by_id: number | null;
+  approved_at: string | null;
+  created_at: string;
+}
+
+export interface AuditEntry {
+  id: number;
+  actor_id: number | null;
+  actor_username: string | null;
+  action_code: string;
+  target_type: string;
+  target_id: string;
+  event_id: number | null;
+  reason: string;
+  outcome: string;
+  created_at: string;
+}
+
+export interface RetentionRunItem {
+  id?: number;
+  run_at?: string;
+  category: string;
+  affected_count: number;
+  skipped_count: number;
+  details: Record<string, unknown>;
+}
+
+export interface RetentionHoldItem {
+  id: number;
+  event_id: number;
+  user_id: number | null;
+  category: string;
+  reason: string;
+  active: boolean;
+  opened_at: string;
+  closed_at: string | null;
+}

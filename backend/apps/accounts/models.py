@@ -47,6 +47,7 @@ class User(AbstractBaseUser):
     consent_accepted_at = models.DateTimeField(null=True, blank=True)
     consent_version = models.CharField(max_length=20, blank=True, default="")
     public_listing_opt_out = models.BooleanField(default=False)
+    is_anonymized = models.BooleanField(default=False)
     onboarding_challenger_completed_at = models.DateTimeField(null=True, blank=True)
     onboarding_guest_completed_at = models.DateTimeField(null=True, blank=True)
 
@@ -78,6 +79,7 @@ class User(AbstractBaseUser):
             models.CheckConstraint(
                 condition=(
                     ~Q(account_category="COMPETITOR")
+                    | Q(is_anonymized=True)
                     | (Q(university__isnull=False) & ~Q(registration_number_normalized=""))
                 ),
                 name="competitor_requires_university_and_number",

@@ -109,3 +109,27 @@ class AdminEventStatisticsView(SecureAPIView):
 
             raise ApiError("NOT_FOUND", "Event not found.", 404)
         return Response(services.event_statistics(event))
+
+
+class AdminEventScoreboardFreezeView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.LEADERBOARD_MANAGE)]
+
+    def patch(self, request, pk: int):
+        from common.exceptions import ApiError
+
+        if "enabled" not in request.data:
+            raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"enabled": ["This field is required."]}})
+        event = services.set_scoreboard_freeze(
+            request.user, pk, bool(request.data.get("enabled")), reason=request.data.get("reason", ""), request=request
+        )
+        event = Event.objects.select_related("created_by", "responsible_administrator").get(pk=event.pk)
+        return Response(services.event_admin_payload(event))
+
+
+class AdminEventPublishResultsView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.LEADERBOARD_MANAGE)]
+
+    def post(self, request, pk: int):
+        event = services.publish_results(request.user, pk, reason=request.data.get("reason", ""), request=request)
+        event = Event.objects.select_related("created_by", "responsible_administrator").get(pk=event.pk)
+        return Response(services.event_admin_payload(event))

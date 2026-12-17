@@ -678,6 +678,9 @@ def decide_registration(
             if registration.user.account_status != User.AccountStatus.ACTIVE:
                 registration.user.account_status = User.AccountStatus.ACTIVE
                 registration.user.save(update_fields=["account_status", "updated_at"])
+            from apps.tickets import services as ticket_services
+
+            ticket_services.issue_ticket_for_registration(registration, actor=actor, request=request)
             _record_transition(registration, previous, RegistrationStatus.APPROVED, actor, reason or "Approved")
             audit.record(
                 actor=actor,

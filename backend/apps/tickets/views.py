@@ -1,0 +1,115 @@
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework import status
+
+from apps.accounts.roles import PermissionCode
+from apps.tickets import services
+from apps.tickets.models import Ticket, TicketCorrectionRequest
+from common.exceptions import ApiError
+from common.permissions import SessionAccount, SecureAPIView, require_permission
+
+
+class MyTicketsView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request):
+        ticket = services.ensure_user_ticket(request.user)
+        if ticket is None:
+            return Response({"results": [], "count": 0, "message": "Tickets become available after registration approval."})
+        history = Ticket.objects.filter(user=request.user).select_related("event")
+        return Response(
+            {
+                "results": [services.ticket_payload(item, reveal_token=(item.pk == ticket.pk and item.status == Ticket.Status.ACTIVE)) for item in history],
+                "count": history.count(),
+            }
+        )
+
+
+class MyTicketDetailView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request, pk: int):
+        ticket = Ticket.objects.select_related("event", "user").filter(pk=pk, user=request.user).first()
+        if ticket is None:
+            raise ApiError("NOT_FOUND", "Ticket not found.", 404)
+        return Response(services.ticket_payload(ticket, reveal_token=(ticket.status == Ticket.Status.ACTIVE)))
+
+
+class AdminTicketListView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.TICKET_MANAGE)]
+
+    def get(self, request):
+        qs = Ticket.objects.select_related("event", "registration__university", "user")
+        event_id = request.query_params.get("event")
+        if event_id:
+            qs = qs.filter(event_id=event_id) if str(event_id).isdigit() else qs.filter(event__slug=event_id)
+        status_filter = request.query_params.get("status")
+        if status_filter:
+            qs = qs.filter(status=status_filter)
+        query = (request.query_params.get("query") or "").strip()
+        if query:
+            from django.db.models import Q
+
+            qs = qs.filter(Q(user__username__icontains=query) | Q(user__email__icontains=query) | Q(registration__registration_number_normalized__icontains=query.upper()))
+        return Response({"results": [services.staff_ticket_payload(item) for item in qs[:200]]})
+
+
+class AdminTicketReissueView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.TICKET_MANAGE)]
+
+    def post(self, request):
+        try:
+            registration_id = int(request.data.get("registration_id"))
+        except (TypeError, ValueError):
+            raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"registration_id": ["Enter a registration id."]}})
+        replacement = services.reissue_ticket(request.user, registration_id, request=request)
+        replacement = Ticket.objects.select_related("event", "registration__university", "user").get(pk=replacement.pk)
+        return Response(services.staff_ticket_payload(replacement), status=status.HTTP_201_CREATED)
+
+
+class AdminTicketCorrectionRequestView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.TICKET_MANAGE)]
+
+    def get(self, request):
+        qs = TicketCorrectionRequest.objects.select_related("ticket", "event")
+        return Response({"results": [services.correction_payload(item) for item in qs[:200]]})
+
+    def post(self, request):
+        try:
+            ticket_id = int(request.data.get("ticket_id"))
+        except (TypeError, ValueError):
+            raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"ticket_id": ["Enter a ticket id."]}})
+        item = services.request_checkin_correction(request.user, ticket_id, reason=request.data.get("reason", ""), request=request)
+        return Response(services.correction_payload(item), status=status.HTTP_201_CREATED)
+
+
+class AdminTicketCorrectionApproveView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.TICKET_MANAGE)]
+
+    def post(self, request, pk: int):
+        item = services.approve_checkin_correction(request.user, pk, request=request)
+        return Response(services.correction_payload(item))
+
+
+class CheckInView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.CHECKIN_PERFORM)]
+
+    def post(self, request):
+        result = services.check_in_ticket(
+            request.user,
+            token=request.data.get("token"),
+            ticket_id=request.data.get("ticket_id"),
+            event_id=request.data.get("event_id"),
+            method=request.data.get("method", "QR"),
+            notes=request.data.get("notes", ""),
+            request=request,
+        )
+        return Response(result)
+
+
+class CheckInLookupView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.CHECKIN_PERFORM)]
+
+    def get(self, request):
+        results = services.lookup_tickets(request.user, request.query_params.get("query", ""))
+        return Response({"results": results, "count": len(results)})

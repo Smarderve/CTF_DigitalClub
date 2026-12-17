@@ -10,4 +10,6 @@ urlpatterns = [
     path("admin/events/<int:pk>/", views.AdminEventDetailView.as_view(), name="admin-event-detail"),
     path("admin/events/<int:pk>/transitions/", views.AdminEventTransitionView.as_view(), name="admin-event-transition"),
     path("admin/events/<int:pk>/statistics/", views.AdminEventStatisticsView.as_view(), name="admin-event-statistics"),
+    path("admin/events/<int:pk>/scoreboard-freeze/", views.AdminEventScoreboardFreezeView.as_view(), name="admin-event-freeze"),
+    path("admin/events/<int:pk>/publish-results/", views.AdminEventPublishResultsView.as_view(), name="admin-event-publish-results"),
 ]

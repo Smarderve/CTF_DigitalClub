@@ -704,4 +704,7 @@ def admin_overview_payload() -> dict:
         "active_permission_grants": PermissionGrant.objects.filter(revoked_at__isnull=True).count(),
         "events": Event.objects.count(),
         "universities": University.objects.filter(active=True).count(),
+        "challenges": __import__("apps.challenges.models", fromlist=["Challenge"]).Challenge.objects.count(),
+        "announcements": __import__("apps.announcements.models", fromlist=["Announcement"]).Announcement.objects.filter(status="PUBLISHED").count(),
+        "tickets_checked_in": __import__("apps.tickets.models", fromlist=["Ticket"]).Ticket.objects.filter(status="CHECKED_IN").count(),
     }

@@ -1,0 +1,221 @@
+"""Authoritative flag submission, rate limiting, solve and first-blood processing."""
+
+import hashlib
+import hmac
+from datetime import timedelta
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
+
+from apps.accounts.models import User
+from apps.audit import services as audit
+from apps.challenges import services as challenge_services
+from apps.challenges.models import Challenge
+from apps.events.models import Event
+from apps.registrations.models import RegistrationStatus
+from apps.scoring import services as scoring
+from apps.scoring.models import ScoreLedger
+from apps.submissions.models import Solve, Submission
+from common.exceptions import ApiError
+
+
+def _eligible_registration(user, *, require_active_event=True):
+    if user.account_category == User.AccountCategory.GUEST:
+        raise ApiError("FORBIDDEN", "Guests cannot submit flags.", 403)
+    registration = (
+        user.event_registrations.select_related("event")
+        .filter(status=RegistrationStatus.APPROVED)
+        .order_by("-submitted_at", "-id")
+        .first()
+    )
+    if registration is None or user.account_status != User.AccountStatus.ACTIVE:
+        raise ApiError("FORBIDDEN", "Your registration must be approved before you can submit flags.", 403)
+    if require_active_event and registration.event.state not in (Event.State.ACTIVE, Event.State.FROZEN):
+        raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
+    return registration
+
+
+def _attempt_hash(flag: str) -> str:
+    return hmac.new(settings.SECRET_KEY.encode(), (flag or "").encode(), hashlib.sha256).hexdigest()
+
+
+def _find_challenge(registration, challenge_id) -> Challenge:
+    try:
+        cid = int(challenge_id)
+    except (TypeError, ValueError):
+        raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"challenge_id": ["Enter a challenge id."]}})
+    challenge = Challenge.objects.filter(pk=cid, event=registration.event).first()
+    if challenge is None:
+        raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+    if not challenge.is_released:
+        raise ApiError("CHALLENGE_NOT_AVAILABLE", "This challenge is not released.", 404)
+    return challenge
+
+
+def submission_payload(submission: Submission) -> dict:
+    return {
+        "id": submission.pk,
+        "challenge": {
+            "id": submission.challenge_id,
+            "title": submission.challenge.title,
+            "category": submission.challenge.category,
+        },
+        "result": submission.result,
+        "points_awarded": submission.points_awarded,
+        "created_at": submission.created_at.isoformat(),
+    }
+
+
+def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
+    registration = _eligible_registration(user)
+    event = registration.event
+    challenge = _find_challenge(registration, challenge_id)
+    flag = flag if isinstance(flag, str) else ""
+    if not flag.strip():
+        raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"flag": ["Enter a flag."]}})
+    now = timezone.now()
+    window_start = now - timedelta(minutes=1)
+    recent = Submission.objects.filter(user=user, created_at__gte=window_start).count()
+    if recent >= settings.SUBMISSION_RATE_LIMIT_PER_MINUTE:
+        audit.record(
+            actor=user,
+            action_code="submission.rate_limited",
+            target_type="challenge",
+            target_id=challenge.pk,
+            event_id=event.pk,
+            outcome="REFUSED",
+            request=request,
+        )
+        raise ApiError("RATE_LIMITED", "Too many submissions. Wait a minute and try again.", 429)
+
+    from apps.audit.services import client_ip, truncate_ip
+
+    ip_value = truncate_ip(client_ip(request))
+    attempt_hash = _attempt_hash(flag)
+
+    with transaction.atomic():
+        locked = Challenge.objects.select_for_update().select_related("event").get(pk=challenge.pk)
+        already = Solve.objects.filter(challenge=locked, user=user).first()
+        if already is not None:
+            submission = Submission.objects.create(
+                event=event,
+                challenge=locked,
+                user=user,
+                registration=registration,
+                attempt_hash=attempt_hash,
+                result=Submission.Result.DUPLICATE,
+                points_awarded=0,
+                ip_truncated=ip_value,
+            )
+            return {
+                "result": Submission.Result.DUPLICATE,
+                "correct": False,
+                "duplicate": True,
+                "message": "You have already solved this challenge.",
+                "points_awarded": 0,
+                "first_blood": False,
+                "total_score": scoring.ledger_total(event.pk, user.pk),
+                "submission_id": submission.pk,
+            }
+
+        if not challenge_services.flag_matches(locked, flag):
+            submission = Submission.objects.create(
+                event=event,
+                challenge=locked,
+                user=user,
+                registration=registration,
+                attempt_hash=attempt_hash,
+                result=Submission.Result.INCORRECT,
+                points_awarded=0,
+                ip_truncated=ip_value,
+            )
+            return {
+                "result": Submission.Result.INCORRECT,
+                "correct": False,
+                "duplicate": False,
+                "message": "Incorrect flag.",
+                "points_awarded": 0,
+                "first_blood": False,
+                "total_score": scoring.ledger_total(event.pk, user.pk),
+                "submission_id": submission.pk,
+            }
+
+        points, context = scoring.calculate_award(locked, locked.solve_count)
+        is_first_blood = not Solve.objects.filter(challenge=locked, is_first_blood=True).exists()
+        submission = Submission.objects.create(
+            event=event,
+            challenge=locked,
+            user=user,
+            registration=registration,
+            attempt_hash=attempt_hash,
+            result=Submission.Result.CORRECT,
+            points_awarded=points,
+            ip_truncated=ip_value,
+        )
+        solve = Solve.objects.create(
+            event=event,
+            challenge=locked,
+            user=user,
+            registration=registration,
+            awarded_points=points,
+            scoring_mode=locked.points_mode,
+            scoring_context=context,
+            is_first_blood=is_first_blood,
+            solved_at=now,
+        )
+        locked.solve_count = locked.solve_count + 1
+        update_fields = ["solve_count", "updated_at"]
+        if is_first_blood:
+            locked.first_blood_at = now
+            locked.first_blood_user = user
+            update_fields += ["first_blood_at", "first_blood_user"]
+        locked.save(update_fields=update_fields)
+        total_before = scoring.ledger_total(event.pk, user.pk)
+        entry = ScoreLedger.objects.create(
+            event=event,
+            user=user,
+            registration=registration,
+            challenge=locked,
+            submission=submission,
+            entry_type=ScoreLedger.EntryType.SOLVE,
+            points=points,
+            score_after=total_before + points,
+            scoring_context=context,
+            reason="Valid flag submission",
+            unique_key=f"solve:{locked.pk}:{user.pk}",
+        )
+        audit.record(
+            actor=user,
+            action_code="submission.correct",
+            target_type="challenge",
+            target_id=locked.pk,
+            event_id=event.pk,
+            request=request,
+            after={
+                "submission_id": submission.pk,
+                "solve_id": solve.pk,
+                "points": points,
+                "first_blood": is_first_blood,
+                "ledger_entry_id": entry.pk,
+            },
+        )
+        return {
+            "result": Submission.Result.CORRECT,
+            "correct": True,
+            "duplicate": False,
+            "message": "Correct flag!",
+            "points_awarded": points,
+            "first_blood": is_first_blood,
+            "total_score": total_before + points,
+            "submission_id": submission.pk,
+        }
+
+
+def my_submission_history(user):
+    return (
+        Submission.objects.filter(user=user)
+        .select_related("challenge")
+        .order_by("-created_at", "-id")[:200]
+    )

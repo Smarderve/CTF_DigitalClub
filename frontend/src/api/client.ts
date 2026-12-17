@@ -1,5 +1,10 @@
 import type {
   AdminEvent,
+  AdminLeaderboardRow,
+  AnnouncementItem,
+  AuditEntry,
+  ChallengeItem,
+  ChallengeListResponse,
   DashboardData,
   EventRegistrationOptions,
   PublicCompetition,
@@ -14,6 +19,12 @@ import type {
   EventStatistics,
   EventWritePayload,
   LoginResponse,
+  RetentionHoldItem,
+  RetentionRunItem,
+  ScoreAdjustmentItem,
+  SubmissionHistoryItem,
+  SubmissionResult,
+  TicketItem,
   MfaCompleteResponse,
   MfaEnrollResponse,
   NotificationItem,
@@ -352,4 +363,171 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ reason }),
     }),
+
+  // Competition challenges, hints and submissions
+  getChallenges: () => request<ChallengeListResponse>("/competition/challenges/"),
+  getChallenge: (id: number) => request<ChallengeItem>(`/competition/challenges/${id}/`),
+  unlockHint: (challengeId: number, hintId: number) =>
+    request<ChallengeItem>(`/competition/challenges/${challengeId}/hints/${hintId}/`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  submitFlag: (challengeId: number, flag: string) =>
+    request<SubmissionResult>("/competition/submissions/", {
+      method: "POST",
+      body: JSON.stringify({ challenge_id: challengeId, flag }),
+    }),
+  getSubmissionHistory: () =>
+    request<{ results: SubmissionHistoryItem[]; count: number }>("/competition/submissions/"),
+  getEventChallengeMetadata: (slug: string) =>
+    request<{ event: { id: number; slug: string; name: string }; results: ChallengeItem[] }>(
+      `/events/${encodeURIComponent(slug)}/challenges/`,
+    ),
+  downloadAttachment: async (challengeId: number, attachmentId: number) => {
+    const response = await fetch(`${API_BASE}/competition/challenges/${challengeId}/attachments/${attachmentId}/`, {
+      credentials: "include",
+    });
+    if (!response.ok) {
+      let message = "Download failed.";
+      try {
+        const payload = (await response.json()) as ErrorEnvelope;
+        message = payload.error?.message ?? message;
+      } catch {
+        // keep default message
+      }
+      throw new ApiError(response.status, "DOWNLOAD_FAILED", message);
+    }
+    const blob = await response.blob();
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const match = disposition.match(/filename="?([^";]+)"?/i);
+    return { blob, filename: match?.[1] ?? `attachment-${attachmentId}` };
+  },
+
+  // Participant announcements, tickets
+  getMyAnnouncements: () => request<{ results: AnnouncementItem[] }>("/my/announcements/"),
+  getMyTickets: () => request<{ results: TicketItem[]; count: number; message?: string }>("/tickets/"),
+  getMyTicket: (id: number) => request<TicketItem>(`/tickets/${id}/`),
+  getParticipantAnnouncements: (slug: string) =>
+    request<{ results: AnnouncementItem[] }>(`/events/${encodeURIComponent(slug)}/announcements/`),
+
+  // Administrator challenge management
+  getAdminChallenges: (eventId?: number) =>
+    request<{ results: ChallengeItem[] }>(`/admin/challenges/${eventId ? `?event=${eventId}` : ""}`),
+  createChallenge: (payload: Record<string, unknown>) =>
+    request<ChallengeItem>("/admin/challenges/", { method: "POST", body: JSON.stringify(payload) }),
+  updateChallenge: (id: number, payload: Record<string, unknown>) =>
+    request<ChallengeItem>(`/admin/challenges/${id}/`, { method: "PATCH", body: JSON.stringify(payload) }),
+  setChallengeFlag: (id: number, flag: string, reason: string) =>
+    request<{ flag_configured: boolean }>(`/admin/challenges/${id}/flag/`, {
+      method: "POST",
+      body: JSON.stringify({ flag, reason }),
+    }),
+  uploadChallengeAttachment: (id: number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<ChallengeItem>(`/admin/challenges/${id}/attachments/`, { method: "POST", body: form });
+  },
+  deleteChallengeAttachment: (challengeId: number, attachmentId: number) =>
+    request<void>(`/admin/challenges/${challengeId}/attachments/${attachmentId}/`, { method: "DELETE" }),
+  createHint: (challengeId: number, payload: Record<string, unknown>) =>
+    request<ChallengeItem>(`/admin/challenges/${challengeId}/hints/`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateHint: (challengeId: number, hintId: number, payload: Record<string, unknown>) =>
+    request<ChallengeItem>(`/admin/challenges/${challengeId}/hints/${hintId}/`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  // Administrator announcements
+  getAdminAnnouncements: () => request<{ results: AnnouncementItem[] }>("/admin/announcements/"),
+  createAnnouncement: (payload: Record<string, unknown>) =>
+    request<AnnouncementItem>("/admin/announcements/", { method: "POST", body: JSON.stringify(payload) }),
+  updateAnnouncement: (id: number, payload: Record<string, unknown>) =>
+    request<AnnouncementItem>(`/admin/announcements/${id}/`, { method: "PATCH", body: JSON.stringify(payload) }),
+  publishAnnouncement: (id: number) =>
+    request<AnnouncementItem>(`/admin/announcements/${id}/publish/`, { method: "POST", body: JSON.stringify({}) }),
+
+  // Scoring, leaderboard and event freeze/publish
+  getAdminLeaderboard: (eventSlug: string) =>
+    request<{ event: AdminEvent; results: AdminLeaderboardRow[]; count: number; frozen: boolean; internal_live_view: boolean }>(
+      `/admin/leaderboard/?event=${encodeURIComponent(eventSlug)}`,
+    ),
+  getScoreAdjustments: () => request<{ results: ScoreAdjustmentItem[] }>("/admin/score-adjustments/"),
+  createScoreAdjustment: (payload: { event: string; user_id: number; points: number; reason: string }) =>
+    request<ScoreAdjustmentItem>("/admin/score-adjustments/", { method: "POST", body: JSON.stringify(payload) }),
+  approveScoreAdjustment: (id: number) =>
+    request<ScoreAdjustmentItem>(`/admin/score-adjustments/${id}/approve/`, { method: "POST", body: JSON.stringify({}) }),
+  rejectScoreAdjustment: (id: number, reason: string) =>
+    request<ScoreAdjustmentItem>(`/admin/score-adjustments/${id}/reject/`, { method: "POST", body: JSON.stringify({ reason }) }),
+  reconcileScores: (eventSlug: string) =>
+    request<{ consistent: boolean; solves: number; solve_ledger_entries: number; first_blood_duplicates: number }>(
+      `/admin/leaderboard/reconcile/?event=${encodeURIComponent(eventSlug)}`,
+    ),
+  setScoreboardFreeze: (eventId: number, enabled: boolean, reason: string) =>
+    request<AdminEvent>(`/admin/events/${eventId}/scoreboard-freeze/`, {
+      method: "PATCH",
+      body: JSON.stringify({ enabled, reason }),
+    }),
+  publishEventResults: (eventId: number, reason: string) =>
+    request<AdminEvent>(`/admin/events/${eventId}/publish-results/`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+
+  // Tickets and check-in
+  getAdminTickets: (query = "") =>
+    request<{ results: TicketItem[] }>(`/admin/tickets/${query ? `?query=${encodeURIComponent(query)}` : ""}`),
+  reissueTicket: (registrationId: number) =>
+    request<TicketItem>("/admin/tickets/reissue/", {
+      method: "POST",
+      body: JSON.stringify({ registration_id: registrationId }),
+    }),
+  getTicketCorrections: () =>
+    request<{ results: Array<{ id: number; ticket_id: number; reason: string; status: string; replacement_ticket_id: number | null }> }>(
+      "/admin/tickets/corrections/",
+    ),
+  requestTicketCorrection: (ticketId: number, reason: string) =>
+    request<{ id: number; status: string }>("/admin/tickets/corrections/", {
+      method: "POST",
+      body: JSON.stringify({ ticket_id: ticketId, reason }),
+    }),
+  approveTicketCorrection: (id: number) =>
+    request<{ id: number; status: string; replacement_ticket_id: number | null }>(`/admin/tickets/corrections/${id}/approve/`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  checkIn: (token: string) =>
+    request<{ message: string; ticket: TicketItem; check_in_id: number }>("/checkin/", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    }),
+  manualCheckIn: (ticketId: number) =>
+    request<{ message: string; ticket: TicketItem; check_in_id: number }>("/checkin/", {
+      method: "POST",
+      body: JSON.stringify({ ticket_id: ticketId, method: "MANUAL" }),
+    }),
+  lookupCheckIn: (query: string) =>
+    request<{ results: TicketItem[]; count: number }>(`/checkin/lookup/?query=${encodeURIComponent(query)}`),
+
+  // Audit and retention
+  getAuditLogs: (params: { action?: string; event?: string } = {}) => {
+    const query = new URLSearchParams();
+    if (params.action) query.set("action", params.action);
+    if (params.event) query.set("event", params.event);
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request<{ results: AuditEntry[]; count: number }>(`/admin/audit/${suffix}`);
+  },
+  runRetention: () =>
+    request<{ runs: RetentionRunItem[]; count: number }>("/admin/retention/run/", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  getRetentionRuns: () => request<{ results: RetentionRunItem[] }>("/admin/retention/run/"),
+  getRetentionHolds: () => request<{ results: RetentionHoldItem[] }>("/admin/retention/holds/"),
+  openRetentionHold: (payload: { event_id: number; category: string; reason: string }) =>
+    request<RetentionHoldItem>("/admin/retention/holds/", { method: "POST", body: JSON.stringify(payload) }),
+  closeRetentionHold: (id: number) =>
+    request<RetentionHoldItem>(`/admin/retention/holds/${id}/close/`, { method: "POST", body: JSON.stringify({}) }),
 };

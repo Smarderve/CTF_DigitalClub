@@ -336,9 +336,12 @@ export default function DashboardPage() {
             <section className="section-block" data-tour="challenges" aria-labelledby="challenges-heading">
               <div className="section-head">
                 <h2 id="challenges-heading">Challenges</h2>
-                <span className={data.challenges?.available ? "status-dot available" : "status-dot"}>
-                  {data.challenges?.available ? "Available" : "Not yet available"}
-                </span>
+                <div className="row-actions">
+                  <span className={data.challenges?.available ? "status-dot available" : "status-dot"}>
+                    {data.challenges?.available ? "Available" : "Not yet available"}
+                  </span>
+                  <Link to="/competition">Open competition area</Link>
+                </div>
               </div>
               <p className="muted">{data.challenges?.message}</p>
               {!data.approved && registration && (
@@ -376,6 +379,7 @@ export default function DashboardPage() {
             <section className="section-block" data-tour="ticket" aria-labelledby="ticket-heading">
               <div className="section-head">
                 <h2 id="ticket-heading">Competition ticket</h2>
+                {data.ticket.available && <Link to="/ticket">Open ticket</Link>}
               </div>
               <p className="muted">{data.ticket.message}</p>
             </section>
@@ -451,7 +455,7 @@ export default function DashboardPage() {
             <section className="section-block" data-tour="announcements" aria-labelledby="guest-announcements-heading">
               <div className="section-head">
                 <h2 id="guest-announcements-heading">Public announcements</h2>
-                <Link to="/notifications">All notifications</Link>
+                <div className="row-actions"><Link to="/competition">Challenge metadata</Link><Link to="/notifications">All notifications</Link></div>
               </div>
               <Announcements data={data} />
             </section>
@@ -459,6 +463,7 @@ export default function DashboardPage() {
             <section className="section-block" data-tour="ticket" aria-labelledby="guest-ticket-heading">
               <div className="section-head">
                 <h2 id="guest-ticket-heading">Guest ticket</h2>
+                {data.ticket.available && <Link to="/ticket">Open ticket</Link>}
               </div>
               <p className="muted">{data.ticket.message}</p>
             </section>

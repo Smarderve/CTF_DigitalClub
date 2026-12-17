@@ -122,8 +122,9 @@ def event_public_payload(event: Event, now=None) -> dict:
         "ends_at": event.ends_at.isoformat() if event.ends_at else None,
         "registration_open": event.registration_window_open(now),
         "registration_message": event.registration_window_reason(now),
-        "scoreboard_freeze_enabled": event.scoreboard_freeze_enabled,
-        "contact": {
+                    "scoreboard_freeze_enabled": event.scoreboard_freeze_enabled,
+            "results_published_at": event.results_published_at.isoformat() if event.results_published_at else None,
+            "contact": {
             "name": event.leadership_contact_name,
             "email": event.leadership_contact_email,
             "phone": event.leadership_contact_phone,
@@ -338,6 +339,7 @@ def update_event(actor, event_id: int, data: dict, *, request=None, force: bool 
             "starts_at": event.starts_at.isoformat() if event.starts_at else None,
             "ends_at": event.ends_at.isoformat() if event.ends_at else None,
             "scoreboard_freeze_enabled": event.scoreboard_freeze_enabled,
+            "results_published_at": event.results_published_at.isoformat() if event.results_published_at else None,
             "leadership_contact_name": event.leadership_contact_name,
             "leadership_contact_email": event.leadership_contact_email,
             "leadership_contact_phone": event.leadership_contact_phone,
@@ -442,6 +444,11 @@ def transition_event(actor, event_id: int, to_state: str, *, reason: str = "", r
     elif to_state == Event.State.ARCHIVED:
         event.archived_at = now
     event.save()
+    archived_attachments_removed = 0
+    if to_state == Event.State.ARCHIVED:
+        from apps.challenges import services as challenge_services
+
+        archived_attachments_removed = challenge_services.archive_event_attachments(event)
 
     audit.record(
         actor=actor,
@@ -453,7 +460,56 @@ def transition_event(actor, event_id: int, to_state: str, *, reason: str = "", r
         request=request,
         outcome=AuditLog.Outcome.SUCCESS,
         before={"state": previous},
-        after={"state": event.state},
+        after={"state": event.state, "archived_attachments_removed": archived_attachments_removed},
+    )
+    return event
+
+
+@transaction.atomic
+def set_scoreboard_freeze(actor, event_id: int, enabled: bool, *, reason: str = "", request=None) -> Event:
+    _require_permission(actor, PermissionCode.LEADERBOARD_MANAGE)
+    event = Event.objects.select_for_update().filter(pk=event_id).first()
+    if event is None:
+        raise ApiError("NOT_FOUND", "Event not found.", 404)
+    before = event.scoreboard_freeze_enabled
+    event.scoreboard_freeze_enabled = bool(enabled)
+    event.save(update_fields=["scoreboard_freeze_enabled", "updated_at"])
+    audit.record(
+        actor=actor,
+        action_code="leaderboard.freeze_changed",
+        target_type="event",
+        target_id=event.pk,
+        event_id=event.pk,
+        reason=reason,
+        request=request,
+        before={"scoreboard_freeze_enabled": before},
+        after={"scoreboard_freeze_enabled": event.scoreboard_freeze_enabled},
+    )
+    return event
+
+
+@transaction.atomic
+def publish_results(actor, event_id: int, *, reason: str = "", request=None) -> Event:
+    _require_permission(actor, PermissionCode.LEADERBOARD_MANAGE)
+    event = Event.objects.select_for_update().filter(pk=event_id).first()
+    if event is None:
+        raise ApiError("NOT_FOUND", "Event not found.", 404)
+    if event.state not in (Event.State.COMPLETED, Event.State.ARCHIVED):
+        raise ApiError("EVENT_NOT_COMPLETED", "Results can only be published after the event is completed.", 409)
+    if not (reason or "").strip():
+        raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"reason": ["A reason is required to publish results."]}})
+    if event.results_published_at is None:
+        event.results_published_at = timezone.now()
+        event.save(update_fields=["results_published_at", "updated_at"])
+    audit.record(
+        actor=actor,
+        action_code="leaderboard.results_published",
+        target_type="event",
+        target_id=event.pk,
+        event_id=event.pk,
+        reason=reason,
+        request=request,
+        after={"results_published_at": event.results_published_at.isoformat()},
     )
     return event
 

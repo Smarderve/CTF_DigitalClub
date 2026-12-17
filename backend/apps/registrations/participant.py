@@ -63,36 +63,14 @@ def _registration_payload(registration) -> dict | None:
 
 
 def public_standings(event: Event | None, *, limit: int | None = None) -> list[dict]:
-    """Public standings use usernames only. Opted-out participants are excluded."""
+    """Public standings use usernames only. Opted-out participants and frozen live views are hidden."""
     if event is None:
         return []
-    queryset = (
-        Registration.objects.filter(
-            event=event,
-            status=RegistrationStatus.APPROVED,
-            user__account_status=User.AccountStatus.ACTIVE,
-            user__public_listing_opt_out=False,
-        )
-        .select_related("user", "university")
-        .order_by("user_id", "id")
-    )
-    if limit is not None:
-        queryset = queryset[:limit]
-    results = []
-    for index, registration in enumerate(queryset, start=1):
-        results.append(
-            {
-                "rank": index,
-                "username": registration.user.username,
-                "university": {
-                    "name": registration.university.name,
-                    "short_name": registration.university.short_name,
-                },
-                "points": 0,
-                "solves": 0,
-            }
-        )
-    return results
+    if event.scoreboard_freeze_enabled and event.results_published_at is None:
+        return []
+    from apps.scoring import services as scoring_services
+
+    return scoring_services.leaderboard(event, public=True, limit=limit)
 
 
 def public_competition_payload(event_slug: str | None = None) -> dict:
@@ -105,7 +83,6 @@ def public_competition_payload(event_slug: str | None = None) -> dict:
             .order_by("-starts_at", "-id")
             .first()
         )
-    standings = public_standings(event)
     approved_total = 0
     if event is not None:
         approved_total = Registration.objects.filter(
@@ -114,12 +91,19 @@ def public_competition_payload(event_slug: str | None = None) -> dict:
             user__account_status=User.AccountStatus.ACTIVE,
         ).count()
     public_event = _event_payload(event) if event else None
+    scoring_payload = {"results": [], "activity": [], "first_bloods": [], "frozen": False}
+    if event is not None:
+        from apps.scoring import services as scoring_services
+
+        scoring_payload = scoring_services.public_results_payload(event)
+    standings = scoring_payload["results"]
     return {
         "event": public_event,
         "results": standings,
         "leaderboard": {"results": standings, "count": len(standings)},
-        "activity": [],
-        "first_bloods": [],
+        "activity": scoring_payload["activity"],
+        "first_bloods": scoring_payload["first_bloods"],
+        "scoreboard_frozen": scoring_payload["frozen"],
         "stats": {
             "approved_participants": approved_total,
             "listed_participants": len(standings),
@@ -206,6 +190,7 @@ def dashboard_payload(user: User) -> dict:
         "leaderboard": {
             "results": public_standings(event, limit=10),
             "count": len(public_standings(event)),
+            "frozen": bool(event and event.scoreboard_freeze_enabled and event.results_published_at is None),
         },
         "announcements": _notifications_payload(user),
         "onboarding": {
@@ -253,15 +238,27 @@ def dashboard_payload(user: User) -> dict:
         )
     else:
         dashboard_message = "Compete, submit flags and track your progress."
+    challenge_items = []
+    solve_history = []
+    if challenges_available:
+        from apps.challenges import services as challenge_services
+        from apps.submissions import services as submission_services
+
+        try:
+            _, released = challenge_services.released_challenges_for_user(user)
+            challenge_items = [challenge_services.competitor_challenge_payload(item, user) for item in released]
+        except Exception:
+            challenge_items = []
+        solve_history = [submission_services.submission_payload(item) for item in submission_services.my_submission_history(user)[:20]]
     base.update(
         {
             "dashboard_message": dashboard_message,
             "challenges": {
                 "available": challenges_available,
                 "message": challenge_message,
-                "items": [],
+                "items": challenge_items,
             },
-            "solve_history": [],
+            "solve_history": solve_history,
             "certificate": {
                 "available": False,
                 "message": "Certificates will become available after the event is completed.",

@@ -47,6 +47,11 @@ INSTALLED_APPS = [
     "apps.events.apps.EventsConfig",
     "apps.universities.apps.UniversitiesConfig",
     "apps.registrations.apps.RegistrationsConfig",
+    "apps.challenges.apps.ChallengesConfig",
+    "apps.submissions.apps.SubmissionsConfig",
+    "apps.scoring.apps.ScoringConfig",
+    "apps.announcements.apps.AnnouncementsConfig",
+    "apps.tickets.apps.TicketsConfig",
     "apps.notifications.apps.NotificationsConfig",
     "apps.audit.apps.AuditConfig",
     "apps.administration.apps.AdministrationConfig",
@@ -184,6 +189,14 @@ LOGIN_FAILURE_WINDOW_SECONDS = env_int("DJANGO_LOGIN_FAILURE_WINDOW_SECONDS", 15
 LOGIN_LOCKOUT_SECONDS = env_int("DJANGO_LOGIN_LOCKOUT_SECONDS", 15 * 60)
 MFA_ISSUER = os.environ.get("MFA_ISSUER", "KIUT Cyber CTF")
 MFA_ENCRYPTION_KEY = os.environ.get("MFA_ENCRYPTION_KEY", "")
+SUBMISSION_RATE_LIMIT_PER_MINUTE = env_int("SUBMISSION_RATE_LIMIT_PER_MINUTE", 30)
+CHALLENGE_ATTACHMENT_MAX_BYTES = env_int("CHALLENGE_ATTACHMENT_MAX_BYTES", 20 * 1024 * 1024)
+RETENTION_DOCUMENT_DAYS = env_int("RETENTION_DOCUMENT_DAYS", 14)
+RETENTION_IDENTITY_DAYS = env_int("RETENTION_IDENTITY_DAYS", 365)
+RETENTION_SUBMISSION_DAYS = env_int("RETENTION_SUBMISSION_DAYS", 90)
+RETENTION_CHECKIN_DAYS = env_int("RETENTION_CHECKIN_DAYS", 90)
+RETENTION_AUDIT_DAYS = env_int("RETENTION_AUDIT_DAYS", 365)
+RETENTION_SECURITY_LOG_DAYS = env_int("RETENTION_SECURITY_LOG_DAYS", 30)
 
 # --- Logging: structured JSON, no secrets ---------------------------------
 LOG_LEVEL = os.environ.get("DJANGO_LOG_LEVEL", "INFO")

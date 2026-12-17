@@ -3,6 +3,8 @@ import { useAuth } from "./auth/AuthContext";
 import { AuthErrorScreen, LoadingScreen, RequireAuth } from "./components/Layout";
 import { useScrollReveal } from "./scrollReveal";
 import AdminPage from "./pages/AdminPage";
+import CheckinPage from "./pages/CheckinPage";
+import CompetitionPage from "./pages/CompetitionPage";
 import DashboardPage from "./pages/DashboardPage";
 import DeniedPage from "./pages/DeniedPage";
 import EventDetailPage from "./pages/EventDetailPage";
@@ -14,6 +16,12 @@ import MyApplicationsPage from "./pages/MyApplicationsPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import NotificationsPage from "./pages/NotificationsPage";
 import RegisterPage from "./pages/RegisterPage";
+import TicketPage from "./pages/TicketPage";
+import AdminAnnouncementsPage from "./pages/admin/AdminAnnouncementsPage";
+import AdminAuditPage from "./pages/admin/AdminAuditPage";
+import AdminChallengesPage from "./pages/admin/AdminChallengesPage";
+import AdminScoringPage from "./pages/admin/AdminScoringPage";
+import AdminTicketsPage from "./pages/admin/AdminTicketsPage";
 import AdminEventDetailPage from "./pages/admin/AdminEventDetailPage";
 import AdminEventFormPage from "./pages/admin/AdminEventFormPage";
 import AdminEventsPage from "./pages/admin/AdminEventsPage";
@@ -83,10 +91,74 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/competition"
+        element={
+          <Protected>
+            <CompetitionPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/ticket"
+        element={
+          <Protected>
+            <TicketPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/checkin"
+        element={
+          <Protected>
+            <CheckinPage />
+          </Protected>
+        }
+      />
+      <Route
         path="/admin"
         element={
           <Protected>
             <AdminPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin/challenges"
+        element={
+          <Protected>
+            <AdminChallengesPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin/announcements"
+        element={
+          <Protected>
+            <AdminAnnouncementsPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin/scoring"
+        element={
+          <Protected>
+            <AdminScoringPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin/tickets"
+        element={
+          <Protected>
+            <AdminTicketsPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin/audit"
+        element={
+          <Protected>
+            <AdminAuditPage />
           </Protected>
         }
       />

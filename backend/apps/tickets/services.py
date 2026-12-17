@@ -1,0 +1,337 @@
+"""QR ticket issuing, hashed tokens, replacement, corrections and atomic check-in."""
+
+import hashlib
+import hmac
+import io
+import secrets
+
+import qrcode
+import qrcode.image.svg
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+
+from apps.accounts.models import User
+from apps.accounts.roles import PermissionCode, RoleName
+from apps.audit import services as audit
+from apps.events.models import Event
+from apps.registrations.models import Registration, RegistrationStatus
+from apps.tickets.models import CheckIn, Ticket, TicketCorrectionRequest
+from common.exceptions import ApiError
+
+
+def _require_permission(actor, code: str) -> None:
+    if actor is None or not getattr(actor, "is_authenticated", False):
+        raise ApiError("NOT_AUTHENTICATED", "Authentication is required.", 401)
+    if not actor.is_active or actor.account_status != User.AccountStatus.ACTIVE:
+        raise ApiError("ACCOUNT_INACTIVE", "This account is not active.", 403)
+    if not actor.has_permission(code):
+        raise ApiError("FORBIDDEN", "You do not have permission to perform this action.", 403)
+    if not actor.has_confirmed_mfa:
+        raise ApiError("MFA_REQUIRED", "Multi-factor authentication is required for administrative access.", 403)
+
+
+def _super_admin(actor) -> bool:
+    return RoleName.SUPER_ADMINISTRATOR in actor._active_role_names()
+
+
+def _token_for(ticket: Ticket) -> str:
+    signature = hmac.new(
+        settings.SECRET_KEY.encode(), f"{ticket.pk}:{ticket.token_nonce}".encode(), hashlib.sha256
+    ).hexdigest()[:32]
+    return f"{ticket.pk}.{ticket.token_nonce}.{signature}"
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _qr_svg(token: str) -> str:
+    image = qrcode.make(token, image_factory=qrcode.image.svg.SvgPathImage)
+    buffer = io.BytesIO()
+    image.save(buffer)
+    return buffer.getvalue().decode("utf-8")
+
+
+def ticket_reference(ticket: Ticket) -> str:
+    return f"TKT-{ticket.pk:06d}"
+
+
+def _create_ticket(event, registration, user, *, issued_by=None, replacement_of=None) -> Ticket:
+    ticket = Ticket.objects.create(
+        event=event,
+        registration=registration,
+        user=user,
+        token_hash=f"pending-{secrets.token_hex(24)}",
+        token_nonce=secrets.token_urlsafe(18),
+        issued_by=issued_by,
+        replacement_of=replacement_of,
+    )
+    token = _token_for(ticket)
+    Ticket.objects.filter(pk=ticket.pk).update(token_hash=_token_hash(token))
+    ticket.token_hash = _token_hash(token)
+    return ticket
+
+
+@transaction.atomic
+def issue_ticket_for_registration(registration: Registration, *, actor=None, request=None) -> Ticket:
+    if registration.status != RegistrationStatus.APPROVED:
+        raise ApiError("NOT_ELIGIBLE", "Only approved registrations receive tickets.", 409)
+    existing = Ticket.objects.filter(registration=registration, status=Ticket.Status.ACTIVE).first()
+    if existing:
+        return existing
+    ticket = _create_ticket(registration.event, registration, registration.user, issued_by=actor)
+    audit.record(
+        actor=actor or registration.user,
+        action_code="ticket.issued",
+        target_type="ticket",
+        target_id=ticket.pk,
+        event_id=registration.event_id,
+        request=request,
+        after={"registration_id": registration.pk, "reference": ticket_reference(ticket)},
+    )
+    return ticket
+
+
+def ticket_payload(ticket: Ticket, *, reveal_token: bool = False) -> dict:
+    payload = {
+        "id": ticket.pk,
+        "reference": ticket_reference(ticket),
+        "event": {"id": ticket.event_id, "name": ticket.event.name, "slug": ticket.event.slug},
+        "status": ticket.status,
+        "issued_at": ticket.issued_at.isoformat(),
+        "revoked_at": ticket.revoked_at.isoformat() if ticket.revoked_at else None,
+        "checked_in_at": ticket.checked_in_at.isoformat() if ticket.checked_in_at else None,
+        "replacement_of_id": ticket.replacement_of_id,
+    }
+    if reveal_token:
+        token = _token_for(ticket)
+        payload["token"] = token
+        payload["qr_svg"] = _qr_svg(token)
+    return payload
+
+
+def ensure_user_ticket(user) -> Ticket | None:
+    registration = (
+        Registration.objects.filter(user=user, status=RegistrationStatus.APPROVED)
+        .select_related("event", "user")
+        .order_by("-submitted_at", "-id")
+        .first()
+    )
+    if registration is None:
+        return None
+    active = Ticket.objects.filter(registration=registration, status=Ticket.Status.ACTIVE).first()
+    if active:
+        return active
+    if Ticket.objects.filter(registration=registration).exists():
+        return Ticket.objects.filter(registration=registration).order_by("-issued_at", "-id").first()
+    return issue_ticket_for_registration(registration)
+
+
+def staff_ticket_payload(ticket: Ticket) -> dict:
+    registration = ticket.registration
+    return {
+        "id": ticket.pk,
+        "reference": ticket_reference(ticket),
+        "status": ticket.status,
+        "event": {"id": ticket.event_id, "name": ticket.event.name, "slug": ticket.event.slug},
+        "username": ticket.user.username,
+        "university": registration.university.short_name,
+        "issued_at": ticket.issued_at.isoformat(),
+        "checked_in_at": ticket.checked_in_at.isoformat() if ticket.checked_in_at else None,
+    }
+
+
+@transaction.atomic
+def reissue_ticket(actor, registration_id: int, *, request=None) -> Ticket:
+    _require_permission(actor, PermissionCode.TICKET_MANAGE)
+    registration = (
+        Registration.objects.select_for_update().select_related("event", "user").filter(pk=registration_id).first()
+    )
+    if registration is None:
+        raise ApiError("NOT_FOUND", "Registration not found.", 404)
+    if registration.status != RegistrationStatus.APPROVED:
+        raise ApiError("NOT_ELIGIBLE", "Only approved registrations receive tickets.", 409)
+    tickets = list(Ticket.objects.select_for_update().filter(registration=registration).order_by("issued_at", "id"))
+    if any(ticket.status == Ticket.Status.CHECKED_IN for ticket in tickets):
+        raise ApiError(
+            "CHECKED_IN_CORRECTION_REQUIRED",
+            "Checked-in tickets need the audited dual-authorised correction workflow.",
+            409,
+        )
+    previous = next((t for t in reversed(tickets) if t.status == Ticket.Status.ACTIVE), None)
+    if previous is None and tickets:
+        previous = tickets[-1]
+    now = timezone.now()
+    if previous is not None and previous.status == Ticket.Status.ACTIVE:
+        previous.status = Ticket.Status.REVOKED
+        previous.revoked_at = now
+        previous.save(update_fields=["status", "revoked_at"])
+    replacement = _create_ticket(
+        registration.event, registration, registration.user, issued_by=actor, replacement_of=previous
+    )
+    audit.record(
+        actor=actor,
+        action_code="ticket.reissued",
+        target_type="ticket",
+        target_id=replacement.pk,
+        event_id=registration.event_id,
+        request=request,
+        after={"registration_id": registration.pk, "replaced_ticket_id": previous.pk if previous else None},
+    )
+    return replacement
+
+
+def correction_payload(item: TicketCorrectionRequest) -> dict:
+    return {
+        "id": item.pk,
+        "ticket_id": item.ticket_id,
+        "event_id": item.event_id,
+        "reason": item.reason,
+        "status": item.status,
+        "requested_by_id": item.requested_by_id,
+        "approved_by_id": item.approved_by_id,
+        "approved_at": item.approved_at.isoformat() if item.approved_at else None,
+        "replacement_ticket_id": item.replacement_ticket_id,
+        "created_at": item.created_at.isoformat(),
+    }
+
+
+@transaction.atomic
+def request_checkin_correction(actor, ticket_id: int, *, reason: str, request=None) -> TicketCorrectionRequest:
+    _require_permission(actor, PermissionCode.TICKET_MANAGE)
+    if not _super_admin(actor):
+        raise ApiError("FORBIDDEN", "Only a Super Administrator can authorize a checked-in ticket correction.", 403)
+    reason = (reason or "").strip()
+    if not reason:
+        raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"reason": ["A reason is required."]}})
+    ticket = Ticket.objects.select_for_update().select_related("event").filter(pk=ticket_id).first()
+    if ticket is None:
+        raise ApiError("NOT_FOUND", "Ticket not found.", 404)
+    if ticket.status != Ticket.Status.CHECKED_IN:
+        raise ApiError("NOT_CHECKED_IN", "Only a checked-in ticket needs a correction.", 409)
+    if TicketCorrectionRequest.objects.filter(ticket=ticket, status=TicketCorrectionRequest.Status.PENDING).exists():
+        raise ApiError("CORRECTION_PENDING", "A correction request already exists for this ticket.", 409)
+    item = TicketCorrectionRequest.objects.create(
+        ticket=ticket, event=ticket.event, reason=reason[:500], requested_by=actor
+    )
+    audit.record(
+        actor=actor,
+        action_code="ticket.correction_requested",
+        target_type="ticket_correction",
+        target_id=item.pk,
+        event_id=ticket.event_id,
+        reason=reason,
+        request=request,
+        after={"ticket_id": ticket.pk},
+    )
+    return item
+
+
+@transaction.atomic
+def approve_checkin_correction(actor, correction_id: int, *, request=None) -> TicketCorrectionRequest:
+    _require_permission(actor, PermissionCode.TICKET_MANAGE)
+    if not _super_admin(actor):
+        raise ApiError("FORBIDDEN", "Only a Super Administrator can approve a checked-in ticket correction.", 403)
+    item = TicketCorrectionRequest.objects.select_for_update().select_related("ticket", "event").filter(pk=correction_id).first()
+    if item is None:
+        raise ApiError("NOT_FOUND", "Correction request not found.", 404)
+    if item.status != TicketCorrectionRequest.Status.PENDING:
+        raise ApiError("CORRECTION_NOT_PENDING", "This correction request is no longer pending.", 409)
+    if item.requested_by_id == actor.pk:
+        raise ApiError("SELF_APPROVAL_FORBIDDEN", "The requester cannot approve this correction.", 403)
+    old = Ticket.objects.select_for_update().get(pk=item.ticket_id)
+    if old.status != Ticket.Status.CHECKED_IN:
+        raise ApiError("NOT_CHECKED_IN", "The original ticket is no longer checked in.", 409)
+    replacement = _create_ticket(old.event, old.registration, old.user, issued_by=actor, replacement_of=old)
+    # Preserve the original CheckIn row and original ticket state as audit history.
+    item.status = TicketCorrectionRequest.Status.APPROVED
+    item.approved_by = actor
+    item.approved_at = timezone.now()
+    item.replacement_ticket = replacement
+    item.save(update_fields=["status", "approved_by", "approved_at", "replacement_ticket"])
+    audit.record(
+        actor=actor,
+        action_code="ticket.correction_approved",
+        target_type="ticket_correction",
+        target_id=item.pk,
+        event_id=item.event_id,
+        reason=item.reason,
+        request=request,
+        after={"old_ticket_id": old.pk, "replacement_ticket_id": replacement.pk, "original_checkin_preserved": True},
+    )
+    return item
+
+
+def _resolve_ticket_for_checkin(token: str | None, ticket_id: int | None) -> Ticket:
+    if token:
+        token = token.strip()
+        ticket = Ticket.objects.select_related("event", "registration__university", "user").filter(token_hash=_token_hash(token)).first()
+        if ticket is None:
+            # Tokens are never stored raw; accept direct id.nonce.signature only by hash.
+            raise ApiError("INVALID_TICKET", "This ticket is not valid.", 400)
+        return ticket
+    if ticket_id is not None:
+        ticket = Ticket.objects.select_related("event", "registration__university", "user").filter(pk=ticket_id).first()
+        if ticket is None:
+            raise ApiError("INVALID_TICKET", "This ticket is not valid.", 400)
+        return ticket
+    raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"token": ["Enter a ticket token or ticket id."]}})
+
+
+@transaction.atomic
+def check_in_ticket(actor, *, token: str | None = None, ticket_id: int | None = None, event_id: int | None = None, method: str = CheckIn.Method.QR, notes: str = "", request=None) -> dict:
+    _require_permission(actor, PermissionCode.CHECKIN_PERFORM)
+    reference = _resolve_ticket_for_checkin(token, ticket_id)
+    ticket = (
+        Ticket.objects.select_for_update()
+        .select_related("event", "registration__university", "user")
+        .get(pk=reference.pk)
+    )
+    if event_id is not None and ticket.event_id != int(event_id):
+        raise ApiError("WRONG_EVENT", "This ticket belongs to a different event.", 409, {"ticket_event_id": ticket.event_id})
+    if ticket.status == Ticket.Status.REVOKED:
+        raise ApiError("TICKET_REVOKED", "This ticket has been revoked.", 409)
+    if ticket.status == Ticket.Status.CHECKED_IN or CheckIn.objects.filter(ticket=ticket).exists():
+        raise ApiError("ALREADY_CHECKED_IN", "This ticket has already been checked in.", 409)
+    now = timezone.now()
+    ticket.status = Ticket.Status.CHECKED_IN
+    ticket.checked_in_at = now
+    ticket.save(update_fields=["status", "checked_in_at"])
+    checkin = CheckIn.objects.create(
+        ticket=ticket,
+        event=ticket.event,
+        registration=ticket.registration,
+        user=ticket.user,
+        method=method if method in CheckIn.Method.values else CheckIn.Method.MANUAL,
+        operator=actor,
+        checked_in_at=now,
+        notes=(notes or "")[:255],
+    )
+    audit.record(
+        actor=actor,
+        action_code="ticket.checked_in",
+        target_type="ticket",
+        target_id=ticket.pk,
+        event_id=ticket.event_id,
+        request=request,
+        after={"checkin_id": checkin.pk, "method": checkin.method, "reference": ticket_reference(ticket)},
+    )
+    return {"message": "Check-in successful.", "ticket": staff_ticket_payload(ticket), "check_in_id": checkin.pk}
+
+
+def lookup_tickets(actor, query: str):
+    _require_permission(actor, PermissionCode.CHECKIN_PERFORM)
+    query = (query or "").strip()
+    if not query:
+        return []
+    from django.db.models import Q
+
+    qs = Ticket.objects.select_related("event", "registration__university", "user").filter(event__state__in=[Event.State.PUBLISHED, Event.State.REGISTRATION_OPEN, Event.State.REGISTRATION_CLOSED, Event.State.ACTIVE, Event.State.FROZEN, Event.State.COMPLETED])
+    if query.upper().startswith("TKT-") and query[4:].isdigit():
+        qs = qs.filter(pk=int(query[4:]))
+    elif query.isdigit():
+        qs = qs.filter(Q(pk=int(query)) | Q(registration_id=int(query)))
+    else:
+        qs = qs.filter(Q(user__username__iexact=query) | Q(user__email__iexact=query) | Q(registration__registration_number_normalized=query.upper()))
+    return [staff_ticket_payload(ticket) for ticket in qs.order_by("-issued_at", "-id")[:20]]

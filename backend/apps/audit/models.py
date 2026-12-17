@@ -32,3 +32,49 @@ class AuditLog(models.Model):
 
     def __str__(self):
         return f"{self.action_code} ({self.outcome})"
+
+
+class RetentionHold(models.Model):
+    class Category(models.TextChoices):
+        ALL = "ALL", "All retention categories"
+        IDENTITY_DOCUMENTS = "IDENTITY_DOCUMENTS", "Identity documents"
+        REGISTRATION_IDENTITY = "REGISTRATION_IDENTITY", "Registration identity"
+        SUBMISSIONS = "SUBMISSIONS", "Submissions"
+        CHECKINS = "CHECKINS", "Check-ins"
+        AUDIT_LOGS = "AUDIT_LOGS", "Audit logs"
+
+    event = models.ForeignKey("events.Event", on_delete=models.CASCADE, related_name="retention_holds")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE, related_name="retention_holds"
+    )
+    category = models.CharField(max_length=24, choices=Category.choices, default=Category.ALL)
+    reason = models.CharField(max_length=500)
+    opened_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="opened_retention_holds"
+    )
+    opened_at = models.DateTimeField(auto_now_add=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="closed_retention_holds"
+    )
+
+    class Meta:
+        ordering = ["-opened_at", "-id"]
+
+    @property
+    def active(self):
+        return self.closed_at is None
+
+
+class RetentionRun(models.Model):
+    run_at = models.DateTimeField(auto_now_add=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="retention_runs"
+    )
+    category = models.CharField(max_length=32)
+    affected_count = models.PositiveIntegerField(default=0)
+    skipped_count = models.PositiveIntegerField(default=0)
+    details = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["-run_at", "-id"]

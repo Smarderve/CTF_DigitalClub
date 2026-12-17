@@ -1,0 +1,648 @@
+"""Challenge configuration, static attachments, hints and secure access."""
+
+import hashlib
+import hmac
+import os
+import re
+import uuid
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+from django.utils.text import slugify
+
+from apps.accounts.models import User
+from apps.accounts.roles import PermissionCode
+from apps.audit import services as audit
+from apps.challenges.models import Challenge, ChallengeAttachment, Hint, HintAccess
+from apps.events.models import Event
+from apps.registrations.models import RegistrationStatus
+from apps.scoring import services as scoring
+from common.exceptions import ApiError
+
+ALLOWED_ATTACHMENT_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".zip", ".txt", ".md", ".csv", ".json", ".py", ".pcap", ".log"}
+BLOCKED_EXTENSIONS = {".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".js", ".php", ".jsp", ".html", ".htm", ".svg"}
+
+
+def _require_permission(actor, code: str) -> None:
+    if actor is None or not getattr(actor, "is_authenticated", False):
+        raise ApiError("NOT_AUTHENTICATED", "Authentication is required.", 401)
+    if not actor.is_active or actor.account_status != User.AccountStatus.ACTIVE:
+        raise ApiError("ACCOUNT_INACTIVE", "This account is not active.", 403)
+    if not actor.has_permission(code):
+        raise ApiError("FORBIDDEN", "You do not have permission to perform this action.", 403)
+    if not actor.has_confirmed_mfa:
+        raise ApiError("MFA_REQUIRED", "Multi-factor authentication is required for administrative access.", 403)
+
+
+def _validation_error(fields: dict[str, list[str]]) -> ApiError:
+    return ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": fields})
+
+
+def hash_flag(flag: str) -> str:
+    return hmac.new(settings.SECRET_KEY.encode(), flag.encode(), hashlib.sha256).hexdigest()
+
+
+def normalize_flag(flag: str, *, case_sensitive: bool = False, trim_whitespace: bool = True) -> str:
+    value = flag or ""
+    if trim_whitespace:
+        value = value.strip()
+    if not case_sensitive:
+        value = value.lower()
+    return value
+
+
+def flag_matches(challenge: Challenge, candidate: str) -> bool:
+    if not challenge.flag_hash:
+        return False
+    normalized = normalize_flag(
+        candidate,
+        case_sensitive=challenge.case_sensitive_flag,
+        trim_whitespace=challenge.trim_whitespace_flag,
+    )
+    return hmac.compare_digest(hash_flag(normalized), challenge.flag_hash)
+
+
+def _unique_slug(event_id: int, title: str, exclude_pk=None) -> str:
+    base = slugify(title)[:90] or "challenge"
+    candidate = base
+    counter = 2
+    qs = Challenge.objects.filter(event_id=event_id)
+    if exclude_pk:
+        qs = qs.exclude(pk=exclude_pk)
+    while qs.filter(slug=candidate).exists():
+        candidate = f"{base[:88]}-{counter}"
+        counter += 1
+    return candidate
+
+
+def challenge_public_metadata(challenge: Challenge) -> dict:
+    return {
+        "id": challenge.pk,
+        "title": challenge.title,
+        "category": challenge.category,
+        "difficulty": challenge.difficulty,
+    }
+
+
+def attachment_metadata(attachment: ChallengeAttachment) -> dict:
+    return {
+        "id": attachment.pk,
+        "filename": attachment.original_name,
+        "content_type": attachment.content_type,
+        "size": attachment.size,
+        "uploaded_at": attachment.uploaded_at.isoformat(),
+    }
+
+
+def hint_payload(hint: Hint, *, unlocked: bool, include_body: bool = False) -> dict:
+    payload = {
+        "id": hint.pk,
+        "order": hint.order,
+        "title": hint.title,
+        "released": hint.released,
+        "unlocked": unlocked,
+    }
+    if hint.released:
+        payload["released_at"] = hint.released_at.isoformat() if hint.released_at else None
+    if include_body or unlocked:
+        payload["body"] = hint.body
+    return payload
+
+
+def competitor_challenge_payload(challenge: Challenge, user) -> dict:
+    accessed = set(HintAccess.objects.filter(user=user, hint__challenge=challenge).values_list("hint_id", flat=True))
+    hints = [hint_payload(hint, unlocked=hint.pk in accessed) for hint in challenge.hints.filter(released=True)]
+    payload = {
+        "id": challenge.pk,
+        "title": challenge.title,
+        "slug": challenge.slug,
+        "description": challenge.description,
+        "category": challenge.category,
+        "difficulty": challenge.difficulty,
+        "points_mode": challenge.points_mode,
+        "current_points": scoring.current_points(challenge),
+        "solve_count": challenge.solve_count,
+        "hint_limit": challenge.hint_limit,
+        "hints": hints,
+        "attachments": [attachment_metadata(a) for a in challenge.attachments.filter(removed_at__isnull=True)],
+        "solved": challenge.solves.filter(user=user).exists(),
+        "release_at": challenge.release_at.isoformat() if challenge.release_at else None,
+        "first_blood_at": challenge.first_blood_at.isoformat() if challenge.first_blood_at else None,
+    }
+    return payload
+
+
+def admin_challenge_payload(challenge: Challenge) -> dict:
+    hints = [
+        {
+            "id": hint.pk,
+            "order": hint.order,
+            "title": hint.title,
+            "body": hint.body,
+            "released": hint.released,
+            "released_at": hint.released_at.isoformat() if hint.released_at else None,
+        }
+        for hint in challenge.hints.all()
+    ]
+    return {
+        "id": challenge.pk,
+        "event_id": challenge.event_id,
+        "title": challenge.title,
+        "slug": challenge.slug,
+        "description": challenge.description,
+        "public_writeup": challenge.public_writeup,
+        "category": challenge.category,
+        "difficulty": challenge.difficulty,
+        "points_mode": challenge.points_mode,
+        "fixed_points": challenge.fixed_points,
+        "initial_points": challenge.initial_points,
+        "minimum_points": challenge.minimum_points,
+        "decay_span": challenge.decay_span,
+        "current_points": scoring.current_points(challenge),
+        "state": challenge.state,
+        "release_at": challenge.release_at.isoformat() if challenge.release_at else None,
+        "order": challenge.order,
+        "hint_limit": challenge.hint_limit,
+        "case_sensitive_flag": challenge.case_sensitive_flag,
+        "trim_whitespace_flag": challenge.trim_whitespace_flag,
+        "flag_configured": bool(challenge.flag_hash),
+        "solve_count": challenge.solve_count,
+        "first_blood_at": challenge.first_blood_at.isoformat() if challenge.first_blood_at else None,
+        "attachments": [attachment_metadata(a) for a in challenge.attachments.filter(removed_at__isnull=True)],
+        "hints": hints,
+        "created_at": challenge.created_at.isoformat(),
+        "updated_at": challenge.updated_at.isoformat(),
+    }
+
+
+def _clean_int(value, field, errors, *, minimum=0, allow_none=False):
+    if value is None or value == "":
+        if allow_none:
+            return None
+        errors.setdefault(field, []).append("This value is required.")
+        return None
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        errors.setdefault(field, []).append("Enter an integer.")
+        return None
+    if parsed < minimum:
+        errors.setdefault(field, []).append(f"Must be at least {minimum}.")
+    return parsed
+
+
+@transaction.atomic
+def create_challenge(actor, data: dict, *, request=None) -> Challenge:
+    _require_permission(actor, PermissionCode.CHALLENGE_MANAGE)
+    errors = {}
+    event = Event.objects.filter(pk=data.get("event_id")).first()
+    if event is None:
+        errors.setdefault("event_id", []).append("Unknown event.")
+    title = " ".join((data.get("title") or "").split())
+    if not title:
+        errors.setdefault("title", []).append("Enter a challenge title.")
+    category = (data.get("category") or "General").strip()[:60] or "General"
+    difficulty = data.get("difficulty") or Challenge.Difficulty.EASY
+    if difficulty not in Challenge.Difficulty.values:
+        errors.setdefault("difficulty", []).append("Unknown difficulty.")
+    points_mode = data.get("points_mode") or Challenge.PointsMode.FIXED
+    fixed_points = data.get("fixed_points", 100)
+    initial_points = data.get("initial_points", 500)
+    minimum_points = data.get("minimum_points", 100)
+    decay_span = data.get("decay_span", 50)
+    errors.update(
+        scoring.validate_scoring_params(
+            points_mode=points_mode,
+            fixed_points=fixed_points,
+            initial_points=initial_points,
+            minimum_points=minimum_points,
+            decay_span=decay_span,
+        )
+    )
+    hint_limit = _clean_int(data.get("hint_limit"), "hint_limit", errors, minimum=0, allow_none=True)
+    order = _clean_int(data.get("order", 0), "order", errors, minimum=0)
+    if errors:
+        raise _validation_error(errors)
+    challenge = Challenge.objects.create(
+        event=event,
+        title=title,
+        slug=_unique_slug(event.pk, data.get("slug") or title),
+        description=data.get("description", "") or "",
+        public_writeup=data.get("public_writeup", "") or "",
+        category=category,
+        difficulty=difficulty,
+        points_mode=points_mode,
+        fixed_points=int(fixed_points),
+        initial_points=int(initial_points),
+        minimum_points=int(minimum_points),
+        decay_span=int(decay_span),
+        order=order,
+        hint_limit=hint_limit,
+        case_sensitive_flag=bool(data.get("case_sensitive_flag", False)),
+        trim_whitespace_flag=bool(data.get("trim_whitespace_flag", True)),
+        created_by=actor,
+        updated_by=actor,
+    )
+    audit.record(
+        actor=actor,
+        action_code="challenge.created",
+        target_type="challenge",
+        target_id=challenge.pk,
+        event_id=event.pk,
+        request=request,
+        after={"title": challenge.title, "points_mode": challenge.points_mode, "state": challenge.state},
+    )
+    return challenge
+
+
+@transaction.atomic
+def update_challenge(actor, challenge_id: int, data: dict, *, request=None) -> Challenge:
+    _require_permission(actor, PermissionCode.CHALLENGE_MANAGE)
+    challenge = Challenge.objects.select_for_update().select_related("event").filter(pk=challenge_id).first()
+    if challenge is None:
+        raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+    if challenge.event.state == Event.State.ARCHIVED:
+        raise ApiError("EVENT_ARCHIVED", "Archived event challenges cannot be changed.", 409)
+    before = admin_challenge_payload(challenge)
+    errors = {}
+    for field in ("title", "description", "public_writeup", "category"):
+        if field in data and data[field] is not None:
+            value = str(data[field])
+            if field == "title":
+                value = " ".join(value.split())
+                if not value:
+                    errors.setdefault("title", []).append("Enter a challenge title.")
+            setattr(challenge, field, value)
+    if "slug" in data and data["slug"]:
+        challenge.slug = _unique_slug(challenge.event_id, data["slug"], exclude_pk=challenge.pk)
+    if "difficulty" in data and data["difficulty"] is not None:
+        if data["difficulty"] not in Challenge.Difficulty.values:
+            errors.setdefault("difficulty", []).append("Unknown difficulty.")
+        else:
+            challenge.difficulty = data["difficulty"]
+    for field in ("points_mode", "fixed_points", "initial_points", "minimum_points", "decay_span", "order", "hint_limit"):
+        if field in data and field != "order":
+            if field == "points_mode":
+                challenge.points_mode = data[field]
+            elif field == "hint_limit":
+                challenge.hint_limit = _clean_int(data[field], "hint_limit", errors, minimum=0, allow_none=True)
+            elif data[field] is not None:
+                setattr(challenge, field, _clean_int(data[field], field, errors, minimum=0))
+    if "order" in data and data["order"] is not None:
+        challenge.order = _clean_int(data["order"], "order", errors, minimum=0) or 0
+    for field in ("case_sensitive_flag", "trim_whitespace_flag"):
+        if field in data:
+            setattr(challenge, field, bool(data[field]))
+    if "release_at" in data:
+        challenge.release_at = data["release_at"]
+    if "state" in data and data["state"] is not None:
+        if data["state"] not in Challenge.State.values:
+            errors.setdefault("state", []).append("Unknown challenge state.")
+        elif data["state"] == Challenge.State.PUBLISHED:
+            if not challenge.flag_hash:
+                errors.setdefault("flag", []).append("Configure a flag before publishing.")
+            if not (challenge.title or "").strip() or not (challenge.description or "").strip():
+                errors.setdefault("description", []).append("Title and description are required before publishing.")
+        if not errors:
+            challenge.state = data["state"]
+    errors.update(
+        scoring.validate_scoring_params(
+            points_mode=challenge.points_mode,
+            fixed_points=challenge.fixed_points,
+            initial_points=challenge.initial_points,
+            minimum_points=challenge.minimum_points,
+            decay_span=challenge.decay_span,
+        )
+    )
+    if errors:
+        raise _validation_error(errors)
+    challenge.updated_by = actor
+    challenge.save()
+    audit.record(
+        actor=actor,
+        action_code="challenge.updated",
+        target_type="challenge",
+        target_id=challenge.pk,
+        event_id=challenge.event_id,
+        request=request,
+        before={"state": before["state"], "title": before["title"], "points_mode": before["points_mode"]},
+        after={"state": challenge.state, "title": challenge.title, "points_mode": challenge.points_mode},
+    )
+    return challenge
+
+
+def _validate_attachment(uploaded) -> tuple[str, bytes]:
+    if uploaded is None:
+        raise _validation_error({"file": ["Choose a file to upload."]})
+    original = os.path.basename((uploaded.name or "").replace("\\", "/"))
+    ext = os.path.splitext(original)[1].lower()
+    if ext in BLOCKED_EXTENSIONS or ext not in ALLOWED_ATTACHMENT_EXTENSIONS:
+        raise _validation_error({"file": ["This file type is not allowed."]})
+    if uploaded.size > settings.CHALLENGE_ATTACHMENT_MAX_BYTES:
+        raise _validation_error({"file": ["The file is too large."]})
+    if uploaded.size <= 0:
+        raise _validation_error({"file": ["The file is empty."]})
+    uploaded.seek(0)
+    head = uploaded.read(2048)
+    uploaded.seek(0)
+    lower = head.lower()
+    valid = True
+    if ext == ".pdf":
+        valid = head.startswith(b"%PDF")
+    elif ext == ".png":
+        valid = head.startswith(b"\x89PNG\r\n\x1a\n")
+    elif ext in (".jpg", ".jpeg"):
+        valid = head.startswith(b"\xff\xd8\xff")
+    elif ext == ".gif":
+        valid = head.startswith((b"GIF87a", b"GIF89a"))
+    elif ext == ".webp":
+        valid = head.startswith(b"RIFF") and head[8:12] == b"WEBP"
+    elif ext == ".zip":
+        valid = head.startswith(b"PK")
+    elif ext in (".txt", ".md", ".csv", ".json", ".py", ".pcap", ".log"):
+        valid = b"\x00" not in head
+    if not valid or any(part in lower for part in (b"<script", b"javascript:")):
+        raise _validation_error({"file": ["The file contents do not match a safe allowed file."]})
+    return original, head
+
+
+@transaction.atomic
+def add_attachment(actor, challenge_id: int, uploaded, *, request=None) -> ChallengeAttachment:
+    _require_permission(actor, PermissionCode.CHALLENGE_FILE)
+    challenge = Challenge.objects.select_related("event").filter(pk=challenge_id).first()
+    if challenge is None:
+        raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+    if challenge.event.state == Event.State.ARCHIVED:
+        raise ApiError("EVENT_ARCHIVED", "Archived event challenges cannot receive files.", 409)
+    original, _ = _validate_attachment(uploaded)
+    uploaded.seek(0)
+    digest = hashlib.sha256(uploaded.read()).hexdigest()
+    uploaded.seek(0)
+    ext = os.path.splitext(original)[1].lower()
+    safe_name = f"{uuid.uuid4().hex}{ext}"
+    attachment = ChallengeAttachment(
+        challenge=challenge,
+        original_name=original[:255],
+        content_type=(getattr(uploaded, "content_type", "") or "application/octet-stream")[:100],
+        size=uploaded.size,
+        sha256=digest,
+        uploaded_by=actor,
+    )
+    attachment.file.save(safe_name, uploaded, save=False)
+    attachment.save()
+    audit.record(
+        actor=actor,
+        action_code="challenge.attachment_uploaded",
+        target_type="challenge_attachment",
+        target_id=attachment.pk,
+        event_id=challenge.event_id,
+        request=request,
+        after={"challenge_id": challenge.pk, "filename": original, "size": attachment.size, "sha256": digest},
+    )
+    return attachment
+
+
+@transaction.atomic
+def remove_attachment(actor, challenge_id: int, attachment_id: int, *, request=None) -> None:
+    _require_permission(actor, PermissionCode.CHALLENGE_FILE)
+    attachment = ChallengeAttachment.objects.select_for_update().filter(pk=attachment_id, challenge_id=challenge_id).first()
+    if attachment is None or attachment.removed_at is not None:
+        raise ApiError("NOT_FOUND", "Attachment not found.", 404)
+    if attachment.file:
+        try:
+            attachment.file.delete(save=False)
+        except OSError:
+            pass
+    attachment.removed_at = timezone.now()
+    attachment.file = ""
+    attachment.save(update_fields=["removed_at", "file"])
+    audit.record(
+        actor=actor,
+        action_code="challenge.attachment_removed",
+        target_type="challenge_attachment",
+        target_id=attachment.pk,
+        event_id=attachment.challenge.event_id,
+        request=request,
+    )
+
+
+@transaction.atomic
+def set_flag(actor, challenge_id: int, flag: str, *, reason: str = "", request=None) -> Challenge:
+    _require_permission(actor, PermissionCode.CHALLENGE_FLAG)
+    challenge = Challenge.objects.select_for_update().filter(pk=challenge_id).first()
+    if challenge is None:
+        raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+    normalized = normalize_flag(flag, case_sensitive=challenge.case_sensitive_flag, trim_whitespace=challenge.trim_whitespace_flag)
+    if not normalized:
+        raise _validation_error({"flag": ["Enter a flag."]})
+    challenge.flag_hash = hash_flag(normalized)
+    challenge.updated_by = actor
+    challenge.save(update_fields=["flag_hash", "updated_by", "updated_at"])
+    audit.record(
+        actor=actor,
+        action_code="challenge.flag_changed",
+        target_type="challenge",
+        target_id=challenge.pk,
+        event_id=challenge.event_id,
+        reason=reason,
+        request=request,
+        after={"flag_configured": True},
+    )
+    return challenge
+
+
+@transaction.atomic
+def create_hint(actor, challenge_id: int, data: dict, *, request=None) -> Hint:
+    _require_permission(actor, PermissionCode.HINT_MANAGE)
+    challenge = Challenge.objects.select_related("event").filter(pk=challenge_id).first()
+    if challenge is None:
+        raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+    errors = {}
+    title = " ".join((data.get("title") or "").split())
+    body = (data.get("body") or "").strip()
+    if not title:
+        errors.setdefault("title", []).append("Enter a hint title.")
+    if not body:
+        errors.setdefault("body", []).append("Enter hint text.")
+    order = _clean_int(data.get("order", 1), "order", errors, minimum=1)
+    if errors:
+        raise _validation_error(errors)
+    if Hint.objects.filter(challenge=challenge, order=order).exists():
+        raise _validation_error({"order": ["A hint with this order already exists."]})
+    released = bool(data.get("released", False))
+    hint = Hint.objects.create(
+        challenge=challenge,
+        order=order,
+        title=title,
+        body=body,
+        released=released,
+        released_at=timezone.now() if released else None,
+        created_by=actor,
+    )
+    audit.record(
+        actor=actor,
+        action_code="challenge.hint_created",
+        target_type="hint",
+        target_id=hint.pk,
+        event_id=challenge.event_id,
+        request=request,
+        after={"challenge_id": challenge.pk, "order": hint.order, "released": hint.released},
+    )
+    return hint
+
+
+@transaction.atomic
+def update_hint(actor, hint_id: int, data: dict, *, request=None) -> Hint:
+    _require_permission(actor, PermissionCode.HINT_MANAGE)
+    hint = Hint.objects.select_for_update().select_related("challenge").filter(pk=hint_id).first()
+    if hint is None:
+        raise ApiError("NOT_FOUND", "Hint not found.", 404)
+    errors = {}
+    if "title" in data:
+        title = " ".join((data.get("title") or "").split())
+        if not title:
+            errors.setdefault("title", []).append("Enter a hint title.")
+        else:
+            hint.title = title
+    if "body" in data:
+        body = (data.get("body") or "").strip()
+        if not body:
+            errors.setdefault("body", []).append("Enter hint text.")
+        else:
+            hint.body = body
+    if "order" in data:
+        order = _clean_int(data.get("order"), "order", errors, minimum=1)
+        if order and Hint.objects.filter(challenge_id=hint.challenge_id, order=order).exclude(pk=hint.pk).exists():
+            errors.setdefault("order", []).append("A hint with this order already exists.")
+        elif order:
+            hint.order = order
+    if "released" in data:
+        hint.released = bool(data["released"])
+        hint.released_at = hint.released_at or timezone.now() if hint.released else None
+    if errors:
+        raise _validation_error(errors)
+    hint.save()
+    audit.record(
+        actor=actor,
+        action_code="challenge.hint_updated",
+        target_type="hint",
+        target_id=hint.pk,
+        event_id=hint.challenge.event_id,
+        request=request,
+        after={"challenge_id": hint.challenge_id, "released": hint.released},
+    )
+    return hint
+
+
+def _approved_challenger(user):
+    if user.account_category == User.AccountCategory.GUEST:
+        raise ApiError("FORBIDDEN", "Guests cannot access challenge content.", 403)
+    registration = (
+        user.event_registrations.select_related("event")
+        .filter(status=RegistrationStatus.APPROVED)
+        .order_by("-submitted_at", "-id")
+        .first()
+    )
+    if registration is None or user.account_status != User.AccountStatus.ACTIVE:
+        raise ApiError("FORBIDDEN", "Your registration must be approved before you can access challenges.", 403)
+    return registration
+
+
+def released_challenges_for_user(user):
+    registration = _approved_challenger(user)
+    event = registration.event
+    if event.state not in (Event.State.ACTIVE, Event.State.FROZEN):
+        raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
+    now = timezone.now()
+    qs = (
+        Challenge.objects.filter(
+            event=event,
+            state=Challenge.State.PUBLISHED,
+        )
+        .filter(models_q_release(now))
+        .prefetch_related("hints", "attachments")
+        .order_by("category", "order", "id")
+    )
+    return registration, list(qs)
+
+
+def models_q_release(now):
+    from django.db.models import Q
+
+    return Q(release_at__isnull=True) | Q(release_at__lte=now)
+
+
+def get_released_challenge(user, challenge_id: int):
+    registration, _ = None, None
+    registration = _approved_challenger(user)
+    event = registration.event
+    if event.state not in (Event.State.ACTIVE, Event.State.FROZEN):
+        raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
+    challenge = (
+        Challenge.objects.filter(
+            pk=challenge_id,
+            event=event,
+            state=Challenge.State.PUBLISHED,
+        )
+        .filter(models_q_release(timezone.now()))
+        .first()
+    )
+    if challenge is None:
+        raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+    return registration, challenge
+
+
+@transaction.atomic
+def unlock_hint(actor, challenge_id: int, hint_id: int, *, request=None) -> Hint:
+    _, challenge = get_released_challenge(actor, challenge_id)
+    hint = Hint.objects.filter(pk=hint_id, challenge=challenge, released=True).first()
+    if hint is None:
+        raise ApiError("NOT_FOUND", "Hint not found.", 404)
+    existing = HintAccess.objects.filter(user=actor, hint=hint).first()
+    if existing:
+        return hint
+    if challenge.hint_limit is not None:
+        accessed = HintAccess.objects.filter(user=actor, hint__challenge=challenge).count()
+        if accessed >= challenge.hint_limit:
+            raise ApiError("HINT_LIMIT_REACHED", "You have reached the hint access limit for this challenge.", 403)
+    HintAccess.objects.create(user=actor, hint=hint)
+    audit.record(
+        actor=actor,
+        action_code="hint.accessed",
+        target_type="hint",
+        target_id=hint.pk,
+        event_id=challenge.event_id,
+        request=request,
+        after={"challenge_id": challenge.pk, "free": True},
+    )
+    return hint
+
+
+def public_metadata_for_event(event: Event) -> list[dict]:
+    now = timezone.now()
+    challenges = (
+        Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED)
+        .filter(models_q_release(now))
+        .order_by("category", "order", "id")
+    )
+    return [challenge_public_metadata(challenge) for challenge in challenges]
+
+
+@transaction.atomic
+def archive_event_attachments(event: Event) -> int:
+    now = timezone.now()
+    removed = 0
+    for attachment in ChallengeAttachment.objects.select_for_update().filter(
+        challenge__event=event, removed_at__isnull=True
+    ):
+        if attachment.file:
+            try:
+                attachment.file.delete(save=False)
+            except OSError:
+                pass
+        attachment.file = ""
+        attachment.removed_at = now
+        attachment.save(update_fields=["file", "removed_at"])
+        removed += 1
+    return removed

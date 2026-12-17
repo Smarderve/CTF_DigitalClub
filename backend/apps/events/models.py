@@ -29,6 +29,7 @@ class Event(models.Model):
     # D-14 scoreboard freeze is an independent configuration switch. It is NOT
     # the event lifecycle FROZEN state.
     scoreboard_freeze_enabled = models.BooleanField(default=False)
+    results_published_at = models.DateTimeField(null=True, blank=True)
 
     # Contact information shown when a college has no remaining positions.
     leadership_contact_name = models.CharField(max_length=150, blank=True, default="")

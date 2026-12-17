@@ -18,6 +18,20 @@ export default function AdminNav() {
       label: "Registrations",
       visible: permissions.has("registration.review") || permissions.has("registration.decide"),
     },
+    {
+      to: "/admin/challenges",
+      label: "Challenges",
+      visible: permissions.has("challenge.manage") || permissions.has("challenge.file") || permissions.has("hint.manage"),
+    },
+    { to: "/admin/announcements", label: "Announcements", visible: permissions.has("announcement.publish") },
+    {
+      to: "/admin/scoring",
+      label: "Scoring",
+      visible: permissions.has("leaderboard.manage") || permissions.has("scoring.adjust") || permissions.has("scoring.configure"),
+    },
+    { to: "/admin/tickets", label: "Tickets", visible: permissions.has("ticket.manage") },
+    { to: "/checkin", label: "Check-in", visible: permissions.has("checkin.perform") },
+    { to: "/admin/audit", label: "Audit & retention", visible: permissions.has("audit.read") || permissions.has("participant.manage") },
   ];
 
   return (
