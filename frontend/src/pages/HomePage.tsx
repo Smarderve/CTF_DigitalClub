@@ -66,24 +66,14 @@ export default function HomePage() {
 
   return (
     <>
-      <TopBar>
-        <Link to="/events">Events</Link>
-        <Link to="/applications">My applications</Link>
-        <Link to="/notifications">Notifications</Link>
-        <span className="nav-session">{session.user.email}</span>
-        {session.is_administrator && <Link to="/admin">Admin access</Link>}
-        <button type="button" className="button button-small button-quiet" onClick={handleLogout} disabled={loggingOut}>
-          {loggingOut ? "Signing out…" : "Sign out"}
-        </button>
-      </TopBar>
+      <TopBar />
       <PageShell>
         <section className="landing-head">
           <p className="eyebrow">Authenticated session</p>
           <h1>Welcome, {session.user.full_name}.</h1>
           <p className="lead">
             You are signed in as a <strong>{categoryLabels[session.user.account_category] ?? session.user.account_category}</strong>.
-            Browse published events to check availability and apply. Challenges, scoring and leaderboards arrive in
-            later milestones.
+            Use the administration area to manage events, registrations, challenges, scoring, announcements and tickets.
           </p>
           <div className="actions">
             <Link className="button" to="/events">

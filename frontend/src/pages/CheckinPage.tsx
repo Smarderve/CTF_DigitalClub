@@ -2,15 +2,14 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { TicketItem } from "../api/types";
-import { useAuth } from "../auth/AuthContext";
-import AdminNav from "../components/AdminNav";
 import { PageShell, TopBar } from "../components/Layout";
+import { labelFor, statusClass, ticketStatusLabels } from "../format";
 
 export default function CheckinPage() {
-  const { session } = useAuth();
   const [token, setToken] = useState("");
   const [query, setQuery] = useState("");
   const [lookup, setLookup] = useState<TicketItem[]>([]);
+  const [searched, setSearched] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -22,7 +21,7 @@ export default function CheckinPage() {
     setNotice("");
     try {
       const response = await api.checkIn(token.trim());
-      setNotice(`${response.message} ${response.ticket.reference} — ${response.ticket.username ?? ""}`);
+      setNotice(`${response.message} ${response.ticket.reference}${response.ticket.username ? ` — ${response.ticket.username}` : ""}`);
       setToken("");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Check-in failed.");
@@ -34,10 +33,11 @@ export default function CheckinPage() {
   const search = async (event: FormEvent) => {
     event.preventDefault();
     setError("");
+    setNotice("");
     try {
       const response = await api.lookupCheckIn(query);
       setLookup(response.results);
-      if (response.results.length === 0) setNotice("No matching tickets found.");
+      setSearched(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Lookup failed.");
     }
@@ -89,36 +89,45 @@ export default function CheckinPage() {
 
   return (
     <>
-      <TopBar>
-        <Link to="/">Account</Link>
-        <span className="nav-session">{session?.user.email}</span>
-      </TopBar>
+      <TopBar />
       <PageShell>
-        <AdminNav />
         <div className="section-head">
           <div>
             <p className="eyebrow">Venue operations</p>
             <h1>Check-in desk</h1>
           </div>
+          <Link className="button button-secondary" to="/admin/tickets">
+            Ticket management
+          </Link>
         </div>
         {notice && <div className="alert alert-success" role="status">{notice}</div>}
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         <div className="split-layout">
-          <section className="section-block panel">
+          <section className="panel">
             <h2>Scan or paste ticket code</h2>
+            <p className="hint" style={{ marginBottom: 12 }}>
+              Each ticket code is single-use. A successful check-in cannot be repeated.
+            </p>
             <form className="stack-form" onSubmit={checkToken}>
               <div className="field">
                 <label htmlFor="ticket-token">Ticket validation code</label>
                 <input id="ticket-token" value={token} onChange={(e) => setToken(e.target.value)} required autoComplete="off" />
               </div>
               <div className="row-actions">
-                <button className="button" type="submit" disabled={busy || !token.trim()}>{busy ? "Checking…" : "Check in ticket"}</button>
-                <button className="button button-secondary" type="button" onClick={() => void startScan()}>Scan QR with camera</button>
+                <button className="button" type="submit" disabled={busy || !token.trim()}>
+                  {busy ? "Checking…" : "Check in ticket"}
+                </button>
+                <button className="button button-secondary" type="button" onClick={() => void startScan()}>
+                  Scan QR with camera
+                </button>
               </div>
             </form>
           </section>
-          <section className="section-block panel">
+          <section className="panel">
             <h2>Manual lookup</h2>
+            <p className="hint" style={{ marginBottom: 12 }}>
+              Find a ticket by reference, username, email or registration ID.
+            </p>
             <form className="stack-form" onSubmit={search}>
               <div className="field">
                 <label htmlFor="checkin-query">Ticket reference, username, email or registration ID</label>
@@ -126,19 +135,38 @@ export default function CheckinPage() {
               </div>
               <button className="button button-secondary" type="submit">Search tickets</button>
             </form>
+            {searched && lookup.length === 0 && (
+              <div className="empty-state" style={{ marginTop: 14 }}>No matching tickets found.</div>
+            )}
             {lookup.length > 0 && (
-              <div className="table-wrap">
+              <div className="table-wrap" style={{ marginTop: 14 }}>
                 <table className="data-table">
-                  <thead><tr><th>Reference</th><th>Attendee</th><th>Status</th><th></th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th>Reference</th>
+                      <th>Attendee</th>
+                      <th>Status</th>
+                      <th></th>
+                    </tr>
+                  </thead>
                   <tbody>
                     {lookup.map((ticket) => (
                       <tr key={ticket.id}>
                         <td>{ticket.reference}</td>
-                        <td>{ticket.username} · {ticket.university}</td>
-                        <td>{ticket.status}</td>
+                        <td>
+                          {ticket.username}
+                          <div className="cell-sub">{ticket.university}</div>
+                        </td>
+                        <td>
+                          <span className={statusClass(ticket.status)}>
+                            {labelFor(ticketStatusLabels, ticket.status)}
+                          </span>
+                        </td>
                         <td>
                           {ticket.status === "ACTIVE" && (
-                            <button className="button button-small" type="button" disabled={busy} onClick={() => void manualCheckIn(ticket)}>Check in</button>
+                            <button className="button button-small" type="button" disabled={busy} onClick={() => void manualCheckIn(ticket)}>
+                              Check in
+                            </button>
                           )}
                         </td>
                       </tr>

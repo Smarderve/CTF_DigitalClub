@@ -3,7 +3,6 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import type { AdminEvent, AdminRegistrationListResponse, University } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import AdminNav from "../../components/AdminNav";
 import { AccessDenied, PageShell, TopBar } from "../../components/Layout";
 import {
   audienceLabels,
@@ -97,12 +96,8 @@ export default function AdminRegistrationsPage() {
 
   return (
     <>
-      <TopBar>
-        <Link to="/">Account</Link>
-        <span className="nav-session">{session?.user.email}</span>
-      </TopBar>
+      <TopBar />
       <PageShell>
-        <AdminNav />
         {denied ? (
           <AccessDenied message="The registration queue needs the registration.review permission." />
         ) : (

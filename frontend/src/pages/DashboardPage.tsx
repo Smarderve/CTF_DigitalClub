@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { api, ApiError, fieldErrors } from "../api/client";
 import type { DashboardData } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -115,15 +115,13 @@ function Announcements({ data }: { data: DashboardData }) {
 }
 
 export default function DashboardPage() {
-  const { session, logout } = useAuth();
-  const navigate = useNavigate();
+  const { session } = useAuth();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [showTour, setShowTour] = useState(false);
   const [tourBusy, setTourBusy] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
 
   const [savingPreference, setSavingPreference] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -151,16 +149,6 @@ export default function DashboardPage() {
   useEffect(() => {
     void load();
   }, [load]);
-
-  async function handleLogout() {
-    setLoggingOut(true);
-    try {
-      await logout();
-      navigate("/login", { replace: true });
-    } finally {
-      setLoggingOut(false);
-    }
-  }
 
   async function finishTour(mode: "complete" | "skip") {
     setTourBusy(true);
@@ -243,11 +231,7 @@ export default function DashboardPage() {
   if (loading) {
     return (
       <>
-        <TopBar>
-          <Link to="/">Dashboard</Link>
-          <Link to="/events">Events</Link>
-          <Link to="/notifications">Notifications</Link>
-        </TopBar>
+        <TopBar />
         <PageShell>
           <div className="section-block" role="status">
             <p className="muted">Loading your dashboard…</p>
@@ -260,9 +244,7 @@ export default function DashboardPage() {
   if (error && !data) {
     return (
       <>
-        <TopBar>
-          <Link to="/">Dashboard</Link>
-        </TopBar>
+        <TopBar />
         <PageShell>
           <div className="state-panel" role="alert">
             <p className="eyebrow error-text">Dashboard unavailable</p>
@@ -284,16 +266,7 @@ export default function DashboardPage() {
 
   return (
     <>
-      <TopBar>
-        <Link to="/">Dashboard</Link>
-        <Link to="/events">Events</Link>
-        <Link to="/notifications">Notifications</Link>
-        {session?.is_administrator && <Link to="/admin">Admin</Link>}
-        <span className="nav-session">@{data.username}</span>
-        <button type="button" className="button button-small button-quiet" onClick={handleLogout} disabled={loggingOut}>
-          {loggingOut ? "Signing out…" : "Sign out"}
-        </button>
-      </TopBar>
+      <TopBar />
       <PageShell>
         {notice && (
           <div className="alert alert-success" role="status">

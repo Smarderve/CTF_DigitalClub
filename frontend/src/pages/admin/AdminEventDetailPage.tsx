@@ -3,7 +3,6 @@ import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import type { AdminEvent, Allocation, EventStatistics } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import AdminNav from "../../components/AdminNav";
 import { AccessDenied, PageShell, TopBar } from "../../components/Layout";
 import {
   errorMessage,
@@ -142,12 +141,8 @@ export default function AdminEventDetailPage() {
 
   return (
     <>
-      <TopBar>
-        <Link to="/">Account</Link>
-        <span className="nav-session">{session?.user.email}</span>
-      </TopBar>
+      <TopBar />
       <PageShell>
-        <AdminNav />
         {denied ? (
           <AccessDenied />
         ) : loading ? (

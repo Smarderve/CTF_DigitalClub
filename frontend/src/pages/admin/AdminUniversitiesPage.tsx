@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { api, fieldErrors } from "../../api/client";
 import type { AdminUniversity, UniversityStatistics } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import AdminNav from "../../components/AdminNav";
 import { AccessDenied, FieldError, PageShell, TopBar } from "../../components/Layout";
 import {
   errorMessage,
@@ -135,12 +134,8 @@ export default function AdminUniversitiesPage() {
 
   return (
     <>
-      <TopBar>
-        <Link to="/">Account</Link>
-        <span className="nav-session">{session?.user.email}</span>
-      </TopBar>
+      <TopBar />
       <PageShell>
-        <AdminNav />
         {!canManage ? (
           <AccessDenied message="University management needs the university.manage permission." />
         ) : (

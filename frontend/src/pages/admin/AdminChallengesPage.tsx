@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import type { AdminEvent, ChallengeItem } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import AdminNav from "../../components/AdminNav";
 import { PageShell, TopBar } from "../../components/Layout";
+import {
+  challengeStateLabels,
+  difficultyLabels,
+  formatBytes,
+  labelFor,
+  pointsModeLabels,
+  statusClass,
+} from "../../format";
 
 export default function AdminChallengesPage() {
   const { session } = useAuth();
@@ -33,7 +39,7 @@ export default function AdminChallengesPage() {
     let cancelled = false;
     const loadEvents = async () => {
       try {
-        const data = await (api as unknown as { getAdminEvents: () => Promise<{ results: AdminEvent[] }> }).getAdminEvents();
+        const data = await api.getAdminEvents();
         if (cancelled) return;
         setEvents(data.results);
         if (data.results.length > 0 && eventId === "") setEventId(data.results[0].id);
@@ -136,12 +142,8 @@ export default function AdminChallengesPage() {
 
   return (
     <>
-      <TopBar>
-        <Link to="/">Account</Link>
-        <span className="nav-session">{session?.user.email}</span>
-      </TopBar>
+      <TopBar />
       <PageShell>
-        <AdminNav />
         <div className="section-head">
           <div>
             <p className="eyebrow">Administration</p>
@@ -187,7 +189,17 @@ export default function AdminChallengesPage() {
           {challenges.length === 0 ? <p className="muted">No challenges yet.</p> : challenges.map((item) => (
             <article key={item.id} className="panel challenge-admin-card">
               <div className="section-head">
-                <div><h3>{item.title}</h3><p className="hint">{item.category} · {item.difficulty} · {item.points_mode} · current {item.current_points} pts · {item.state} · flag {item.flag_configured ? "configured" : "missing"}</p></div>
+                <div>
+                  <div className="title-row">
+                    <h3>{item.title}</h3>
+                    <span className={statusClass(item.state ?? "DRAFT")}>
+                      {labelFor(challengeStateLabels, item.state)}
+                    </span>
+                  </div>
+                  <p className="hint">
+                    {item.category} · {labelFor(difficultyLabels, item.difficulty)} · {labelFor(pointsModeLabels, item.points_mode)} · current {item.current_points} pts · flag {item.flag_configured ? "configured" : "missing"}
+                  </p>
+                </div>
                 {permissions.has("challenge.manage") && (
                   <div className="row-actions">
                     <button className="button button-secondary button-small" type="button" onClick={() => void updateState(item, item.state === "PUBLISHED" ? "DISABLED" : "PUBLISHED")}>{item.state === "PUBLISHED" ? "Disable" : "Publish"}</button>
@@ -202,10 +214,36 @@ export default function AdminChallengesPage() {
                 </div>
               )}
               <h4>Attachments</h4>
-              <ul>{(item.attachments ?? []).map((file) => <li key={file.id}>{file.filename} ({file.size} bytes) {permissions.has("challenge.file") && <button className="link-button" type="button" onClick={() => void removeAttachment(item.id, file.id)}>Remove</button>}</li>)}</ul>
+              {(item.attachments ?? []).length === 0 ? (
+                <p className="hint">No attachments.</p>
+              ) : (
+                <ul className="attachment-list">
+                  {(item.attachments ?? []).map((file) => (
+                    <li key={file.id} className="attachment-item">
+                      <span>{file.filename} <span className="attachment-meta">({formatBytes(file.size)})</span></span>
+                      {permissions.has("challenge.file") && (
+                        <button className="link-button" type="button" onClick={() => void removeAttachment(item.id, file.id)}>Remove</button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {permissions.has("challenge.file") && <div className="field"><label htmlFor={`file-${item.id}`}>Upload attachment (PDF, image, ZIP or text; max 20 MB)</label><input id={`file-${item.id}`} type="file" onChange={(e) => void upload(item.id, e.target.files?.[0])} /></div>}
               <h4>Hints</h4>
-              <ul>{(item.hints ?? []).map((hint) => <li key={hint.id}>#{hint.order} {hint.title} — {hint.released ? "Released" : "Draft"} {permissions.has("hint.manage") && <button className="link-button" type="button" onClick={() => void toggleHint(item.id, hint.id, Boolean(hint.released))}>{hint.released ? "Unpublish" : "Release"}</button>}</li>)}</ul>
+              {(item.hints ?? []).length === 0 ? (
+                <p className="hint">No hints.</p>
+              ) : (
+                <ul className="attachment-list">
+                  {(item.hints ?? []).map((hint) => (
+                    <li key={hint.id} className="attachment-item">
+                      <span>#{hint.order} {hint.title} <span className="attachment-meta">· {hint.released ? "Released" : "Draft"}</span></span>
+                      {permissions.has("hint.manage") && (
+                        <button className="link-button" type="button" onClick={() => void toggleHint(item.id, hint.id, Boolean(hint.released))}>{hint.released ? "Unpublish" : "Release"}</button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {permissions.has("hint.manage") && (
                 <form className="field-row" onSubmit={(e) => void addHint(e, item.id)}>
                   <div className="field"><label htmlFor={`hint-order-${item.id}`}>Order</label><input id={`hint-order-${item.id}`} type="number" min={1} value={hintForms[item.id]?.order ?? "1"} onChange={(e) => setHintForms({ ...hintForms, [item.id]: { ...(hintForms[item.id] ?? { title: "", body: "" }), order: e.target.value } })} /></div>

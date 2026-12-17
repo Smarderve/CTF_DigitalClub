@@ -13,7 +13,7 @@ export const eventStateLabels: Record<string, string> = {
 
 export const registrationStatusLabels: Record<string, string> = {
   SUBMITTED: "Submitted",
-  SLOT_RESERVED: "Reserved",
+  SLOT_RESERVED: "Place reserved",
   UNDER_REVIEW: "Under review",
   APPROVED: "Approved",
   REJECTED: "Rejected",
@@ -28,6 +28,68 @@ export const verificationStatusLabels: Record<string, string> = {
   MORE_INFORMATION_REQUESTED: "More information requested",
 };
 
+export const ticketStatusLabels: Record<string, string> = {
+  ACTIVE: "Active",
+  REVOKED: "Revoked",
+  CHECKED_IN: "Checked in",
+  REPLACED: "Replaced",
+  EXPIRED: "Expired",
+};
+
+export const challengeStateLabels: Record<string, string> = {
+  DRAFT: "Draft",
+  PUBLISHED: "Published",
+  DISABLED: "Disabled",
+  ARCHIVED: "Archived",
+};
+
+export const difficultyLabels: Record<string, string> = {
+  EASY: "Easy",
+  MEDIUM: "Medium",
+  HARD: "Hard",
+  EXPERT: "Expert",
+};
+
+export const pointsModeLabels: Record<string, string> = {
+  FIXED: "Fixed",
+  DYNAMIC: "Dynamic",
+};
+
+export const submissionResultLabels: Record<string, string> = {
+  CORRECT: "Correct",
+  INCORRECT: "Incorrect",
+  DUPLICATE: "Already solved",
+  RATE_LIMITED: "Rate limited",
+};
+
+export const announcementAudienceLabels: Record<string, string> = {
+  PUBLIC: "Public",
+  COMPETITORS: "Competitors",
+  GUESTS: "Guests",
+  ADMINISTRATORS: "Administrators",
+};
+
+export const announcementStatusLabels: Record<string, string> = {
+  DRAFT: "Draft",
+  PUBLISHED: "Published",
+};
+
+export const adjustmentStatusLabels: Record<string, string> = {
+  PENDING: "Pending approval",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  APPLIED: "Applied",
+};
+
+export const retentionCategoryLabels: Record<string, string> = {
+  ALL: "All records",
+  IDENTITY_DOCUMENTS: "Identity documents",
+  REGISTRATION_IDENTITY: "Registration identity data",
+  SUBMISSIONS: "Submissions and attempts",
+  CHECKINS: "Check-in records",
+  AUDIT_LOGS: "Audit logs",
+};
+
 export const audienceLabels: Record<string, string> = {
   COMPETITOR: "Competitor",
   GUEST: "Guest",
@@ -38,11 +100,36 @@ export const universityTypeLabels: Record<string, string> = {
   OTHER: "Other university",
 };
 
+export function labelFor(map: Record<string, string>, value: string | null | undefined): string {
+  if (!value) return "—";
+  return map[value] ?? value.replaceAll("_", " ").toLowerCase();
+}
+
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+export function formatDate(value: string | null | undefined): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString(undefined, { dateStyle: "medium" });
+}
+
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined || Number.isNaN(bytes)) return "Unknown size";
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB"];
+  let value = bytes / 1024;
+  let unitIndex = 0;
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unitIndex]}`;
 }
 
 export function toDateTimeLocal(value: string | null | undefined): string {
@@ -71,11 +158,21 @@ export function errorMessage(error: unknown, fallback: string): string {
 }
 
 export function statusClass(status: string): string {
-  if (status === "APPROVED" || status === "VERIFIED" || status === "PASSED" || status === "ACTIVE") return "badge badge-success";
-  if (status === "REJECTED" || status === "FAILED" || status === "FROZEN") return "badge badge-danger";
-  if (status === "UNDER_REVIEW" || status === "SLOT_RESERVED" || status === "PENDING" || status === "MORE_INFORMATION_REQUESTED") {
+  if (["APPROVED", "VERIFIED", "ACTIVE", "CHECKED_IN", "CORRECT", "PUBLISHED", "COMPLETED"].includes(status)) {
+    return "badge badge-success";
+  }
+  if (["REJECTED", "FAILED", "REVOKED", "DISABLED", "INCORRECT", "REPLACED"].includes(status)) {
+    return "badge badge-danger";
+  }
+  if (
+    ["UNDER_REVIEW", "SLOT_RESERVED", "PENDING", "MORE_INFORMATION_REQUESTED", "FROZEN", "UPCOMING", "DRAFT", "EXPIRED"].includes(
+      status,
+    )
+  ) {
     return "badge badge-warning";
   }
-  if (status === "REGISTRATION_OPEN" || status === "PUBLISHED") return "badge badge-accent";
+  if (["REGISTRATION_OPEN", "REGISTRATION_CLOSED", "SUBMITTED", "CANCELLED"].includes(status)) {
+    return "badge badge-info";
+  }
   return "badge";
 }

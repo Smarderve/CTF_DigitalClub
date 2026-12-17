@@ -1,9 +1,18 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { ChallengeItem, DashboardData, SubmissionHistoryItem, SubmissionResult } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { PageShell, TopBar } from "../components/Layout";
+import {
+  difficultyLabels,
+  formatBytes,
+  formatDateTime,
+  labelFor,
+  pointsModeLabels,
+  statusClass,
+  submissionResultLabels,
+} from "../format";
 
 export default function CompetitionPage() {
   const { session } = useAuth();
@@ -18,6 +27,11 @@ export default function CompetitionPage() {
   const [result, setResult] = useState<SubmissionResult | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [category, setCategory] = useState("ALL");
+  const [difficulty, setDifficulty] = useState("ALL");
+  const [search, setSearch] = useState("");
+  const [unlockingHint, setUnlockingHint] = useState<number | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const failures = useRef(0);
   const timer = useRef<number | null>(null);
 
@@ -37,10 +51,10 @@ export default function CompetitionPage() {
           setAvailable(data.available);
           setMessage(data.message);
           setChallenges(data.challenges);
-          if (selected) {
-            const fresh = data.challenges.find((item) => item.id === selected.id) ?? null;
-            setSelected(fresh);
-          }
+          setSelected((current) => {
+            if (!current) return current;
+            return data.challenges.find((item) => item.id === current.id) ?? current;
+          });
           if (data.available) {
             const sub = await api.getSubmissionHistory();
             setHistory(sub.results);
@@ -63,11 +77,11 @@ export default function CompetitionPage() {
     } finally {
       setLoading(false);
     }
-  }, [selected]);
+  }, []);
 
   useEffect(() => {
     void load();
-  }, [session]);
+  }, [load, session]);
 
   useEffect(() => {
     let cancelled = false;
@@ -87,9 +101,29 @@ export default function CompetitionPage() {
     };
   }, [load, dashboard?.role, session?.is_administrator]);
 
+  const categories = useMemo(
+    () => Array.from(new Set(challenges.map((item) => item.category).filter(Boolean))).sort(),
+    [challenges],
+  );
+  const difficulties = useMemo(
+    () => Array.from(new Set(challenges.map((item) => item.difficulty).filter(Boolean))),
+    [challenges],
+  );
+  const visibleChallenges = useMemo(
+    () =>
+      challenges.filter((item) => {
+        if (category !== "ALL" && item.category !== category) return false;
+        if (difficulty !== "ALL" && item.difficulty !== difficulty) return false;
+        if (search && !item.title.toLowerCase().includes(search.toLowerCase())) return false;
+        return true;
+      }),
+    [challenges, category, difficulty, search],
+  );
+
   const openChallenge = async (id: number) => {
     setResult(null);
     setFlag("");
+    setError("");
     try {
       const detail = await api.getChallenge(id);
       setSelected(detail);
@@ -99,17 +133,24 @@ export default function CompetitionPage() {
   };
 
   const unlockHint = async (challengeId: number, hintId: number) => {
+    setUnlockingHint(hintId);
     try {
-      const hint = await api.unlockHint(challengeId, hintId);
-      setSelected((current) => (current ? { ...current, hints: current.hints?.map((item) => (item.id === hintId ? { ...item, ...hint, unlocked: true } : item)) } : current));
+      await api.unlockHint(challengeId, hintId);
+      const refreshed = await api.getChallenge(challengeId);
+      setSelected(refreshed);
+      setError("");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Hint could not be unlocked.");
+    } finally {
+      setUnlockingHint(null);
     }
   };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!selected) return;
+    setSubmitting(true);
+    setError("");
     try {
       const response = await api.submitFlag(selected.id, flag);
       setResult(response);
@@ -119,6 +160,8 @@ export default function CompetitionPage() {
       setSelected(fresh);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Flag could not be submitted.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -140,11 +183,7 @@ export default function CompetitionPage() {
 
   return (
     <>
-      <TopBar>
-        <Link to="/">Dashboard</Link>
-        {!isGuest && <Link to="/ticket">My ticket</Link>}
-        <span className="nav-session">{session?.user.username ?? session?.user.email}</span>
-      </TopBar>
+      <TopBar />
       <PageShell>
         <div className="section-head">
           <div>
@@ -155,17 +194,21 @@ export default function CompetitionPage() {
             Back to dashboard
           </Link>
         </div>
+
         {error && (
           <div className="alert alert-error" role="alert">
             {error}
           </div>
         )}
-        {loading && <p role="status">Loading competition…</p>}
+        {loading && <p role="status" className="muted">Loading competition…</p>}
+
         {dashboard && isGuest && (
           <>
-            <p className="hint">Guest view shows challenge names, categories and difficulty only. Challenge descriptions, hints and files need an approved competitor registration.</p>
+            <p className="hint" style={{ marginBottom: 16 }}>
+              Guest view shows challenge names, categories and difficulty only. Challenge descriptions, hints and files need an approved competitor registration.
+            </p>
             {metadata.length === 0 ? (
-              <p className="muted">No released challenges yet.</p>
+              <div className="empty-state">No released challenges yet.</div>
             ) : (
               <div className="table-wrap">
                 <table className="data-table">
@@ -181,7 +224,7 @@ export default function CompetitionPage() {
                       <tr key={item.id}>
                         <td>{item.title}</td>
                         <td>{item.category}</td>
-                        <td>{item.difficulty}</td>
+                        <td>{labelFor(difficultyLabels, item.difficulty)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -190,110 +233,205 @@ export default function CompetitionPage() {
             )}
           </>
         )}
+
         {dashboard && !isGuest && (
           <>
             {!available && (
               <div className="state-panel" role="status">
-                <p className="eyebrow">Not available yet</p>
+                <p className="eyebrow">Not available</p>
                 <h2>Challenges are locked</h2>
                 <p>{message || "Challenges become available when the competition begins and your registration is approved."}</p>
               </div>
             )}
-            {available && (
-              <div className="split-layout">
-                <section className="section-block">
-                  <h2>Released challenges</h2>
-                  {challenges.length === 0 ? (
-                    <p className="muted">No challenges are released yet.</p>
-                  ) : (
-                    <div className="list-stack">
-                      {challenges.map((item) => (
-                        <button key={item.id} type="button" className="challenge-row panel panel-subtle" onClick={() => void openChallenge(item.id)}>
+
+            {available && challenges.length === 0 && (
+              <div className="empty-state">No challenges are released yet. Check again soon.</div>
+            )}
+
+            {available && challenges.length > 0 && (
+              <div className="challenge-workspace">
+                <section className="challenge-list-panel" aria-label="Challenge list">
+                  <div className="challenge-filters">
+                    <label className="visually-hidden" htmlFor="challenge-search">
+                      Search challenges
+                    </label>
+                    <input
+                      id="challenge-search"
+                      placeholder="Search challenges"
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                    />
+                    <div className="field-row" style={{ gap: 8 }}>
+                      <label className="visually-hidden" htmlFor="challenge-category">
+                        Category
+                      </label>
+                      <select id="challenge-category" value={category} onChange={(event) => setCategory(event.target.value)}>
+                        <option value="ALL">All categories</option>
+                        {categories.map((value) => (
+                          <option key={value} value={value}>
+                            {value}
+                          </option>
+                        ))}
+                      </select>
+                      <label className="visually-hidden" htmlFor="challenge-difficulty">
+                        Difficulty
+                      </label>
+                      <select id="challenge-difficulty" value={difficulty} onChange={(event) => setDifficulty(event.target.value)}>
+                        <option value="ALL">All difficulties</option>
+                        {difficulties.map((value) => (
+                          <option key={value} value={value}>
+                            {labelFor(difficultyLabels, value)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="challenge-list">
+                    {visibleChallenges.length === 0 ? (
+                      <div className="empty-state" style={{ border: 0 }}>
+                        No challenges match these filters.
+                      </div>
+                    ) : (
+                      visibleChallenges.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={`challenge-row${selected?.id === item.id ? " selected" : ""}`}
+                          onClick={() => void openChallenge(item.id)}
+                          aria-pressed={selected?.id === item.id}
+                        >
                           <strong>{item.title}</strong>
-                          <span className="hint">
-                            {item.category} · {item.difficulty} · {item.current_points} pts {item.solved ? "· Solved" : ""}
+                          <span className="challenge-meta">
+                            <span>{item.category}</span>
+                            <span>· {labelFor(difficultyLabels, item.difficulty)}</span>
+                            <span>· {item.current_points ?? 0} pts</span>
+                            {item.solved && <span className="badge badge-success">Solved</span>}
                           </span>
                         </button>
-                      ))}
-                    </div>
-                  )}
+                      ))
+                    )}
+                  </div>
                 </section>
-                <section className="section-block">
+
+                <section className="challenge-detail" aria-live="polite">
                   {selected ? (
                     <article className="panel">
-                      <div className="section-head">
-                        <h2>{selected.title}</h2>
-                        <span className="badge">
-                          {selected.category} · {selected.difficulty}
-                        </span>
+                      <div className="panel-head">
+                        <div>
+                          <h2>{selected.title}</h2>
+                          <p className="challenge-meta muted" style={{ marginTop: 4 }}>
+                            {selected.category} · {labelFor(difficultyLabels, selected.difficulty)}
+                          </p>
+                        </div>
+                        {selected.solved && <span className="badge badge-success">Solved</span>}
                       </div>
-                      <p className="hint">
-                        {selected.points_mode === "DYNAMIC" ? "Dynamic score" : "Fixed score"}: {selected.current_points} points · {selected.solve_count ?? 0} solves
-                      </p>
-                      <p className="prose">{selected.description}</p>
-                      {(selected.attachments ?? []).length > 0 && (
-                        <>
-                          <h3>Attachments</h3>
-                          <ul>
-                            {selected.attachments?.map((file) => (
-                              <li key={file.id}>
-                                <button type="button" className="link-button" onClick={() => void download(selected.id, file.id, file.filename)}>
-                                  Download {file.filename}
-                                </button>{" "}
-                                <span className="hint">({file.size} bytes)</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </>
-                      )}
-                      {(selected.hints ?? []).length > 0 && (
-                        <>
-                          <h3>Hints {selected.hint_limit != null ? `(limit ${selected.hint_limit})` : "(free)"}</h3>
-                          <div className="list-stack">
-                            {selected.hints?.map((hint) => (
-                              <div key={hint.id} className="panel panel-subtle">
-                                <strong>{hint.order}. {hint.title}</strong>
-                                {hint.unlocked && hint.body ? (
-                                  <p>{hint.body}</p>
-                                ) : (
-                                  <button type="button" className="button button-secondary button-small" onClick={() => void unlockHint(selected.id, hint.id)}>
-                                    Unlock free hint
-                                  </button>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                      {selected.solved ? (
-                        <p className="alert alert-success">You already solved this challenge.</p>
-                      ) : (
-                        <form className="stack-form" onSubmit={submit}>
-                          <div className="field">
-                            <label htmlFor="flag-input">Submit flag</label>
-                            <input id="flag-input" value={flag} onChange={(e) => setFlag(e.target.value)} autoComplete="off" required />
-                          </div>
-                          <button className="button" type="submit">
-                            Submit flag
-                          </button>
-                        </form>
-                      )}
-                      {result && (
-                        <p className={result.correct ? "alert alert-success" : "alert alert-error"} role="status">
-                          {result.message} {result.correct ? `+${result.points_awarded} points` : ""} {result.first_blood ? "First blood!" : ""}
+                      <div className="challenge-detail-body">
+                        <p className="hint">
+                          {labelFor(pointsModeLabels, selected.points_mode)} score: {selected.current_points} points · {selected.solve_count ?? 0} solves
                         </p>
-                      )}
+                        <p className="prose">{selected.description}</p>
+
+                        {(selected.attachments ?? []).length > 0 && (
+                          <div>
+                            <h3>Attachments</h3>
+                            <ul className="attachment-list" style={{ marginTop: 8 }}>
+                              {selected.attachments?.map((file) => (
+                                <li key={file.id} className="attachment-item">
+                                  <div>
+                                    <strong>{file.filename}</strong>
+                                    <p className="attachment-meta">{formatBytes(file.size)}</p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="button button-secondary button-small"
+                                    onClick={() => void download(selected.id, file.id, file.filename)}
+                                  >
+                                    Download
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
+                        {(selected.hints ?? []).length > 0 && (
+                          <div>
+                            <h3>
+                              Hints {selected.hint_limit != null ? `(limit ${selected.hint_limit})` : "(free)"}
+                            </h3>
+                            <div className="hint-list" style={{ marginTop: 8 }}>
+                              {selected.hints?.map((hint) => (
+                                <div key={hint.id} className="hint-item">
+                                  <h4>
+                                    {hint.order}. {hint.title}
+                                  </h4>
+                                  {hint.unlocked && hint.body ? (
+                                    <p className="prose">{hint.body}</p>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="button button-secondary button-small"
+                                      disabled={unlockingHint === hint.id}
+                                      onClick={() => void unlockHint(selected.id, hint.id)}
+                                    >
+                                      {unlockingHint === hint.id ? "Unlocking…" : "Unlock free hint"}
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {selected.solved ? (
+                          <p className="submission-feedback correct">You already solved this challenge.</p>
+                        ) : (
+                          <form className="flag-form" onSubmit={submit}>
+                            <div className="field">
+                              <label htmlFor="flag-input">Submit flag</label>
+                              <input
+                                id="flag-input"
+                                value={flag}
+                                onChange={(e) => setFlag(e.target.value)}
+                                autoComplete="off"
+                                placeholder="flag{...}"
+                                required
+                              />
+                            </div>
+                            <button className="button" type="submit" disabled={submitting}>
+                              {submitting ? "Checking…" : "Submit flag"}
+                            </button>
+                          </form>
+                        )}
+
+                        {result && (
+                          <div
+                            className={`submission-feedback ${result.correct ? "correct" : "incorrect"}`}
+                            role="status"
+                          >
+                            <strong>{result.correct ? "Correct" : "Incorrect"}.</strong> {result.message}{" "}
+                            {result.correct ? `+${result.points_awarded} points.` : ""}{" "}
+                            {result.first_blood ? "First blood!" : ""}
+                          </div>
+                        )}
+                      </div>
                     </article>
                   ) : (
-                    <p className="muted">Select a challenge to view its description, hints and attachments.</p>
+                    <div className="challenge-detail-note">
+                      Select a challenge to view its description, hints and attachments.
+                    </div>
                   )}
                 </section>
               </div>
             )}
+
             <section className="section-block">
-              <h2>My submission history</h2>
+              <div className="section-head">
+                <h2>My submission history</h2>
+                <span className="muted">{history.length} attempt{history.length === 1 ? "" : "s"}</span>
+              </div>
               {history.length === 0 ? (
-                <p className="muted">No submissions yet.</p>
+                <div className="empty-state">No submissions yet. Your flag attempts appear here.</div>
               ) : (
                 <div className="table-wrap">
                   <table className="data-table">
@@ -301,7 +439,7 @@ export default function CompetitionPage() {
                       <tr>
                         <th>Challenge</th>
                         <th>Result</th>
-                        <th>Points</th>
+                        <th className="num">Points</th>
                         <th>Time</th>
                       </tr>
                     </thead>
@@ -309,9 +447,13 @@ export default function CompetitionPage() {
                       {history.map((item) => (
                         <tr key={item.id}>
                           <td>{item.challenge.title}</td>
-                          <td>{item.result}</td>
-                          <td>{item.points_awarded}</td>
-                          <td>{new Date(item.created_at).toLocaleString()}</td>
+                          <td>
+                            <span className={statusClass(item.result)}>
+                              {labelFor(submissionResultLabels, item.result)}
+                            </span>
+                          </td>
+                          <td className="num">{item.points_awarded}</td>
+                          <td>{formatDateTime(item.created_at)}</td>
                         </tr>
                       ))}
                     </tbody>

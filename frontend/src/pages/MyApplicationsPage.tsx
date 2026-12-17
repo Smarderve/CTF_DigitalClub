@@ -57,14 +57,7 @@ export default function MyApplicationsPage() {
 
   return (
     <>
-      <TopBar>
-        <Link to="/">Account</Link>
-        <Link to="/events">Events</Link>
-        <Link to="/applications">My applications</Link>
-        <Link to="/notifications">Notifications</Link>
-        {session?.is_administrator && <Link to="/admin">Admin</Link>}
-        <span className="nav-session">{session?.user.email}</span>
-      </TopBar>
+      <TopBar />
       <PageShell>
         <section className="landing-head">
           <p className="eyebrow">Registration applications</p>

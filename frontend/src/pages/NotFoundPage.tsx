@@ -4,9 +4,7 @@ import { PageShell, TopBar } from "../components/Layout";
 export default function NotFoundPage() {
   return (
     <>
-      <TopBar>
-        <Link to="/">Account</Link>
-      </TopBar>
+      <TopBar />
       <PageShell>
         <section className="state-panel">
           <p className="eyebrow">404</p>

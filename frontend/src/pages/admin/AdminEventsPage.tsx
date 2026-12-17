@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import type { AdminEvent } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import AdminNav from "../../components/AdminNav";
 import { AccessDenied, PageShell, TopBar } from "../../components/Layout";
 import { errorMessage, eventStateLabels, formatDateTime, statusClass } from "../../format";
 
@@ -39,12 +38,8 @@ export default function AdminEventsPage() {
 
   return (
     <>
-      <TopBar>
-        <Link to="/">Account</Link>
-        <span className="nav-session">{session?.user.email}</span>
-      </TopBar>
+      <TopBar />
       <PageShell>
-        <AdminNav />
         {denied ? (
           <AccessDenied message="Event management needs an active administrator role with MFA." />
         ) : (

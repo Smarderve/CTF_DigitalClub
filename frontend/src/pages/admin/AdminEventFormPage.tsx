@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, fieldErrors } from "../../api/client";
 import type { AdminEvent, EventWritePayload } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import AdminNav from "../../components/AdminNav";
 import { AccessDenied, FieldError, PageShell, TopBar } from "../../components/Layout";
 import { errorMessage, eventStateLabels, fromDateTimeLocal, toDateTimeLocal } from "../../format";
 
@@ -134,12 +133,8 @@ export default function AdminEventFormPage() {
 
   return (
     <>
-      <TopBar>
-        <Link to="/">Account</Link>
-        <span className="nav-session">{session?.user.email}</span>
-      </TopBar>
+      <TopBar />
       <PageShell>
-        <AdminNav />
         {denied ? (
           <AccessDenied message="Creating and editing events needs the event.configure permission." />
         ) : (

@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { AdminOverview } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
-import AdminNav from "../components/AdminNav";
 import { AccessDenied, PageShell, TopBar } from "../components/Layout";
 
 export default function AdminPage() {
@@ -41,12 +40,8 @@ export default function AdminPage() {
 
   return (
     <>
-      <TopBar>
-        <Link to="/">Account</Link>
-        <span className="nav-session">{session?.user.email}</span>
-      </TopBar>
+      <TopBar />
       <PageShell>
-        <AdminNav />
         {state === "loading" && (
           <div className="state-panel" role="status">
             <p className="eyebrow">Administrator access</p>
@@ -69,10 +64,10 @@ export default function AdminPage() {
         {state === "ready" && overview && (
           <section className="landing-head">
             <p className="eyebrow">Administrator overview</p>
-            <h1>Access confirmed.</h1>
+            <h1>Operations overview</h1>
             <p className="lead">
-              This minimal overview reads from a protected endpoint. It returns aggregate operational counts only and
-              contains no personal data.
+              Aggregate counts across accounts, roles, events and universities. Use the navigation to open the area you
+              need to run the competition.
             </p>
             <dl className="metric-list">
               <div>
@@ -104,9 +99,17 @@ export default function AdminPage() {
                 <dd>{overview.universities}</dd>
               </div>
             </dl>
-            <Link className="button button-secondary" to="/">
-              Back to your account
-            </Link>
+            <div className="actions">
+              <Link className="button" to="/admin/events">
+                Manage events
+              </Link>
+              <Link className="button button-secondary" to="/admin/registrations">
+                Review registrations
+              </Link>
+              <Link className="button button-secondary" to="/admin/challenges">
+                Manage challenges
+              </Link>
+            </div>
           </section>
         )}
       </PageShell>

@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import type { AdminEvent, AnnouncementItem } from "../../api/types";
-import { useAuth } from "../../auth/AuthContext";
-import AdminNav from "../../components/AdminNav";
+import Dialog from "../../components/Dialog";
 import { PageShell, TopBar } from "../../components/Layout";
+import {
+  announcementAudienceLabels,
+  announcementStatusLabels,
+  formatDateTime,
+  labelFor,
+  statusClass,
+} from "../../format";
 
 export default function AdminAnnouncementsPage() {
-  const { session } = useAuth();
   const [events, setEvents] = useState<AdminEvent[]>([]);
   const [items, setItems] = useState<AnnouncementItem[]>([]);
   const [form, setForm] = useState({ event_id: "", title: "", body: "", audience: "PUBLIC" });
+  const [editing, setEditing] = useState<AnnouncementItem | null>(null);
+  const [editBody, setEditBody] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -25,10 +32,13 @@ export default function AdminAnnouncementsPage() {
 
   useEffect(() => {
     void load();
-    void (api as unknown as { getAdminEvents: () => Promise<{ results: AdminEvent[] }> }).getAdminEvents().then((data) => {
-      setEvents(data.results);
-      if (data.results.length > 0) setForm((current) => ({ ...current, event_id: String(data.results[0].id) }));
-    }).catch(() => undefined);
+    api
+      .getAdminEvents()
+      .then((data) => {
+        setEvents(data.results);
+        if (data.results.length > 0) setForm((current) => ({ ...current, event_id: String(data.results[0].id) }));
+      })
+      .catch(() => undefined);
   }, [load]);
 
   const create = async (event: FormEvent) => {
@@ -57,26 +67,33 @@ export default function AdminAnnouncementsPage() {
     }
   };
 
-  const edit = async (item: AnnouncementItem) => {
-    const body = window.prompt("Update announcement text", item.body);
-    if (body === null) return;
+  const openEdit = (item: AnnouncementItem) => {
+    setEditing(item);
+    setEditBody(item.body);
+  };
+
+  const saveEdit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!editing) return;
+    setSavingEdit(true);
+    setNotice("");
+    setError("");
     try {
-      await api.updateAnnouncement(item.id, { body });
+      await api.updateAnnouncement(editing.id, { body: editBody });
       setNotice("Announcement updated; the previous version was kept in history.");
+      setEditing(null);
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Announcement could not be updated.");
+    } finally {
+      setSavingEdit(false);
     }
   };
 
   return (
     <>
-      <TopBar>
-        <Link to="/">Account</Link>
-        <span className="nav-session">{session?.user.email}</span>
-      </TopBar>
+      <TopBar />
       <PageShell>
-        <AdminNav />
         <div className="section-head">
           <div>
             <p className="eyebrow">Administration</p>
@@ -85,8 +102,9 @@ export default function AdminAnnouncementsPage() {
         </div>
         {notice && <div className="alert alert-success" role="status">{notice}</div>}
         {error && <div className="alert alert-error" role="alert">{error}</div>}
-        <section className="section-block panel">
+        <section className="panel">
           <h2>Create draft</h2>
+          <p className="hint" style={{ marginBottom: 12 }}>Drafts are not visible to participants until you publish them.</p>
           <form className="stack-form" onSubmit={create}>
             <div className="field-row">
               <div className="field">
@@ -99,34 +117,96 @@ export default function AdminAnnouncementsPage() {
               <div className="field">
                 <label htmlFor="ann-audience">Audience</label>
                 <select id="ann-audience" value={form.audience} onChange={(e) => setForm({ ...form, audience: e.target.value })}>
-                  {["PUBLIC", "COMPETITORS", "GUESTS", "ADMINISTRATORS"].map((value) => <option key={value} value={value}>{value}</option>)}
+                  {Object.entries(announcementAudienceLabels).map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
                 </select>
               </div>
             </div>
-            <div className="field"><label htmlFor="ann-title">Title</label><input id="ann-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required /></div>
-            <div className="field"><label htmlFor="ann-body">Message</label><textarea id="ann-body" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} required /></div>
-            <button className="button" type="submit" disabled={!form.event_id}>Save draft</button>
+            <div className="field">
+              <label htmlFor="ann-title">Title</label>
+              <input id="ann-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+            </div>
+            <div className="field">
+              <label htmlFor="ann-body">Message</label>
+              <textarea id="ann-body" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} required />
+            </div>
+            <div>
+              <button className="button" type="submit" disabled={!form.event_id}>Save draft</button>
+            </div>
           </form>
         </section>
+
         <section className="section-block">
-          <h2>All announcements</h2>
-          {items.length === 0 ? <p className="muted">No announcements yet.</p> : items.map((item) => (
-            <article key={item.id} className="panel panel-subtle">
-              <div className="section-head">
-                <div>
-                  <h3>{item.title}</h3>
-                  <p className="hint">{item.event.name} · {item.audience} · {item.status} {item.published_at ? `· published ${new Date(item.published_at).toLocaleString()}` : ""}</p>
-                </div>
-                <div className="row-actions">
-                  <button className="button button-secondary button-small" type="button" onClick={() => void edit(item)}>Edit</button>
-                  {item.status !== "PUBLISHED" && <button className="button button-small" type="button" onClick={() => void publish(item)}>Publish</button>}
-                </div>
-              </div>
-              <p className="prose">{item.body}</p>
-              {(item.revisions ?? []).length > 0 && <p className="hint">{item.revisions?.length} earlier version(s) kept.</p>}
-            </article>
-          ))}
+          <div className="section-head">
+            <h2>All announcements</h2>
+            <span className="muted">{items.length} announcement{items.length === 1 ? "" : "s"}</span>
+          </div>
+          {items.length === 0 ? (
+            <div className="empty-state">No announcements yet. Create a draft above.</div>
+          ) : (
+            <div className="list-stack">
+              {items.map((item) => (
+                <article key={item.id} className="panel">
+                  <div className="panel-head">
+                    <div>
+                      <h3>{item.title}</h3>
+                      <p className="hint">
+                        {item.event.name} · {labelFor(announcementAudienceLabels, item.audience)} ·{" "}
+                        <span className={statusClass(item.status ?? "")}>{labelFor(announcementStatusLabels, item.status)}</span>
+                        {item.published_at ? ` · published ${formatDateTime(item.published_at)}` : ""}
+                      </p>
+                    </div>
+                    <div className="row-actions">
+                      <button className="button button-secondary button-small" type="button" onClick={() => openEdit(item)}>
+                        Edit
+                      </button>
+                      {item.status !== "PUBLISHED" && (
+                        <button className="button button-small" type="button" onClick={() => void publish(item)}>
+                          Publish
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <p className="prose">{item.body}</p>
+                  {(item.revisions ?? []).length > 0 && (
+                    <p className="hint">{(item.revisions ?? []).length} earlier version(s) kept in history.</p>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
         </section>
+
+        <Dialog
+          open={editing !== null}
+          title="Edit announcement"
+          description="The previous version is kept in the announcement history."
+          onClose={() => setEditing(null)}
+        >
+          {editing && (
+            <form className="stack-form" onSubmit={saveEdit}>
+              <p className="hint" style={{ marginBottom: 8 }}>{editing.title}</p>
+              <div className="field">
+                <label htmlFor="ann-edit-body">Message</label>
+                <textarea
+                  id="ann-edit-body"
+                  value={editBody}
+                  onChange={(event) => setEditBody(event.target.value)}
+                  required
+                />
+              </div>
+              <div className="dialog-actions">
+                <button className="button button-secondary" type="button" onClick={() => setEditing(null)}>
+                  Cancel
+                </button>
+                <button className="button" type="submit" disabled={savingEdit || !editBody.trim()}>
+                  {savingEdit ? "Saving…" : "Save changes"}
+                </button>
+              </div>
+            </form>
+          )}
+        </Dialog>
       </PageShell>
     </>
   );

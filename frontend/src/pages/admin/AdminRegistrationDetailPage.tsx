@@ -3,11 +3,11 @@ import { Link, useParams } from "react-router-dom";
 import { api, ApiError, fieldErrors } from "../../api/client";
 import type { AdminRegistrationDetail } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import AdminNav from "../../components/AdminNav";
 import { AccessDenied, FieldError, PageShell, TopBar } from "../../components/Layout";
 import {
   audienceLabels,
   errorMessage,
+  formatBytes,
   formatDateTime,
   registrationStatusLabels,
   statusClass,
@@ -131,12 +131,8 @@ export default function AdminRegistrationDetailPage() {
 
   return (
     <>
-      <TopBar>
-        <Link to="/">Account</Link>
-        <span className="nav-session">{session?.user.email}</span>
-      </TopBar>
+      <TopBar />
       <PageShell>
-        <AdminNav />
         {denied ? (
           <AccessDenied message="Reviewing applications needs the registration.review permission." />
         ) : loading ? (
@@ -214,7 +210,7 @@ export default function AdminRegistrationDetailPage() {
                     {registration.college_id_document ? (
                       <>
                         {registration.college_id_document.original_name} (
-                        {Math.round(registration.college_id_document.size / 1024)} KB) ·{" "}
+                        {formatBytes(registration.college_id_document.size)}) ·{" "}
                         <a href={registration.college_id_document.download_url} target="_blank" rel="noreferrer">
                           Open private document
                         </a>

@@ -1,7 +1,6 @@
 import { Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { AuthErrorScreen, LoadingScreen, RequireAuth } from "./components/Layout";
-import { useScrollReveal } from "./scrollReveal";
 import AdminPage from "./pages/AdminPage";
 import CheckinPage from "./pages/CheckinPage";
 import CompetitionPage from "./pages/CompetitionPage";
@@ -15,6 +14,7 @@ import MfaPage from "./pages/MfaPage";
 import MyApplicationsPage from "./pages/MyApplicationsPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import NotificationsPage from "./pages/NotificationsPage";
+import PublicHomePage from "./pages/PublicHomePage";
 import RegisterPage from "./pages/RegisterPage";
 import TicketPage from "./pages/TicketPage";
 import AdminAnnouncementsPage from "./pages/admin/AdminAnnouncementsPage";
@@ -35,12 +35,12 @@ function Protected({ children }: { children: React.ReactNode }) {
 
 function HomeRoute() {
   const { session } = useAuth();
-  return session?.is_administrator ? <HomePage /> : <DashboardPage />;
+  if (!session) return <PublicHomePage />;
+  return session.is_administrator ? <HomePage /> : <DashboardPage />;
 }
 
 function AppRoutes() {
   const { status, bootError, retryBoot } = useAuth();
-  useScrollReveal();
   if (status === "loading") return <LoadingScreen />;
   if (status === "error") return <AuthErrorScreen message={bootError ?? "Cannot check your session."} onRetry={() => void retryBoot()} />;
 
@@ -50,30 +50,9 @@ function AppRoutes() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/mfa" element={<MfaPage />} />
       <Route path="/denied" element={<DeniedPage />} />
-      <Route
-        path="/"
-        element={
-          <Protected>
-            <HomeRoute />
-          </Protected>
-        }
-      />
-      <Route
-        path="/events"
-        element={
-          <Protected>
-            <EventsPage />
-          </Protected>
-        }
-      />
-      <Route
-        path="/events/:slug"
-        element={
-          <Protected>
-            <EventDetailPage />
-          </Protected>
-        }
-      />
+      <Route path="/" element={<HomeRoute />} />
+      <Route path="/events" element={<EventsPage />} />
+      <Route path="/events/:slug" element={<EventDetailPage />} />
       <Route
         path="/applications"
         element={

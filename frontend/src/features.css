@@ -238,10 +238,10 @@
   background: rgb(var(--brand-green));
 }
 .status-dot.full {
-  color: rgb(var(--blue-ink));
+  color: rgb(var(--warning));
 }
 .status-dot.full::before {
-  background: rgb(var(--brand-blue));
+  background: rgb(var(--warning));
 }
 .position-table td,
 .position-table th {
