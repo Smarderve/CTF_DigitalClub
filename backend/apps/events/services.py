@@ -403,6 +403,11 @@ def _transition_guards(event: Event, to_state: str, reason: str, now) -> list[st
     return blocking
 
 
+def registration_open_blockers(event: Event, now=None) -> list[str]:
+    """Return the reasons that block opening registration for an event."""
+    return _transition_guards(event, Event.State.REGISTRATION_OPEN, "", now or timezone.now())
+
+
 @transaction.atomic
 def transition_event(actor, event_id: int, to_state: str, *, reason: str = "", request=None) -> Event:
     _require_permission(actor, PermissionCode.EVENT_TRANSITION)

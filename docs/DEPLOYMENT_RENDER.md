@@ -196,7 +196,27 @@ Use a strong, unique password. Do not put the password in the repository, in `re
 
 After the account exists, log in through the frontend. The first administrator login requires TOTP MFA enrolment with an authenticator app. Recovery codes are shown once; store them safely. Remove the temporary environment variables from your shell after the command.
 
-## 11. Verify the deployed API
+## 11. Initialize the competition
+
+Run this from your machine against the Render **external** database URL after migrations and before opening registration. It creates or updates the six official institutions, their per-event allocations and the event. It is idempotent and never creates challenges, flags, submissions, participants or administrators.
+
+Use the registration opening and closing dates approved by the project owner. Do not invent them. Pass both dates with the `+03:00` Tanzania offset.
+
+```bash
+cd backend
+export DJANGO_SETTINGS_MODULE=config.settings.development
+export DJANGO_SECRET_KEY="<same value as the Render service>"
+export DATABASE_URL="postgresql://<user>:<password>@<external-host>/<database>?sslmode=require"
+python manage.py initialize_competition \
+  --registration-opens-at "<YYYY-MM-DDTHH:MM:SS+03:00>" \
+  --registration-closes-at "<YYYY-MM-DDTHH:MM:SS+03:00>"
+```
+
+The command creates these six active institutions: KIUT, UDSM, DIT, CBE, IFM and Unique Academy. It sets 5 Challenger places per institution, unlimited KIUT guest places and 10 guest places for each other institution. It creates the event `KIUT Cyber Competition` for 20 February 2027, 08:00 to 20:00 `Africa/Dar_es_Salaam`, with unlimited event-level guest capacity.
+
+The command publishes the event and opens registration only when the current time is inside the registration window. If the opening date is in the future, it leaves the event `PUBLISHED` and prints why registration is not open yet. Re-run it after the opening date, or open registration from the admin UI.
+
+## 12. Verify the deployed API
 
 After Render creates the service, check the health endpoint:
 
@@ -217,7 +237,7 @@ Check that the frontend still serves its SPA routes and that `/api/v1/...` reach
 
 Check CSRF and session behaviour by opening the frontend in a browser, loading `/api/v1/auth/session/`, and signing in. Confirm the session cookie is `Secure`, `HttpOnly` and `SameSite=Lax`.
 
-## 12. Troubleshooting
+## 13. Troubleshooting
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
@@ -235,7 +255,7 @@ Check CSRF and session behaviour by opening the frontend in a browser, loading `
 | First request is slow | Free web service woke from sleep | Wait about one minute for the service to start. |
 | Uploaded files disappear | Free service filesystem is ephemeral | Use persistent object storage for identity documents and challenge attachments before real use. |
 
-## 13. Free-plan limitations
+## 14. Free-plan limitations
 
 Render Free is suitable for a first test deployment only. It is **not** suitable for the actual competition without upgrading and planning database backups.
 
