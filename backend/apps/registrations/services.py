@@ -78,8 +78,8 @@ def _assert_registration_open(event: Event, now) -> None:
             409,
             {"event_state": event.state, "reason": event.registration_window_reason(now)},
         )
-    if event.registration_opens_at is None or event.registration_closes_at is None:
-        raise ApiError("REGISTRATION_NOT_OPEN", "Registration dates are not configured.", 409, {"event_state": event.state})
+    if event.registration_opens_at is None:
+        raise ApiError("REGISTRATION_NOT_OPEN", "Registration opening date is not configured.", 409, {"event_state": event.state})
     if now < event.registration_opens_at:
         raise ApiError(
             "REGISTRATION_NOT_OPEN",
@@ -87,7 +87,7 @@ def _assert_registration_open(event: Event, now) -> None:
             409,
             {"event_state": event.state, "reason": "BEFORE_OPEN"},
         )
-    if now >= event.registration_closes_at:
+    if event.registration_closes_at is not None and now >= event.registration_closes_at:
         raise ApiError(
             "REGISTRATION_NOT_OPEN",
             "Registration has closed for this event.",

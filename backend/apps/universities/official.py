@@ -22,12 +22,14 @@ OFFICIAL_UNIVERSITIES = (
 )
 
 
-def ensure_official_universities() -> tuple[list[University], int, int]:
-    """Create or update the six official institutions without duplicates.
+def ensure_official_universities(*, update_existing: bool = False) -> tuple[list[University], int, int]:
+    """Create missing official institutions without duplicating existing ones.
 
-    Returns the universities in official order, the number created and the
-    number updated. Existing records are matched by short name first, then by
-    full name. The model normalises short names to uppercase without spaces.
+    Existing records are matched by short name first, then by full name. By
+    default existing records are preserved; set update_existing=True only for
+    an explicit maintenance command. Returns the universities in official
+    order, the number created and the number updated. The model normalises
+    short names to uppercase without spaces.
     """
     universities: list[University] = []
     created = 0
@@ -45,7 +47,7 @@ def ensure_official_universities() -> tuple[list[University], int, int]:
                 active=True,
             )
             created += 1
-        else:
+        elif update_existing:
             changed = False
             if university.name != item.name:
                 university.name = item.name

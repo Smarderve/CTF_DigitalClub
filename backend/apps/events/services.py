@@ -47,9 +47,10 @@ def validate_event_dates(data: dict, *, require_all: bool = False) -> dict[str, 
     ends = data.get("ends_at")
 
     if require_all:
+        # A closing date is optional: when it is empty, registration stays open
+        # until an authorised administrator closes it.
         for key, value in (
             ("registration_opens_at", opens),
-            ("registration_closes_at", closes),
             ("starts_at", starts),
             ("ends_at", ends),
         ):
@@ -375,12 +376,12 @@ def _transition_guards(event: Event, to_state: str, reason: str, now) -> list[st
         ).exists():
             blocking.append("The event has registration applications and cannot be unpublished.")
     elif event.state == Event.State.PUBLISHED and to_state == Event.State.REGISTRATION_OPEN:
-        if event.registration_opens_at is None or event.registration_closes_at is None:
-            blocking.append("Registration opening and closing dates must be configured.")
+        if event.registration_opens_at is None:
+            blocking.append("Registration opening date must be configured.")
         else:
             if now < event.registration_opens_at:
                 blocking.append("Registration has not reached its opening date.")
-            if now >= event.registration_closes_at:
+            if event.registration_closes_at is not None and now >= event.registration_closes_at:
                 blocking.append("Registration closing date has already passed.")
         active_allocations = UniversityAllocation.objects.filter(
             event=event, university__active=True

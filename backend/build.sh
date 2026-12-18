@@ -12,3 +12,7 @@ python manage.py check --deploy --fail-level ERROR
 
 # Apply migrations once during the build. Do not run makemigrations here.
 python manage.py migrate --noinput
+
+# Ensure the approved competition record and institutions exist. This command is
+# idempotent, preserves existing records and never creates challenges or users.
+python manage.py initialize_competition

@@ -9,6 +9,7 @@ import {
   eventStateLabels,
   formatDateTime,
   formatLimit,
+  registrationDeadlineLabel,
   registrationStatusLabels,
   statusClass,
 } from "../../format";
@@ -270,7 +271,7 @@ export default function AdminEventDetailPage() {
                 <div>
                   <dt>Registration window</dt>
                   <dd>
-                    {formatDateTime(event.registration_opens_at)} to {formatDateTime(event.registration_closes_at)}
+                    {formatDateTime(event.registration_opens_at, event.timezone)} → {registrationDeadlineLabel(event.registration_closes_at, event.timezone)}
                   </dd>
                 </div>
                 <div>

@@ -18,6 +18,7 @@ export default function LoginPage() {
   const incoming = (location.state as LoginLocationState | null) ?? {};
   const [identifier, setIdentifier] = useState(incoming.identifier ?? incoming.email ?? "");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,25 +52,10 @@ export default function LoginPage() {
 
   return (
     <AuthLayout
-      title="Sign in to compete."
-      intro="Use your username or email address and your password. Sessions are held on the server and never stored in browser storage."
-      aside={
-        <ul className="aside-list">
-          <li>Session cookies are HTTP-only and SameSite=Lax.</li>
-          <li>Administrator accounts must complete TOTP multi-factor authentication.</li>
-          <li>Failed logins are rate limited and audited.</li>
-        </ul>
-      }
+      title="Welcome back"
+      intro="Sign in with your email address or username to continue to the competition platform."
     >
-      <form className="form-panel" onSubmit={handleSubmit} noValidate>
-        <div className="form-head">
-          <p className="eyebrow">Account access</p>
-          <h2>Sign in</h2>
-          <p className="muted">
-            New here? <Link to="/register">Create an account</Link>.
-          </p>
-        </div>
-
+      <form className="form-panel dc-form" onSubmit={handleSubmit} noValidate>
         {incoming.notice && !error && (
           <div className="alert alert-success" role="status">
             {incoming.notice}
@@ -82,7 +68,9 @@ export default function LoginPage() {
         )}
 
         <div className="field">
-          <label htmlFor="login_identifier">Username or Email</label>
+          <label htmlFor="login_identifier">
+            Email or username <span className="req" aria-hidden="true">*</span>
+          </label>
           <input
             id="login_identifier"
             name="identifier"
@@ -90,6 +78,7 @@ export default function LoginPage() {
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}
+            placeholder="Enter your email or username"
             required
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
@@ -97,21 +86,42 @@ export default function LoginPage() {
         </div>
 
         <div className="field">
-          <label htmlFor="login_password">Password</label>
-          <input
-            id="login_password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+          <label htmlFor="login_password">
+            Password <span className="req" aria-hidden="true">*</span>
+          </label>
+          <div className="password-field">
+            <input
+              id="login_password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="Enter your password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowPassword((value) => !value)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
+              {showPassword ? "Hide" : "Show"}
+            </button>
+          </div>
         </div>
 
-        <button className="button button-full" type="submit" disabled={submitting}>
-          {submitting ? "Signing in…" : "Sign in"}
+        <button className="button button-full button-lg" type="submit" disabled={submitting}>
+          {submitting ? "Signing in…" : "Sign In"}
         </button>
+
+        <p className="form-note">
+          Administrator accounts must complete TOTP multi-factor authentication. Failed sign-in attempts are rate
+          limited and audited.
+        </p>
+        <p className="form-switch">
+          New to the competition? <Link to="/register">Create an account</Link>
+        </p>
       </form>
     </AuthLayout>
   );

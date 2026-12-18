@@ -273,7 +273,7 @@ export default function AdminEventFormPage() {
                     <FieldError messages={errors.registration_opens_at} />
                   </div>
                   <div className="field">
-                    <label htmlFor="event_registration_closes">Registration closes</label>
+                    <label htmlFor="event_registration_closes">Registration closes (optional)</label>
                     <input
                       id="event_registration_closes"
                       type="datetime-local"
@@ -281,6 +281,7 @@ export default function AdminEventFormPage() {
                       onChange={(e) => setRegistrationClosesAt(e.target.value)}
                       aria-invalid={Boolean(errors.registration_closes_at)}
                     />
+                    <p className="hint">Leave empty to keep registration open until an administrator closes it.</p>
                     <FieldError messages={errors.registration_closes_at} />
                   </div>
                 </div>
@@ -311,7 +312,7 @@ export default function AdminEventFormPage() {
                   </div>
                 </div>
                 {isEdit && existing?.state === "PUBLISHED" && (
-                  <p className="hint">A published event needs all four dates before it can stay published.</p>
+                  <p className="hint">A published event needs registration opening, event start and event end dates. The closing date can stay empty.</p>
                 )}
 
                 <p className="label-line">Event-wide capacity (leave empty for unlimited)</p>

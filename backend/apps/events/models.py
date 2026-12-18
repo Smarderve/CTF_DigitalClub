@@ -83,9 +83,11 @@ class Event(models.Model):
         now = now or timezone.now()
         if self.state != self.State.REGISTRATION_OPEN:
             return False
-        if self.registration_opens_at is None or self.registration_closes_at is None:
+        if self.registration_opens_at is None:
             return False
-        return self.registration_opens_at <= now < self.registration_closes_at
+        if self.registration_closes_at is not None and now >= self.registration_closes_at:
+            return False
+        return self.registration_opens_at <= now
 
     def registration_window_reason(self, now=None) -> str:
         now = now or timezone.now()
@@ -97,11 +99,11 @@ class Event(models.Model):
             return "Registration is closed."
         if self.state in (self.State.ACTIVE, self.State.FROZEN, self.State.COMPLETED, self.State.ARCHIVED):
             return "The event is no longer accepting registrations."
-        if self.registration_opens_at is None or self.registration_closes_at is None:
-            return "Registration dates are not configured."
+        if self.registration_opens_at is None:
+            return "Registration opening date is not configured."
         if now < self.registration_opens_at:
             return "Registration has not opened yet."
-        if now >= self.registration_closes_at:
+        if self.registration_closes_at is not None and now >= self.registration_closes_at:
             return "Registration has closed."
         return ""
 

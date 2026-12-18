@@ -4,7 +4,7 @@ import { api, ApiError } from "../../api/client";
 import type { AdminEvent } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { AccessDenied, PageShell, TopBar } from "../../components/Layout";
-import { errorMessage, eventStateLabels, formatDateTime, statusClass } from "../../format";
+import { errorMessage, eventStateLabels, formatDateTime, registrationDeadlineLabel, statusClass } from "../../format";
 
 const editableStates = ["DRAFT", "PUBLISHED", "REGISTRATION_OPEN", "REGISTRATION_CLOSED"];
 
@@ -95,8 +95,8 @@ export default function AdminEventsPage() {
                           <span className={statusClass(event.state)}>{eventStateLabels[event.state] ?? event.state}</span>
                         </td>
                         <td>
-                          {formatDateTime(event.registration_opens_at)}
-                          <div className="cell-sub">to {formatDateTime(event.registration_closes_at)}</div>
+                          {formatDateTime(event.registration_opens_at, event.timezone)}
+                          <div className="cell-sub">{registrationDeadlineLabel(event.registration_closes_at, event.timezone)}</div>
                         </td>
                         <td>
                           {formatDateTime(event.starts_at)}

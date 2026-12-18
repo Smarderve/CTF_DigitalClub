@@ -26,6 +26,7 @@ export default function RegisterPage() {
   const [options, setOptions] = useState<EventRegistrationOptions | null>(null);
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [optionsError, setOptionsError] = useState<string | null>(null);
+  const [eventsLoading, setEventsLoading] = useState(true);
 
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
@@ -57,8 +58,8 @@ export default function RegisterPage() {
   } | null>(null);
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
 
-  const loadOptions = useCallback(async (slug: string) => {
-    if (!slug) return;
+  const loadOptions = useCallback(async (slug: string): Promise<EventRegistrationOptions | null> => {
+    if (!slug) return null;
     setLoadingOptions(true);
     setOptionsError(null);
     try {
@@ -68,40 +69,45 @@ export default function RegisterPage() {
         if (current && data.universities.some((item) => String(item.university.id) === current)) return current;
         return data.universities[0] ? String(data.universities[0].university.id) : "";
       });
+      return data;
     } catch (err) {
       setOptions(null);
       setOptionsError(err instanceof ApiError ? err.message : "Registration options could not be loaded.");
+      return null;
     } finally {
       setLoadingOptions(false);
     }
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .getEvents()
-      .then((data) => {
-        if (cancelled) return;
-        setEvents(data.results);
-        if (!eventSlug) {
-          const open = data.results.find((item) => item.registration_open) ?? data.results[0];
-          if (open) setEventSlug(open.slug);
-          else {
-            setLoadingOptions(false);
-            setOptionsError("No events are open for registration yet.");
-          }
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setLoadingOptions(false);
-          setOptionsError("Events could not be loaded. Refresh the page to try again.");
-        }
+  const loadEvents = useCallback(async () => {
+    setEventsLoading(true);
+    setOptionsError(null);
+    try {
+      const data = await api.getEvents();
+      setEvents(data.results);
+      const open = data.results.find((item) => item.registration_open) ?? data.results[0];
+      setEventSlug((current) => {
+        if (current && data.results.some((item) => item.slug === current)) return current;
+        return open?.slug ?? "";
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [eventSlug]);
+      if (!open) {
+        setOptions(null);
+        setLoadingOptions(false);
+        setOptionsError("No events are open for registration yet.");
+      }
+    } catch (err) {
+      setEvents([]);
+      setOptions(null);
+      setLoadingOptions(false);
+      setOptionsError(err instanceof ApiError ? err.message : "Events could not be loaded. Try again.");
+    } finally {
+      setEventsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadEvents();
+  }, [loadEvents]);
 
   useEffect(() => {
     if (!eventSlug) return;
@@ -109,6 +115,16 @@ export default function RegisterPage() {
     setStage(1);
     setAudience(null);
   }, [eventSlug, loadOptions]);
+
+  function retryEventLoad() {
+    if (events.length === 0) {
+      void loadEvents();
+    } else if (eventSlug) {
+      void loadOptions(eventSlug);
+    } else {
+      void loadEvents();
+    }
+  }
 
   useEffect(() => {
     return () => {
@@ -229,10 +245,18 @@ export default function RegisterPage() {
     setLocalErrors(next);
     if (Object.keys(next).length > 0) return;
     if (!eventSlug) {
-      setError("Choose an event to register for.");
+      setError("No event is available for registration yet. Try again shortly.");
       return;
     }
-    await loadOptions(eventSlug);
+    const latest = await loadOptions(eventSlug);
+    if (!latest) {
+      setError("Registration options could not be loaded. Check your connection and try again.");
+      return;
+    }
+    if (!latest.event.registration_open) {
+      setOptionsError(latest.event.registration_message || "Registration is not open for this event.");
+      return;
+    }
     setStage(2);
     setAudience(null);
     setAudienceError(null);
@@ -328,22 +352,21 @@ export default function RegisterPage() {
   }
 
   return (
-    <AuthLayout
-      title="Register for the competition."
-      intro="Create your account and tell us about your college. Then choose how you want to take part. Your place is reserved while the organisers verify your college ID."
-      aside={
-        <ul className="aside-list">
-          <li>Your username is your public competition identity.</li>
-          <li>Challenger and Guest positions are separate for each college.</li>
-          <li>Your college ID is stored privately and seen only by authorised verification staff.</li>
-        </ul>
-      }
-    >
-      <form className="form-panel form-panel-wide" onSubmit={stage === 1 ? handleNext : handleSubmit} noValidate>
-        <div className="form-head">
-          <p className="eyebrow">Account registration</p>
-          <h2>Register</h2>
-          <p className="muted">
+          <AuthLayout
+        wide
+        title="Register for the competition."
+        intro="Create your account and tell us about your college. Then choose how you want to take part. Your place is reserved while the organisers verify your college ID."
+        aside={
+          <ul className="aside-list">
+            <li>Your username is your public competition identity.</li>
+            <li>Challenger and Guest positions are separate for each college.</li>
+            <li>Your college ID is stored privately and seen only by authorised verification staff.</li>
+          </ul>
+        }
+      >
+        <form className="form-panel form-panel-wide" onSubmit={stage === 1 ? handleNext : handleSubmit} noValidate>
+        <div className="form-head form-head-compact">
+          <p className="form-switch">
             Already registered? <Link to="/login">Sign in</Link>.
           </p>
         </div>
@@ -379,9 +402,9 @@ export default function RegisterPage() {
                 id="register_event"
                 value={eventSlug}
                 onChange={(e) => setEventSlug(e.target.value)}
-                disabled={events.length === 0}
+                disabled={eventsLoading || events.length === 0}
               >
-                {events.length === 0 && <option value="">{loadingOptions ? "Loading events…" : "No events available"}</option>}
+                {events.length === 0 && <option value="">{eventsLoading ? "Loading events…" : "No events available"}</option>}
                 {events.map((item) => (
                   <option key={item.slug} value={item.slug}>
                     {item.name} {item.registration_open ? "— registration open" : `— ${item.registration_message || "not open"}`}
@@ -392,8 +415,16 @@ export default function RegisterPage() {
             </div>
 
             {optionsError && (
+              <div className="alert alert-error alert-retry" role="alert">
+                <span>{optionsError}</span>
+                <button type="button" className="button button-secondary button-small" onClick={retryEventLoad}>
+                  Try again
+                </button>
+              </div>
+            )}
+            {!optionsError && options && !options.event.registration_open && (
               <div className="alert alert-error" role="alert">
-                {optionsError}
+                {options.event.registration_message || "Registration is not open for this event."}
               </div>
             )}
 
@@ -606,7 +637,11 @@ export default function RegisterPage() {
             </div>
             <FieldError messages={localErrors.consent ? [localErrors.consent] : errors.consent} />
 
-            <button className="button button-full" type="submit" disabled={loadingOptions || !eventSlug}>
+            <button
+              className="button button-full button-lg"
+              type="submit"
+              disabled={loadingOptions || eventsLoading || !eventSlug || !options?.event.registration_open}
+            >
               Next
             </button>
           </>

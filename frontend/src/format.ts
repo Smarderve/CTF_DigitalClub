@@ -105,11 +105,64 @@ export function labelFor(map: Record<string, string>, value: string | null | und
   return map[value] ?? value.replaceAll("_", " ").toLowerCase();
 }
 
-export function formatDateTime(value: string | null | undefined): string {
+export function formatDateTime(value: string | null | undefined, timeZone?: string): string {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  try {
+    return date.toLocaleString(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+      ...(timeZone ? { timeZone } : {}),
+    });
+  } catch {
+    return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  }
+}
+
+export function formatEventDate(value: string | null | undefined, timeZone?: string): string {
+  if (!value) return "Date to be confirmed";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  try {
+    return date.toLocaleDateString(undefined, {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      ...(timeZone ? { timeZone } : {}),
+    });
+  } catch {
+    return date.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  }
+}
+
+export function formatEventTimeRange(
+  startsAt: string | null | undefined,
+  endsAt: string | null | undefined,
+  timeZone?: string,
+): string {
+  if (!startsAt && !endsAt) return "Time to be confirmed";
+  const formatOne = (value: string | null | undefined) => {
+    if (!value) return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    try {
+      return date.toLocaleTimeString(undefined, {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        ...(timeZone ? { timeZone } : {}),
+      });
+    } catch {
+      return date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
+    }
+  };
+  return `${formatOne(startsAt)} – ${formatOne(endsAt)}`;
+}
+
+export function registrationDeadlineLabel(value: string | null | undefined, timeZone?: string): string {
+  return value ? formatDateTime(value, timeZone) : "Open until organisers close registration";
 }
 
 export function formatDate(value: string | null | undefined): string {
