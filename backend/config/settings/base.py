@@ -6,9 +6,9 @@ without a real DJANGO_SECRET_KEY.
 """
 
 import os
-import urllib.parse
 from pathlib import Path
 
+import dj_database_url
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -60,6 +60,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -95,37 +96,31 @@ if DB_ENGINE == "sqlite":
         }
     }
 else:
-    # Vercel marketplace databases inject DATABASE_URL. Explicit POSTGRES_*
-    # values are still supported for local and self-managed databases.
+    # Render and other hosts inject DATABASE_URL. Explicit POSTGRES_* values
+    # are still supported for local and self-managed databases.
     _database_url = os.environ.get("DATABASE_URL", "").strip()
+    _conn_max_age = env_int("POSTGRES_CONN_MAX_AGE", 60)
     if _database_url:
-        _parsed = urllib.parse.urlparse(_database_url)
-        _db_name = _parsed.path.lstrip("/")
-        _db_user = urllib.parse.unquote(_parsed.username or "")
-        _db_password = urllib.parse.unquote(_parsed.password or "")
-        _db_host = _parsed.hostname or "127.0.0.1"
-        _db_port = str(_parsed.port or 5432)
-        _db_query = urllib.parse.parse_qs(_parsed.query)
-        _db_sslmode = (_db_query.get("sslmode") or [os.environ.get("POSTGRES_SSLMODE", "require")])[0]
-    else:
-        _db_name = os.environ.get("POSTGRES_DB", "kiut_ctf")
-        _db_user = os.environ.get("POSTGRES_USER", "kiut_ctf")
-        _db_password = os.environ.get("POSTGRES_PASSWORD", "")
-        _db_host = os.environ.get("POSTGRES_HOST", "127.0.0.1")
-        _db_port = os.environ.get("POSTGRES_PORT", "5432")
-        _db_sslmode = os.environ.get("POSTGRES_SSLMODE", "prefer")
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": _db_name,
-            "USER": _db_user,
-            "PASSWORD": _db_password,
-            "HOST": _db_host,
-            "PORT": _db_port,
-            "CONN_MAX_AGE": env_int("POSTGRES_CONN_MAX_AGE", 60),
-            "OPTIONS": {"sslmode": _db_sslmode},
+        DATABASES = {
+            "default": dj_database_url.parse(
+                _database_url,
+                conn_max_age=_conn_max_age,
+                conn_health_checks=True,
+            )
         }
-    }
+    else:
+        DATABASES = {
+            "default": {
+                "ENGINE": "django.db.backends.postgresql",
+                "NAME": os.environ.get("POSTGRES_DB", "kiut_ctf"),
+                "USER": os.environ.get("POSTGRES_USER", "kiut_ctf"),
+                "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
+                "HOST": os.environ.get("POSTGRES_HOST", "127.0.0.1"),
+                "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+                "CONN_MAX_AGE": _conn_max_age,
+                "OPTIONS": {"sslmode": os.environ.get("POSTGRES_SSLMODE", "prefer")},
+            }
+        }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

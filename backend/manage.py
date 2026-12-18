@@ -4,7 +4,7 @@ import sys
 
 
 def main():
-    default_settings = "config.settings.production" if os.environ.get("VERCEL") else "config.settings.development"
+    default_settings = "config.settings.production" if os.environ.get("VERCEL") or os.environ.get("RENDER") else "config.settings.development"
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", default_settings)
     try:
         from django.core.management import execute_from_command_line

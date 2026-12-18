@@ -16,20 +16,31 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--email", required=True)
+        parser.add_argument("--username", default="")
         parser.add_argument("--full-name", default="Super Administrator")
 
     @transaction.atomic
     def handle(self, *args, **options):
         email = options["email"].strip().lower()
         full_name = options["full_name"].strip()
+        username = options["username"].strip()
         if User.objects.filter(email=email).exists():
             raise CommandError("A user with this email already exists.")
+        if username:
+            from apps.accounts import usernames
+
+            errors = usernames.username_errors(username)
+            if errors:
+                raise CommandError(errors[0])
+            if User.objects.filter(username__iexact=username).exists():
+                raise CommandError("A user with this username already exists.")
         password = os.environ.get("KIUT_ADMIN_PASSWORD") or getpass.getpass("Admin password: ")
         if len(password) < 12:
             raise CommandError("Use a password of at least 12 characters.")
         user = User.objects.create_user(
             email=email,
             password=password,
+            username=username or None,
             full_name=full_name,
             account_category=User.AccountCategory.ADMINISTRATOR,
             account_status=User.AccountStatus.ACTIVE,

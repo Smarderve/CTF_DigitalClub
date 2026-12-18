@@ -96,6 +96,7 @@ Start with [docs/README.md](docs/README.md). The short version:
 | [docs/planning/](docs/planning/) | Roadmap, implementation phases, decision register, owner decisions, architecture review, readiness, risk assessment, known risks |
 | [docs/decisions/](docs/decisions/) | Architecture decision records (ADR-001 to ADR-010) |
 | [docs/references/](docs/references/) | Technical sources used to support decisions |
+| [docs/DEPLOYMENT_RENDER.md](docs/DEPLOYMENT_RENDER.md) | Render Free backend deployment and Vercel API routing |
 
 **Key documents to read first:**
 
