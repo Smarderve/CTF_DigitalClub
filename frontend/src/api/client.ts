@@ -118,13 +118,23 @@ async function rawRequest<T>(path: string, options: RequestInit = {}): Promise<T
   if (!response.ok) {
     const envelope = (payload ?? {}) as ErrorEnvelope;
     const err = envelope.error;
-    throw new ApiError(
-      response.status,
-      err?.code ?? "REQUEST_FAILED",
-      err?.message ?? "The request could not be completed.",
-      err?.details ?? {},
-      err?.request_id,
-    );
+    if (err?.code || err?.message) {
+      throw new ApiError(
+        response.status,
+        err?.code ?? "REQUEST_FAILED",
+        err?.message ?? "The request could not be completed.",
+        err?.details ?? {},
+        err?.request_id,
+      );
+    }
+    if (response.status >= 500) {
+      throw new ApiError(
+        response.status,
+        "SERVICE_UNAVAILABLE",
+        "The service is temporarily unavailable. Please try again shortly.",
+      );
+    }
+    throw new ApiError(response.status, "REQUEST_FAILED", "The request could not be completed.");
   }
   return payload as T;
 }

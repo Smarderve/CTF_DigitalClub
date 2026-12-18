@@ -1,8 +1,8 @@
-# Render Free Deployment — Django Backend
+# Production Deployment — Render Backend and Vercel Frontend
 
-This document prepares the Django REST Framework backend for a first deployment on Render Free. The React/Vite frontend stays on Vercel and calls the backend through a Vercel rewrite, so the browser keeps using same-origin `/api/v1/...` requests.
+This document describes the production deployment for the KIUT Cyber Competition platform. The Django REST Framework backend runs on Render. The React/Vite frontend runs on Vercel and sends same-origin `/api/v1/...` requests. A Vercel rewrite forwards `/api/*` to the Render backend.
 
-> **Status:** repository preparation only. No Render service, database, deployment or Vercel rewrite has been created or tested live. The final Render hostname does not exist yet.
+> **Status:** repository configuration only. Deployment, production migrations, administrator bootstrap, competition initialization and end-to-end registration verification are separate, owner-approved steps. See section 9 for the exact handoff procedure.
 
 ## 1. Required Render resources
 
@@ -39,7 +39,7 @@ The backend uses the existing WSGI application `config.wsgi:application`. No ASG
 
 Render Free does not support pre-deploy commands, shell access or one-off jobs. Migrations therefore run once during the build. The Free web service runs a single instance, so migrations are not run concurrently by multiple application instances.
 
-The build script does **not** run `makemigrations`, does **not** reset or delete data, and does **not** create an administrator.
+The build script does **not** run `makemigrations`, does **not** reset or delete data, and does **not** create an administrator. All migrations are tracked in Git.
 
 The backend returns JSON only and does not serve Django templates or static assets. WhiteNoise and other static-file dependencies are not needed.
 
@@ -62,10 +62,12 @@ Set these values in the Render dashboard when the Blueprint prompts for them:
 
 | Variable | Required | Value |
 |---|---|---|
-| `DJANGO_ALLOWED_HOSTS` | Recommended | The Render hostname, for example `kiut-cyber-ctf-api.onrender.com`, plus any custom backend domain. If empty, production falls back to `RENDER_EXTERNAL_HOSTNAME`. |
-| `DJANGO_CSRF_TRUSTED_ORIGINS` | Yes | The Vercel frontend origin, for example `https://your-frontend.vercel.app`. Include the scheme. Do not use `*`. |
+| `DJANGO_ALLOWED_HOSTS` | Recommended | The Render hostname, for example `kiut-cyber-ctf-api-qrh4.onrender.com`, plus any custom backend domain. If empty, production falls back to `RENDER_EXTERNAL_HOSTNAME`. Do not use `*`. |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | Yes | The Vercel frontend origin, for example `https://ctf-digital-club.vercel.app`. Include the scheme. Do not use `*`. |
 | `DJANGO_CORS_ALLOWED_ORIGINS` | Optional | Only needed if the browser calls Render directly instead of through the Vercel rewrite. Do not use `*`. |
 | `MFA_ENCRYPTION_KEY` | Optional | A valid Fernet key. If empty, the application derives a key from `DJANGO_SECRET_KEY`. Changing `DJANGO_SECRET_KEY` later invalidates MFA secrets encrypted with the derived key. |
+
+No email or SMTP settings are required. Registration and review notifications are stored in the application database and shown in the frontend. No additional production variables are needed for the current registration flow.
 
 Production settings fail closed when:
 
@@ -79,11 +81,13 @@ Production settings fail closed when:
 - Any allowed host, CSRF origin or CORS origin contains `*`.
 - A configured `MFA_ENCRYPTION_KEY` is not a valid Fernet key.
 
+Do not commit secret values or a real `DATABASE_URL`.
+
 ## 5. Database connection
 
 Render injects the PostgreSQL connection string through `DATABASE_URL` using the Blueprint `fromDatabase` reference. The backend parses it with `dj-database-url`.
 
-- `DATABASE_URL` takes precedence when it is set.
+- `DATABASE_URL` takes precedence when it is set. This includes Render's internal database URL.
 - The existing `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST` and `POSTGRES_PORT` variables still work for local development.
 - `DB_ENGINE=sqlite` remains available only for local development and tests.
 - Production rejects SQLite and requires PostgreSQL.
@@ -114,34 +118,23 @@ with HTTP `200`. If the database check fails, it returns HTTP `503`:
 
 It does not return exception messages, secrets or infrastructure details. The Render Blueprint uses `/api/v1/health/` as `healthCheckPath`.
 
-## 7. Vercel API routing
+## 7. Vercel project configuration and API routing
 
-The current [`vercel.json`](../vercel.json) deploys only the Vite frontend. The old Vercel Django service and `/api` service rewrite were removed because the backend now belongs on Render.
+Production uses one strategy: the browser calls same-origin `/api/v1/...` on the Vercel domain. Vercel rewrites `/api/*` to the Render backend at `https://kiut-cyber-ctf-api-qrh4.onrender.com/api/*`. Vercel serves every other non-file path from the Vite SPA entry `/index.html`, so React Router handles direct navigation and browser refresh.
 
-The final Render hostname does not exist yet. Do **not** commit a placeholder URL. After Render creates the web service, copy its hostname from the Render dashboard and add this rewrite **before** the frontend catch-all rewrite in `vercel.json`:
+Both possible Vercel Root Directory settings are covered:
 
-```json
-{
-  "rewrites": [
-    {
-      "source": "/api/(.*)",
-      "destination": "https://<render-service-hostname>/api/$1"
-    },
-    {
-      "source": "/(.*)",
-      "destination": {
-        "service": "frontend"
-      }
-    }
-  ]
-}
-```
+- [`frontend/vercel.json`](../frontend/vercel.json) applies when the Vercel project Root Directory is `frontend`. It has the `/api/(.*)` rewrite first and the `/(.*)` to `/index.html` fallback second.
+- [`vercel.json`](../vercel.json) applies when the Vercel project Root Directory is the repository root. It uses Vercel Services for the `frontend` service, the same `/api/(.*)` rewrite to Render first, and a catch-all rewrite to the frontend service. The frontend service has its own `/(.*)` rewrite to `/index.html` for deep links.
 
-Replace `<render-service-hostname>` with the real hostname, for example `kiut-cyber-ctf-api.onrender.com`. Keep the existing `services.frontend` block and its SPA rewrite to `/index.html`.
+Rules and requirements:
 
-The frontend API client keeps the default base `/api/v1`, so the browser sends same-origin requests to Vercel. Vercel proxies the matching `/api/...` requests to Render. The rewrite preserves the HTTP method, request body, query string and request headers. The browser still sees the Vercel origin, so session and CSRF cookies stay on the Vercel domain.
-
-Do not add `VITE_API_BASE_URL` for this setup.
+- The `/api/(.*)` rewrite must stay before the SPA catch-all. API requests must never fall through to `index.html`.
+- Do not set `VITE_API_BASE_URL` on Vercel. The frontend API client defaults to `/api/v1`, which keeps requests same-origin. If an old `VITE_API_BASE_URL` value exists in Vercel, remove it.
+- Local development keeps using the Vite proxy to `http://127.0.0.1:8000`; no frontend environment variable is needed.
+- The browser still sees the Vercel origin, so session and CSRF cookies stay on the Vercel domain. The rewrite preserves the request method, body, query string and headers.
+- Do not add wildcard hosts or wildcard trusted origins.
+- The frontend shows a short non-sensitive error when the API proxy returns `502`/`503` or the network is unavailable.
 
 ## 8. CSRF, session and CORS configuration
 
@@ -154,18 +147,93 @@ Browser -> Vercel (same-origin) -> Render Django API
 - Django keeps server-side database sessions. Authentication is not changed to JWT.
 - Session cookie: `HttpOnly`, `SameSite=Lax`, `Secure` in production.
 - CSRF cookie: readable by the SPA, `SameSite=Lax`, `Secure` in production.
-- `DJANGO_CSRF_TRUSTED_ORIGINS` must contain the Vercel frontend origin, for example `https://your-frontend.vercel.app`.
+- `DJANGO_CSRF_TRUSTED_ORIGINS` must contain the Vercel frontend origin, for example `https://ctf-digital-club.vercel.app`.
 - `DJANGO_ALLOWED_HOSTS` must contain the Render backend hostname. `RENDER_EXTERNAL_HOSTNAME` is used automatically when `DJANGO_ALLOWED_HOSTS` is empty.
 - `DJANGO_CORS_ALLOWED_ORIGINS` is not required for the same-origin Vercel rewrite. Add it only for a direct cross-origin browser call.
 - `DJANGO_SECURE_PROXY_SSL_HEADER=true` makes Django trust `X-Forwarded-Proto: https` from the proxy.
 - `DJANGO_SECURE_SSL_REDIRECT=true` redirects plain HTTP requests to HTTPS.
 - Do not use wildcard trusted origins or unrestricted CORS.
 
-## 9. Initial migration procedure
+## 9. Ordered deployment handoff
 
-On the first deploy, the Render build runs `python manage.py migrate --noinput` after the production checks pass. Watch the build log for migration errors.
+Perform these steps only in the separate deployment stage, with owner approval. Never record secret values in the repository, chat or shell history.
 
-If you need to run migrations manually, run them from one place only, using the Render **external** database URL and the same `DJANGO_SECRET_KEY` as the Render service:
+### Step 1 — Render service configuration
+
+1. Open the Render Blueprint or service `kiut-cyber-ctf-api` and confirm the settings in sections 1, 2 and 4.
+2. Confirm the service points to `Smarderve/CTF_DigitalClub`, branch `main`, root directory `backend`.
+3. Confirm the service is not `api-lakegroup` and do not modify `api-lakegroup`.
+4. Confirm `DJANGO_CSRF_TRUSTED_ORIGINS` contains `https://ctf-digital-club.vercel.app`.
+5. Confirm `DATABASE_URL` comes from `kiut-cyber-ctf-db` and `DJANGO_SECRET_KEY` is set by Render.
+
+### Step 2 — Vercel project configuration
+
+1. Open the Vercel project for `ctf-digital-club.vercel.app`.
+2. Check the project Root Directory. If it is `frontend`, `frontend/vercel.json` is used. If it is the repository root, `vercel.json` is used.
+3. Remove any dashboard rewrite that duplicates the committed `/api/*` rewrite, and remove any old `VITE_API_BASE_URL`.
+4. Confirm the project builds with `npm run build` in `frontend` (Vite) and uses `dist` as output.
+
+### Step 3 — Confirm required environment-variable names
+
+Render: `DJANGO_SETTINGS_MODULE`, `DJANGO_DEBUG`, `DJANGO_SECRET_KEY`, `DJANGO_SECURE_COOKIES`, `DJANGO_SECURE_SSL_REDIRECT`, `DJANGO_SECURE_PROXY_SSL_HEADER`, `DATABASE_URL` (from the database), `DJANGO_ALLOWED_HOSTS` (optional fallback), `DJANGO_CSRF_TRUSTED_ORIGINS` (required), optional `DJANGO_CORS_ALLOWED_ORIGINS` and `MFA_ENCRYPTION_KEY`.
+
+Vercel: no API base URL variable. Default `/api/v1` is used.
+
+### Step 4 — Deploy the Django backend
+
+1. With owner approval, merge the approved branch to `main` and let Render deploy `kiut-cyber-ctf-api`. Do not push unrelated local changes.
+2. If the service was set up manually without Git auto-deploy, start a manual deploy from the Render dashboard for the approved commit.
+3. Watch the build log. It must pass `python manage.py check`, `check --deploy --fail-level ERROR` and migrate all migrations without errors.
+
+### Step 5 — Verify the backend health endpoint
+
+```bash
+curl -i https://kiut-cyber-ctf-api-qrh4.onrender.com/api/v1/health/
+```
+
+Expected: HTTP `200` with `{"status":"ok","database":"ok"}`. A new response from Render returns the first request slowly after a Free-plan sleep; wait and retry once.
+
+### Step 6 — Deploy the frontend
+
+1. With owner approval, let Vercel deploy the same approved commit from `main`.
+2. Confirm the build log shows the Vite production build and the correct Root Directory.
+3. Open `https://ctf-digital-club.vercel.app` in a browser.
+
+### Step 7 — Verify direct frontend routes
+
+Each path must return HTTP `200` with the SPA HTML when opened directly or refreshed:
+
+```bash
+for path in / /register /login /events /admin; do
+  curl -s -o /dev/null -w "$path -> %{http_code}\n" "https://ctf-digital-club.vercel.app$path"
+done
+```
+
+- `/admin` must still require sign-in; anonymous visitors are sent to `/login` by the React route guard.
+- An unknown path such as `/does-not-exist` must show the in-app "Page not found" screen.
+- Missing static assets under `/assets/` must not be HTML.
+
+### Step 8 — Verify frontend-to-backend API connectivity
+
+```bash
+curl -i https://ctf-digital-club.vercel.app/api/v1/health/
+curl -i https://ctf-digital-club.vercel.app/api/v1/events/
+curl -i https://ctf-digital-club.vercel.app/api/v1/auth/session/
+```
+
+Expected:
+
+- health returns HTTP `200` with JSON from Django, not `index.html`.
+- events returns HTTP `200` with `{"results": [...]}`.
+- auth session returns HTTP `401` JSON and sets `kiut_csrftoken` with `Secure` and `SameSite=Lax`.
+
+Then open the frontend in a browser, confirm the session check works and sign in. Confirm the session cookie is `Secure`, `HttpOnly` and `SameSite=Lax`.
+
+### Step 9 — Run migrations safely
+
+On Render Free, the build in Step 4 already runs `python manage.py migrate --noinput` once.
+
+If you need to run migrations manually from your own machine, use the Render **external** database URL and run from one place only:
 
 ```bash
 cd backend
@@ -175,9 +243,9 @@ export DATABASE_URL="postgresql://<user>:<password>@<external-host>/<database>?s
 python manage.py migrate --noinput
 ```
 
-Do not run migrations from two places at the same time. Do not use `makemigrations` in deployment.
+Do not run migrations from two places at the same time. Do not use `makemigrations` in deployment. Do not use direct SQL to create production data. Remove the temporary variables from your shell after the command.
 
-## 10. Create the first administrator safely
+### Step 10 — Create the first Super Administrator
 
 Render Free has no shell access and no one-off jobs. Create the first administrator from your own machine against the Render **external** database URL, using the same `DJANGO_SECRET_KEY` as the Render service. The command asks for the password interactively and requires at least 12 characters.
 
@@ -187,20 +255,24 @@ export DJANGO_SETTINGS_MODULE=config.settings.development
 export DJANGO_SECRET_KEY="<same value as the Render service>"
 export DATABASE_URL="postgresql://<user>:<password>@<external-host>/<database>?sslmode=require"
 python manage.py create_superadmin \
-  --email admin@example.ac.tz \
+  --email <owner-approved-admin-email> \
   --username smarderve \
-  --full-name "Platform Administrator"
+  --full-name "<owner-approved administrator name>"
 ```
 
-Use a strong, unique password. Do not put the password in the repository, in `render.yaml`, in shell history or in a committed `.env` file. The command does not create an administrator automatically during deployment.
+Use a strong, unique password entered at the prompt. Do not put the password in the repository, in `render.yaml`, in shell history or in a committed `.env` file. The command does not create an administrator automatically during deployment. Remove the temporary environment variables after the command.
 
-After the account exists, log in through the frontend. The first administrator login requires TOTP MFA enrolment with an authenticator app. Recovery codes are shown once; store them safely. Remove the temporary environment variables from your shell after the command.
+### Step 11 — Enrol administrator MFA
 
-## 11. Initialize the competition
+1. Open the frontend `/login`.
+2. Sign in with the new administrator username or email and password.
+3. The first login requires TOTP MFA enrolment. Scan the QR code or enter the secret in an authenticator app.
+4. Enter the 6-digit code. Store the recovery codes shown once in a safe place.
+5. Confirm `/admin` is reachable only after MFA is complete.
 
-Run this from your machine against the Render **external** database URL after migrations and before opening registration. It creates or updates the six official institutions, their per-event allocations and the event. It is idempotent and never creates challenges, flags, submissions, participants or administrators.
+### Step 12 — Initialize institutions, allocations and event
 
-Use the registration opening and closing dates approved by the project owner. Do not invent them. Pass both dates with the `+03:00` Tanzania offset.
+Ask the project owner for the approved registration opening and closing timestamps in `Africa/Dar_es_Salaam`. Do not invent dates. Run this from your machine against the Render **external** database URL after migrations:
 
 ```bash
 cd backend
@@ -212,32 +284,35 @@ python manage.py initialize_competition \
   --registration-closes-at "<YYYY-MM-DDTHH:MM:SS+03:00>"
 ```
 
-The command creates these six active institutions: KIUT, UDSM, DIT, CBE, IFM and Unique Academy. It sets 5 Challenger places per institution, unlimited KIUT guest places and 10 guest places for each other institution. It creates the event `KIUT Cyber Competition` for 20 February 2027, 08:00 to 20:00 `Africa/Dar_es_Salaam`, with unlimited event-level guest capacity.
+The command is idempotent and creates no challenges, flags, submissions, participants or administrators. It creates or updates these six active institutions: KIUT, UDSM, DIT, CBE, IFM and Unique Academy. It sets 5 Challenger places per institution, unlimited KIUT guest places and 10 guest places for each other institution. It creates the event `KIUT Cyber Competition` for 20 February 2027, 08:00 to 20:00 `Africa/Dar_es_Salaam`, with unlimited event-level guest capacity.
 
-The command publishes the event and opens registration only when the current time is inside the registration window. If the opening date is in the future, it leaves the event `PUBLISHED` and prints why registration is not open yet. Re-run it after the opening date, or open registration from the admin UI.
+The command publishes the event and opens registration only when the current time is inside the registration window. If the opening date is in the future, it leaves the event `PUBLISHED` and prints why registration is not open yet. Re-run it after the opening date, or open registration from the admin UI. The empty challenge catalogue is intentional before competition activation.
 
-## 12. Verify the deployed API
+Verify in the admin UI that the event is visible, the six institutions and allocations are correct, and registration is open only within the approved window.
 
-After Render creates the service, check the health endpoint:
+### Step 13 — Real registration test
 
-```bash
-curl -i https://<render-service-hostname>/api/v1/health/
-```
+Use one designated internal test identity approved by the owner. Do not create fake participant records in bulk.
 
-Expected result: HTTP `200` with `{"status":"ok","database":"ok"}`.
+1. Open `https://ctf-digital-club.vercel.app/register` in a private browser window.
+2. Confirm the event is selectable and the six institutions appear with correct remaining positions.
+3. Choose an institution and confirm Challenger and Guest positions show the correct availability.
+4. Enter the test identity details, a strong test password, a real-but-non-sensitive sample college ID image and accept the consent.
+5. Choose Challenger or Guest and submit the application.
+6. Confirm the confirmation screen appears and the account can sign in.
+7. In the admin UI, confirm the application appears under review, the uploaded document opens only for an authorised administrator, and the slot is reserved in the institution allocation.
+8. Do not approve registrations automatically. If approval is part of the test, use the normal admin verification and decision workflow and record the audit entries.
 
-Check the public API through the Vercel rewrite after adding the rewrite:
+### Step 14 — Clean up the test account
 
-```bash
-curl -i https://<vercel-frontend-hostname>/api/v1/health/
-curl -i https://<vercel-frontend-hostname>/api/v1/events/
-```
+Use supported application procedures only. Do not delete records with direct SQL.
 
-Check that the frontend still serves its SPA routes and that `/api/v1/...` reaches Django, not `index.html`.
+- The participant can sign in and cancel the application from `/applications` with a reason. This releases the reserved position and cancels the application.
+- Alternatively, an authorised administrator can reject the application with a reason in the admin registration detail view. This also releases the reserved position.
+- The test account remains in the database after cancellation because the platform has no delete-account endpoint. Record the test username and email in the owner's handover notes so it stays identified.
+- If the test application was approved, do not create a second competition entry for the same person. Use the existing approved account or follow the owner's decision for that account.
 
-Check CSRF and session behaviour by opening the frontend in a browser, loading `/api/v1/auth/session/`, and signing in. Confirm the session cookie is `Secure`, `HttpOnly` and `SameSite=Lax`.
-
-## 13. Troubleshooting
+## 10. Troubleshooting
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
@@ -247,6 +322,9 @@ Check CSRF and session behaviour by opening the frontend in a browser, loading `
 | Build fails with `DJANGO_ALLOWED_HOSTS must be set` | No host variable is available | Set `DJANGO_ALLOWED_HOSTS` to the Render hostname, or confirm `RENDER_EXTERNAL_HOSTNAME` is present. |
 | Build fails with `DJANGO_CSRF_TRUSTED_ORIGINS must be set` | Vercel origin is missing | Set `DJANGO_CSRF_TRUSTED_ORIGINS` to the Vercel frontend origin with `https://`. |
 | Build fails with `MFA_ENCRYPTION_KEY must be a valid Fernet key` | A non-Fernet value was entered | Clear the variable to derive the key from `DJANGO_SECRET_KEY`, or generate a valid Fernet key. |
+| Direct routes such as `/register` or `/admin` return Vercel `404` | Vercel is not using the committed SPA fallback config | Check the Vercel Root Directory. Confirm it uses either root `vercel.json` or `frontend/vercel.json`, redeploy, and test again. |
+| `/api/v1/...` returns HTML instead of JSON | API requests fell through to the SPA fallback or Vercel has a conflicting dashboard rewrite | Keep `/api/(.*)` before the catch-all and remove duplicate dashboard rewrites. |
+| `/api/v1/...` returns `502` | Render service has no live deploy or is restarting | Check Render deploy status and logs; wait for a Free-plan wake-up and retry. |
 | `DisallowedHost` | Render hostname is missing from `DJANGO_ALLOWED_HOSTS` | Add the Render hostname or clear `DJANGO_ALLOWED_HOSTS` so `RENDER_EXTERNAL_HOSTNAME` is used. |
 | `CSRF verification failed` | Vercel origin is missing from `DJANGO_CSRF_TRUSTED_ORIGINS` | Add the exact Vercel origin, including `https://`. |
 | `relation ... does not exist` | Migrations did not run | Check the build log and run `python manage.py migrate --noinput` once against the Render database. |
@@ -255,14 +333,14 @@ Check CSRF and session behaviour by opening the frontend in a browser, loading `
 | First request is slow | Free web service woke from sleep | Wait about one minute for the service to start. |
 | Uploaded files disappear | Free service filesystem is ephemeral | Use persistent object storage for identity documents and challenge attachments before real use. |
 
-## 14. Free-plan limitations
+## 11. Free-plan limitations
 
 Render Free is suitable for a first test deployment only. It is **not** suitable for the actual competition without upgrading and planning database backups.
 
 - Free web services sleep after 15 minutes without inbound traffic.
 - Wake-up can take around one minute.
 - Free PostgreSQL has a 1 GB storage limit.
-- Free PostgreSQL expires after 30 days. After expiry there is a 14-day grace period to upgrade; after that Render deletes the database and its data.
+- Free PostgreSQL expires after 30 days. After expiry there is a 14-day grace period to upgrade; after that, Render deletes the database and its data.
 - Free PostgreSQL does not include backups.
 - Free web services have an ephemeral filesystem. Uploaded identity documents and challenge attachments stored on local disk are lost on redeploy, restart or spin-down.
 - Free web services have no shell access, no one-off jobs and no persistent disks.

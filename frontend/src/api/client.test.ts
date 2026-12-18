@@ -93,4 +93,15 @@ describe("API client", () => {
       code: "NETWORK_ERROR",
     });
   });
+
+  it("gives a friendly error when the API proxy returns a non-JSON server error", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("<html>Bad Gateway</html>", { status: 502, headers: { "Content-Type": "text/html" } }),
+    );
+    await expect(api.getSession()).rejects.toMatchObject({
+      status: 502,
+      code: "SERVICE_UNAVAILABLE",
+      message: "The service is temporarily unavailable. Please try again shortly.",
+    });
+  });
 });
