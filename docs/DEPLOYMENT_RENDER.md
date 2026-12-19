@@ -247,7 +247,7 @@ Do not run migrations from two places at the same time. Do not use `makemigratio
 
 ### Step 10 — Create the first Super Administrator
 
-Render Free has no shell access and no one-off jobs. Create the first administrator from your own machine against the Render **external** database URL, using the same `DJANGO_SECRET_KEY` as the Render service. The command asks for the password interactively and requires at least 12 characters.
+Render Free has no shell access and no one-off jobs. Create the first administrator from your own machine against the Render **external** database URL, using the same `DJANGO_SECRET_KEY` as the Render service. Inspect the existing production accounts first so no duplicate email or username is created.
 
 ```bash
 cd backend
@@ -255,12 +255,13 @@ export DJANGO_SETTINGS_MODULE=config.settings.development
 export DJANGO_SECRET_KEY="<same value as the Render service>"
 export DATABASE_URL="postgresql://<user>:<password>@<external-host>/<database>?sslmode=require"
 python manage.py create_superadmin \
-  --email <owner-approved-admin-email> \
-  --username smarderve \
-  --full-name "<owner-approved administrator name>"
+  --email badruabdulrahim@gmail.com \
+  --username badruabdulrahim \
+  --full-name "Abdulrahim Badru" \
+  --generate-password
 ```
 
-Use a strong, unique password entered at the prompt. Do not put the password in the repository, in `render.yaml`, in shell history or in a committed `.env` file. The command does not create an administrator automatically during deployment. Remove the temporary environment variables after the command.
+`--generate-password` generates a strong temporary password and prints it once to the terminal. Capture it privately and deliver it only to the owner. Do not put the password in the repository, in `render.yaml`, in shell logs or in a committed `.env` file. The command does not create an administrator automatically during deployment. Remove the temporary environment variables after the command.
 
 ### Step 11 — Enrol administrator MFA
 
