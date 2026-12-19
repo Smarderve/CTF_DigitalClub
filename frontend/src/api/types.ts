@@ -5,6 +5,7 @@ export interface University {
   name: string;
   short_name: string;
   type?: string;
+  is_unlisted?: boolean;
 }
 
 export interface AdminUniversity extends University {
@@ -18,7 +19,10 @@ export interface SessionUser {
   id: number;
   username: string;
   email: string;
+  first_name?: string;
+  last_name?: string;
   full_name: string;
+  phone_number?: string;
   display_name: string;
   account_category: AccountCategory;
   account_status: string;
@@ -37,17 +41,32 @@ export interface Session {
 }
 
 export interface RegisterRequest {
-  event: string;
-  audience: "COMPETITOR" | "GUEST";
-  full_name: string;
+  first_name: string;
+  last_name: string;
   username: string;
   email: string;
+  phone_number: string;
   password: string;
   password_confirm: string;
-  university: number;
-  registration_number: string;
-  college_id_image: File;
+  university: number | null;
+  other_university?: string;
+  audience: "COMPETITOR" | "GUEST";
   consent: boolean;
+}
+
+export interface RegisterResponse {
+  id: number;
+  username: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  full_name: string;
+  phone_number: string;
+  account_category: AccountCategory;
+  account_status: string;
+  application: ParticipantRegistration;
+  session: Session;
+  message: string;
 }
 
 export interface UsernameAvailability {
@@ -252,7 +271,15 @@ export interface ParticipantRegistration {
 export interface AdminRegistrationSummary {
   id: number;
   event: EventSummary;
-  applicant: { id: number; username: string; full_name: string; email: string };
+  applicant: {
+    id: number;
+    username: string;
+    full_name: string;
+    first_name?: string;
+    last_name?: string;
+    email: string;
+    phone_number?: string;
+  };
   university: University;
   audience: "COMPETITOR" | "GUEST";
   status: RegistrationStatus;
@@ -423,10 +450,14 @@ export interface DashboardCompetition {
 export interface DashboardData {
   role: "CHALLENGER" | "GUEST";
   username: string;
+  first_name?: string;
+  last_name?: string;
   full_name: string;
+  email?: string;
+  phone_number?: string;
   account_status: string;
   public_listing_opt_out: boolean;
-  university: { id: number; name: string; short_name: string } | null;
+  university: { id: number; name: string; short_name: string; is_unlisted?: boolean } | null;
   event: EventPublic | null;
   registration: {
     id: number;

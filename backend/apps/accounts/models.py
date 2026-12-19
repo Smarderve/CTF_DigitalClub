@@ -27,7 +27,10 @@ class User(AbstractBaseUser):
 
     email = models.EmailField(max_length=254, unique=True)
     username = models.CharField(max_length=30, unique=True)
+    first_name = models.CharField(max_length=150, blank=True, default="")
+    last_name = models.CharField(max_length=150, blank=True, default="")
     full_name = models.CharField(max_length=150)
+    phone_number = models.CharField(max_length=32, blank=True, default="")
     account_category = models.CharField(
         max_length=16, choices=AccountCategory.choices, default=AccountCategory.COMPETITOR
     )
@@ -80,9 +83,9 @@ class User(AbstractBaseUser):
                 condition=(
                     ~Q(account_category="COMPETITOR")
                     | Q(is_anonymized=True)
-                    | (Q(university__isnull=False) & ~Q(registration_number_normalized=""))
+                    | Q(university__isnull=False)
                 ),
-                name="competitor_requires_university_and_number",
+                name="competitor_requires_university",
             ),
             models.UniqueConstraint(
                 Lower("username"),

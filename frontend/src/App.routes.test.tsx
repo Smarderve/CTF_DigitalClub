@@ -24,6 +24,7 @@ vi.mock("./auth/AuthContext", () => ({
     retryBoot: vi.fn(),
     login: vi.fn(),
     completeMfa: vi.fn(),
+    signInWithSession: vi.fn(),
     logout: vi.fn(async () => {}),
     clearMfaChallenge: vi.fn(),
   }),
@@ -45,16 +46,15 @@ afterEach(() => {
 });
 
 describe("Application routes", () => {
-  it("renders the public home page at /", async () => {
+  it("sends anonymous visitors at / to the sign-in page", async () => {
     renderAt("/");
-    expect(await screen.findByRole("heading", { name: "KIUT Cyber Competition" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
   });
 
-  it("renders the registration page at /register", async () => {
+  it("renders the registration page at /register without event loading", async () => {
     renderAt("/register");
-    expect(
-      await screen.findByRole("heading", { name: "Register" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Create account" })).toBeInTheDocument();
+    expect(screen.queryByText(/Loading event/i)).not.toBeInTheDocument();
   });
 
   it("renders the sign-in page at /login", async () => {
@@ -62,9 +62,9 @@ describe("Application routes", () => {
     expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
   });
 
-  it("renders the events page at /events", async () => {
+  it("does not render a public events directory at /events", async () => {
     renderAt("/events");
-    expect(await screen.findByRole("heading", { name: "Competitions" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
   });
 
   it("protects /admin and sends anonymous visitors to sign in", async () => {

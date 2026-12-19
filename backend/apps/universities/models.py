@@ -9,6 +9,7 @@ class University(models.Model):
     name = models.CharField(max_length=150)
     short_name = models.CharField(max_length=30, unique=True)
     type = models.CharField(max_length=8, choices=Type.choices, default=Type.OTHER)
+    is_unlisted = models.BooleanField(default=False)
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

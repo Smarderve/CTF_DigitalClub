@@ -3,6 +3,9 @@ import { Link, NavLink, Navigate, useLocation, useNavigate } from "react-router-
 import { useAuth } from "../auth/AuthContext";
 import ThemeToggle from "./ThemeToggle";
 
+const DIGITAL_CLUB_URL =
+  (import.meta.env.VITE_DIGITAL_CLUB_URL as string | undefined) ?? "https://digitalclubwebmcp.vercel.app/";
+
 export function BrandMark() {
   return (
     <span className="brand">
@@ -33,11 +36,10 @@ function MenuIcon({ open }: { open: boolean }) {
 
 function primaryLinks(session: ReturnType<typeof useAuth>["session"]) {
   if (!session) {
-    return [{ to: "/events", label: "Competitions" }];
+    return [];
   }
   const links: Array<{ to: string; label: string; end?: boolean }> = [
     { to: "/", label: "Dashboard", end: true },
-    { to: "/events", label: "Competitions" },
     { to: "/competition", label: "Challenges" },
     { to: "/ticket", label: "Ticket" },
     { to: "/applications", label: "Applications" },
@@ -89,7 +91,7 @@ export function TopBar() {
   return (
     <header className="site-header">
       <div className="site-header-inner glass-nav">
-        <Link to="/" className="brand-link" aria-label="KIUT Cyber CTF home">
+        <Link to="/" className="brand-link" aria-label="KIUT Cyber Competition">
           <BrandMark />
         </Link>
 
@@ -142,7 +144,7 @@ export function SiteFooter() {
       <div className="dc-footer-inner">
         <div className="dc-footer-top">
           <div className="dc-footer-brand">
-            <Link to="/" aria-label="KIUT Cyber CTF home">
+            <Link to="/" aria-label="KIUT Cyber Competition">
               <img
                 src="/brand/kiut-digital-club-logo.png"
                 alt="KIUT Digital Club"
@@ -156,7 +158,6 @@ export function SiteFooter() {
           <div className="dc-footer-columns">
             <nav aria-label="Competition">
               <p className="dc-footer-col-title">Competition</p>
-              <Link to="/events">Competitions</Link>
               <Link to="/register">Register</Link>
               <Link to="/login">Sign in</Link>
             </nav>
@@ -223,7 +224,7 @@ export function AuthLayout({
   return (
     <div className="dc-auth-shell">
       <header className="dc-auth-topbar">
-        <Link to="/" className="dc-auth-back">← Back to website</Link>
+        <a href={DIGITAL_CLUB_URL} className="dc-auth-back">← Back to Digital Club website</a>
         <div className="dc-auth-top-right">
           <span className="dc-auth-club">KIUT Digital Club</span>
           <ThemeToggle />
@@ -232,7 +233,7 @@ export function AuthLayout({
       <main className="dc-auth-main">
         <div className={`dc-auth-card${wide ? " dc-auth-card-wide" : ""}`}>
           <div className="dc-auth-brand-row">
-            <Link to="/" aria-label="KIUT Cyber CTF home" className="dc-auth-logo">
+            <Link to="/" aria-label="KIUT Cyber Competition" className="dc-auth-logo">
               <img
                 src="/brand/kiut-digital-club-logo.png"
                 alt="KIUT Digital Club"

@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { AuthErrorScreen, LoadingScreen, RequireAuth } from "./components/Layout";
 import AdminPage from "./pages/AdminPage";
@@ -7,15 +7,12 @@ import CompetitionPage from "./pages/CompetitionPage";
 import CompetitionWorkspacePage from "./pages/CompetitionWorkspacePage";
 import DashboardPage from "./pages/DashboardPage";
 import DeniedPage from "./pages/DeniedPage";
-import EventDetailPage from "./pages/EventDetailPage";
-import EventsPage from "./pages/EventsPage";
 import HomePage from "./pages/HomePage";
 import LoginPage from "./pages/LoginPage";
 import MfaPage from "./pages/MfaPage";
 import MyApplicationsPage from "./pages/MyApplicationsPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import NotificationsPage from "./pages/NotificationsPage";
-import PublicHomePage from "./pages/PublicHomePage";
 import RegisterPage from "./pages/RegisterPage";
 import TicketPage from "./pages/TicketPage";
 import AdminAnnouncementsPage from "./pages/admin/AdminAnnouncementsPage";
@@ -36,7 +33,7 @@ function Protected({ children }: { children: React.ReactNode }) {
 
 function HomeRoute() {
   const { session } = useAuth();
-  if (!session) return <PublicHomePage />;
+  if (!session) return <Navigate to="/login" replace />;
   return session.is_administrator ? <HomePage /> : <DashboardPage />;
 }
 
@@ -52,8 +49,6 @@ function AppRoutes() {
       <Route path="/mfa" element={<MfaPage />} />
       <Route path="/denied" element={<DeniedPage />} />
       <Route path="/" element={<HomeRoute />} />
-      <Route path="/events" element={<EventsPage />} />
-      <Route path="/events/:slug" element={<EventDetailPage />} />
       <Route
         path="/events/:slug/workspace"
         element={

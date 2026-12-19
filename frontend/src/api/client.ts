@@ -32,6 +32,7 @@ import type {
   NotificationListResponse,
   ParticipantRegistration,
   RegisterRequest,
+  RegisterResponse,
   Session,
   University,
   UniversityStatistics,
@@ -182,30 +183,11 @@ export function fieldErrors(error: unknown): Record<string, string[]> {
 export const api = {
   getSession: () => request<Session>("/auth/session/"),
   getUniversities: () => request<{ results: University[] }>("/universities/"),
-  register: (payload: RegisterRequest) => {
-    const form = new FormData();
-    form.append("event", payload.event);
-    form.append("audience", payload.audience);
-    form.append("full_name", payload.full_name);
-    form.append("username", payload.username);
-    form.append("email", payload.email);
-    form.append("password", payload.password);
-    form.append("password_confirm", payload.password_confirm);
-    form.append("university", String(payload.university));
-    form.append("registration_number", payload.registration_number);
-    form.append("consent", payload.consent ? "true" : "false");
-    form.append("college_id_image", payload.college_id_image);
-    return request<{
-      id: number;
-      username: string;
-      email: string;
-      full_name: string;
-      account_category: string;
-      account_status: string;
-      application: ParticipantRegistration;
-      message: string;
-    }>("/auth/register/", { method: "POST", body: form });
-  },
+  register: (payload: RegisterRequest) =>
+    request<RegisterResponse>("/auth/register/", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   checkUsername: (username: string) =>
     request<UsernameAvailability>(`/auth/username-available/?username=${encodeURIComponent(username)}`),
   login: (identifier: string, password: string) =>
@@ -247,13 +229,8 @@ export const api = {
     }),
   getAdminOverview: () => request<AdminOverview>("/admin/overview/"),
 
-  // Events (public and participant)
-  getEvents: () => request<{ results: EventPublic[] }>("/events/"),
-  getEvent: (slug: string) => request<EventPublic>(`/events/${encodeURIComponent(slug)}/`),
-  getEventAvailability: (slug: string) =>
-    request<EventAvailability>(`/events/${encodeURIComponent(slug)}/availability/`),
-  getRegistrationOptions: (slug: string) =>
-    request<EventRegistrationOptions>(`/events/${encodeURIComponent(slug)}/registration-options/`),
+  // Configured competition registration options
+  getRegistrationOptions: () => request<EventRegistrationOptions>("/registration-options/"),
 
   // Participant dashboard, onboarding and public competition identity
   getDashboard: () => request<DashboardData>("/dashboard/"),

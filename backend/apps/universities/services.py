@@ -32,6 +32,7 @@ def university_payload(university: University) -> dict:
         "name": university.name,
         "short_name": university.short_name,
         "type": university.type,
+        "is_unlisted": university.is_unlisted,
         "active": university.active,
         "created_at": university.created_at.isoformat(),
         "updated_at": university.updated_at.isoformat(),

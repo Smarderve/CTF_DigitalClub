@@ -111,6 +111,14 @@ class RegistrationOptionsView(SecureAPIView):
         return Response(services.allocation_options_for_event(event))
 
 
+class ConfiguredRegistrationOptionsView(SecureAPIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response(services.configured_registration_options())
+
+
 class DashboardView(SecureAPIView):
     permission_classes = [IsAuthenticated, SessionAccount]
 

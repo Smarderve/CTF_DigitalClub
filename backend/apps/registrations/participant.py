@@ -361,7 +361,11 @@ def dashboard_payload(user: User) -> dict:
     base = {
         "role": role,
         "username": user.username,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
         "full_name": user.full_name,
+        "email": user.email,
+        "phone_number": user.phone_number,
         "account_status": user.account_status,
         "public_listing_opt_out": user.public_listing_opt_out,
         "university": (
@@ -369,6 +373,7 @@ def dashboard_payload(user: User) -> dict:
                 "id": university.pk,
                 "name": university.name,
                 "short_name": university.short_name,
+                "is_unlisted": university.is_unlisted,
             }
             if university
             else None

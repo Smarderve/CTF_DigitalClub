@@ -40,7 +40,7 @@ class AuthenticationTests(ApiTestMixin, APITestCase):
     def test_session_cookie_is_secure_when_configured(self):
         with override_settings(SESSION_COOKIE_SECURE=True):
             client = APIClient()
-            self.register(client, email="secure@example.ac.tz", username="secureuser", registration_number="SEC/1")
+            self.register(client, email="secure@example.ac.tz", username="secureuser")
             client.cookies.clear()
             response = self.login(client, "secure@example.ac.tz", "Correct-Horse-Battery-9")
             self.assertEqual(response.status_code, 200)
@@ -85,7 +85,7 @@ class AuthenticationTests(ApiTestMixin, APITestCase):
 
         # Registration without CSRF token is also refused
         fresh = APIClient()
-        no_csrf = fresh.post("/api/v1/auth/register/", self.register_payload(email="x@example.ac.tz", username="xuser"), format="multipart")
+        no_csrf = fresh.post("/api/v1/auth/register/", self.register_payload(email="x@example.ac.tz", username="xuser"), format="json")
         self.assertEqual(no_csrf.status_code, 403)
         self.assertEqual(no_csrf.json()["error"]["code"], "CSRF_FAILED")
 

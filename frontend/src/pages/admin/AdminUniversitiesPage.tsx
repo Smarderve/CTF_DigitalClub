@@ -235,7 +235,8 @@ export default function AdminUniversitiesPage() {
                               {university.short_name} — {university.name}
                             </h3>
                             <p className="muted">
-                              {university.type === "KIUT" ? "KIUT" : "Other university"} ·{" "}
+                              {university.type === "KIUT" ? "KIUT" : "Other university"}
+                              {university.is_unlisted ? " · Unlisted institution" : ""} ·{" "}
                               <span className={university.active ? "badge badge-success" : "badge"}>
                                 {university.active ? "Active" : "Inactive"}
                               </span>

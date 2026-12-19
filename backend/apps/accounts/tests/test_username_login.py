@@ -49,7 +49,6 @@ class UsernameAndLoginTests(ApiTestMixin, APITestCase):
             self.client,
             username="ShAdOw",
             email="two@example.ac.tz",
-            registration_number="KIUT/2024/0002",
         )
         self.assertEqual(duplicate.status_code, 409, duplicate.content)
         error = duplicate.json()["error"]

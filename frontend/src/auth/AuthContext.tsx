@@ -18,6 +18,7 @@ interface AuthContextValue {
   retryBoot: () => Promise<void>;
   login: (identifier: string, password: string) => Promise<{ mfaRequired: boolean }>;
   completeMfa: (result: MfaCompleteResponse) => void;
+  signInWithSession: (session: Session) => void;
   logout: () => Promise<void>;
   clearMfaChallenge: () => void;
 }
@@ -78,6 +79,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMfaChallenge(null);
   }, []);
 
+  const signInWithSession = useCallback((nextSession: Session) => {
+    setSession(nextSession);
+    setBootError(null);
+    setMfaChallenge(null);
+    setStatus("authenticated");
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await api.logout();
@@ -99,10 +107,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       retryBoot: refreshSession,
       login,
       completeMfa,
+      signInWithSession,
       logout,
       clearMfaChallenge,
     }),
-    [status, session, bootError, mfaChallenge, refreshSession, login, completeMfa, logout, clearMfaChallenge],
+    [status, session, bootError, mfaChallenge, refreshSession, login, completeMfa, signInWithSession, logout, clearMfaChallenge],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

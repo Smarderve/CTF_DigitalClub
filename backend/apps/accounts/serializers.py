@@ -1,3 +1,5 @@
+import re
+
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
@@ -21,23 +23,41 @@ class RejectUnknownFieldsMixin:
         return super().to_internal_value(data)
 
 
+PHONE_NUMBER_RE = re.compile(r"^\+?[0-9][0-9\s().-]{6,24}$")
+
+
 class RegisterSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
-    event = serializers.SlugField(max_length=80)
-    audience = serializers.ChoiceField(choices=["COMPETITOR", "GUEST"])
-    full_name = serializers.CharField(max_length=150)
+    first_name = serializers.CharField(max_length=150)
+    last_name = serializers.CharField(max_length=150)
     username = serializers.CharField(max_length=30)
     email = serializers.EmailField(max_length=254)
+    phone_number = serializers.CharField(max_length=32)
     password = serializers.CharField(write_only=True, max_length=1024, trim_whitespace=False)
     password_confirm = serializers.CharField(write_only=True, max_length=1024, trim_whitespace=False)
     university = serializers.PrimaryKeyRelatedField(
-        queryset=University.objects.filter(active=True), error_messages={"does_not_exist": "Choose an active university."}
+        queryset=University.objects.filter(active=True),
+        required=False,
+        allow_null=True,
+        error_messages={"does_not_exist": "Choose an active university."},
     )
-    registration_number = serializers.CharField(max_length=64)
-    college_id_image = serializers.FileField(write_only=True)
+    other_university = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    audience = serializers.ChoiceField(choices=["COMPETITOR", "GUEST"])
     consent = serializers.BooleanField()
 
     def validate_email(self, value):
         return value.strip().lower()
+
+    def validate_first_name(self, value):
+        cleaned = " ".join((value or "").split())
+        if not cleaned:
+            raise serializers.ValidationError("Enter your first name.")
+        return cleaned
+
+    def validate_last_name(self, value):
+        cleaned = " ".join((value or "").split())
+        if not cleaned:
+            raise serializers.ValidationError("Enter your last name.")
+        return cleaned
 
     def validate_username(self, value):
         cleaned = usernames.normalize_username(value)
@@ -46,17 +66,15 @@ class RegisterSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
             raise serializers.ValidationError(errors)
         return cleaned
 
-    def validate_full_name(self, value):
-        value = " ".join(value.split())
-        if not value:
-            raise serializers.ValidationError("Enter your full name.")
-        return value
-
-    def validate_registration_number(self, value):
-        cleaned = (value or "").strip()
-        if not cleaned:
-            raise serializers.ValidationError("Enter your student ID or college registration number.")
+    def validate_phone_number(self, value):
+        cleaned = " ".join((value or "").split())
+        digits = re.sub(r"\D", "", cleaned)
+        if not PHONE_NUMBER_RE.match(cleaned) or not (7 <= len(digits) <= 15):
+            raise serializers.ValidationError("Enter a valid phone number with country code.")
         return cleaned
+
+    def validate_other_university(self, value):
+        return " ".join((value or "").split())
 
     def validate(self, attrs):
         if attrs["password"] != attrs["password_confirm"]:
@@ -64,11 +82,18 @@ class RegisterSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
         if not attrs.get("consent"):
             raise serializers.ValidationError({"consent": ["You must accept the privacy notice and consent to register."]})
 
+        university = attrs.get("university")
+        other_university = attrs.get("other_university", "")
+        if bool(university) == bool(other_university):
+            raise serializers.ValidationError(
+                {"university": ["Choose a university, or choose Other and enter its name."]}
+            )
+
         candidate = User(
             email=attrs["email"],
             username=attrs.get("username", ""),
-            full_name=attrs["full_name"],
-            university=attrs["university"],
+            full_name=f"{attrs['first_name']} {attrs['last_name']}",
+            university=university,
             account_category=attrs["audience"],
         )
         try:

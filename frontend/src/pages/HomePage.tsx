@@ -76,8 +76,8 @@ export default function HomePage() {
             Use the administration area to manage events, registrations, challenges, scoring, announcements and tickets.
           </p>
           <div className="actions">
-            <Link className="button" to="/events">
-              Browse events
+            <Link className="button" to="/admin">
+              Administration
             </Link>
             <Link className="button button-secondary" to="/applications">
               My applications

@@ -4,6 +4,7 @@ from datetime import timedelta
 
 from django.db import IntegrityError, transaction
 from django.db.models import F, Q
+from django.conf import settings
 from django.utils import timezone
 
 from apps.accounts.models import User, normalize_registration_number
@@ -60,6 +61,53 @@ def _require_any_permission(actor, codes: list[str]) -> None:
 
 def _validation_error(fields: dict[str, list[str]]) -> ApiError:
     return ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": fields})
+
+
+def configured_event() -> Event:
+    """Resolve the single configured competition on the server."""
+    slug = getattr(settings, "CONFIGURED_COMPETITION_SLUG", "kiut-cyber-competition")
+    event = Event.objects.filter(slug=slug).exclude(state=Event.State.DRAFT).first()
+    if event is None:
+        raise ApiError(
+            "COMPETITION_NOT_CONFIGURED",
+            "The competition is not configured yet. Contact the organisers.",
+            503,
+        )
+    return event
+
+
+def configured_registration_options(*, now=None) -> dict:
+    now = now or timezone.now()
+    event = configured_event()
+    listed = University.objects.filter(active=True, is_unlisted=False)
+    listed_ids = set(listed.values_list("id", flat=True))
+    allocated_ids = set(
+        UniversityAllocation.objects.filter(event=event, university_id__in=listed_ids).values_list(
+            "university_id", flat=True
+        )
+    )
+    for university in listed:
+        if university.pk not in allocated_ids:
+            _ensure_allocation(event, university)
+    allocations = (
+        UniversityAllocation.objects.filter(event=event, university__in=listed)
+        .select_related("university")
+        .order_by("university__name")
+    )
+    return {
+        "event": {
+            "id": event.pk,
+            "slug": event.slug,
+            "name": event.name,
+            "state": event.state,
+            "starts_at": event.starts_at.isoformat() if event.starts_at else None,
+            "ends_at": event.ends_at.isoformat() if event.ends_at else None,
+            "registration_open": event.registration_window_open(now),
+            "registration_message": event.registration_window_reason(now),
+        },
+        "universities": [allocation_option_payload(event, item, now) for item in allocations],
+        "contact": event_contact_payload(event),
+    }
 
 
 def _is_stale(registration: Registration, now) -> bool:
@@ -923,7 +971,13 @@ def released_counts_for_allocation(event_id: int, university_id: int, audience: 
 
 
 def _university_payload(university: University) -> dict:
-    return {"id": university.pk, "name": university.name, "short_name": university.short_name, "type": university.type}
+    return {
+        "id": university.pk,
+        "name": university.name,
+        "short_name": university.short_name,
+        "type": university.type,
+        "is_unlisted": university.is_unlisted,
+    }
 
 
 def _event_summary(event: Event) -> dict:
@@ -985,7 +1039,10 @@ def admin_list_payload(registration: Registration) -> dict:
             "id": registration.user_id,
             "username": registration.user.username,
             "full_name": registration.user.full_name,
+            "first_name": registration.user.first_name,
+            "last_name": registration.user.last_name,
             "email": registration.user.email,
+            "phone_number": registration.user.phone_number,
         },
         "university": _university_payload(registration.university),
         "audience": registration.audience,
@@ -1247,6 +1304,7 @@ def allocation_option_payload(event: Event, allocation: UniversityAllocation, no
             "name": university.name,
             "short_name": university.short_name,
             "type": university.type,
+            "is_unlisted": university.is_unlisted,
         },
         "challenger": challenger,
         "guest": guest,
@@ -1259,14 +1317,18 @@ def allocation_option_payload(event: Event, allocation: UniversityAllocation, no
 
 def allocation_options_for_event(event: Event, *, now=None) -> dict:
     now = now or timezone.now()
-    university_ids = set(
-        UniversityAllocation.objects.filter(event=event).values_list("university_id", flat=True)
+    listed = University.objects.filter(active=True, is_unlisted=False)
+    listed_ids = set(listed.values_list("id", flat=True))
+    allocated_ids = set(
+        UniversityAllocation.objects.filter(event=event, university_id__in=listed_ids).values_list(
+            "university_id", flat=True
+        )
     )
-    for university in University.objects.filter(active=True):
-        if university.pk not in university_ids:
+    for university in listed:
+        if university.pk not in allocated_ids:
             _ensure_allocation(event, university)
     allocations = (
-        UniversityAllocation.objects.filter(event=event, university__active=True)
+        UniversityAllocation.objects.filter(event=event, university__in=listed)
         .select_related("university")
         .order_by("university__name")
     )

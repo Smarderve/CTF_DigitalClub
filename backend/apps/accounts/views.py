@@ -62,29 +62,44 @@ class RegisterView(SecureAPIView):
         from apps.registrations import registration_flow, services as registration_services
 
         registration = registration_flow.register_account_and_application(
-            event_slug=data["event"],
-            audience=data["audience"],
-            full_name=data["full_name"],
+            first_name=data["first_name"],
+            last_name=data["last_name"],
             username=data["username"],
             email=data["email"],
+            phone_number=data["phone_number"],
             password=data["password"],
-            university=data["university"],
-            registration_number=data["registration_number"],
+            university=data.get("university"),
+            other_university=data.get("other_university", ""),
+            audience=data["audience"],
             consent=data["consent"],
-            college_id_file=data["college_id_image"],
             request=request,
         )
         user = registration.user
+        services.complete_login(request, user, mfa_verified=False)
+        from apps.audit import services as audit
+
+        audit.record(
+            actor=user,
+            action_code="auth.login",
+            target_type="user",
+            target_id=user.pk,
+            request=request,
+            after={"method": "password", "after_registration": True},
+        )
         return Response(
             {
                 "id": user.pk,
                 "username": user.username,
                 "email": user.email,
+                "first_name": user.first_name,
+                "last_name": user.last_name,
                 "full_name": user.full_name,
+                "phone_number": user.phone_number,
                 "account_category": user.account_category,
                 "account_status": user.account_status,
                 "application": registration_services.participant_payload(registration),
-                "message": "Application submitted. Your place is reserved while the organisers review it.",
+                "session": services.session_payload(user, request),
+                "message": "Account created. Your place is reserved while the organisers review it.",
             },
             status=status.HTTP_201_CREATED,
         )

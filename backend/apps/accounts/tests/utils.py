@@ -24,7 +24,7 @@ class ApiTestMixin:
             defaults={"name": name, "type": University.Type.KIUT if short_name == "KIUT" else University.Type.OTHER},
         )[0]
 
-    def make_open_event(self, *, slug="test-ctf", university=None, **overrides):
+    def make_open_event(self, *, slug="kiut-cyber-competition", university=None, **overrides):
         now = timezone.now()
         defaults = {
             "name": "Test Cyber CTF",
@@ -68,25 +68,24 @@ class ApiTestMixin:
         return client.post(url, data or {}, format="json", **{self.csrf_header: token}, **extra)
 
     def register_payload(self, **overrides):
-        university = overrides.pop("university", None)
-        if university is None:
+        if "university" in overrides:
+            university = overrides.pop("university")
+        else:
             university = self.make_university()
         university_id = getattr(university, "pk", university)
-        event = overrides.pop("event", None)
-        if event is None:
-            event = self.make_open_event(university=University.objects.filter(pk=university_id).first())
+        if not Event.objects.filter(slug="kiut-cyber-competition").exists():
+            self.make_open_event(university=University.objects.filter(pk=university_id).first())
         password = overrides.get("password", "Correct-Horse-Battery-9")
         payload = {
-            "event": getattr(event, "slug", event),
-            "audience": "COMPETITOR",
-            "full_name": "Amina Juma",
+            "first_name": "Amina",
+            "last_name": "Juma",
             "username": "shadow",
             "email": "amina@example.ac.tz",
+            "phone_number": "+255 700 000 000",
             "password": password,
             "password_confirm": overrides.pop("password_confirm", password),
             "university": university_id,
-            "registration_number": "KIUT/BCS/2024/0123",
-            "college_id_image": sample_png(),
+            "audience": "COMPETITOR",
             "consent": True,
         }
         payload.update(overrides)
@@ -98,7 +97,7 @@ class ApiTestMixin:
         return client.post(
             "/api/v1/auth/register/",
             payload,
-            format="multipart",
+            format="json",
             **{self.csrf_header: token},
         )
 

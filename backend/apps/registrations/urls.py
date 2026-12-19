@@ -3,6 +3,7 @@ from django.urls import path
 from apps.registrations import views
 
 urlpatterns = [
+    path("registration-options/", views.ConfiguredRegistrationOptionsView.as_view(), name="configured-registration-options"),
     path("events/<slug:slug>/registration-options/", views.RegistrationOptionsView.as_view(), name="event-registration-options"),
     path("dashboard/", views.DashboardView.as_view(), name="participant-dashboard"),
     path("events/<slug:slug>/workspace/", views.CompetitionWorkspaceView.as_view(), name="competition-workspace"),

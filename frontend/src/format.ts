@@ -92,7 +92,7 @@ export const retentionCategoryLabels: Record<string, string> = {
 
 export const audienceLabels: Record<string, string> = {
   COMPETITOR: "Competitor",
-  GUEST: "Guest",
+  GUEST: "Attendee",
 };
 
 export const universityTypeLabels: Record<string, string> = {

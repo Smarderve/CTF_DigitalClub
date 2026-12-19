@@ -182,6 +182,7 @@ export default function AdminRegistrationDetailPage() {
                   <dt>Applicant</dt>
                   <dd>
                     {registration.applicant.full_name} · @{registration.applicant.username} · {registration.applicant.email}
+                    {registration.applicant.phone_number ? ` · ${registration.applicant.phone_number}` : ""}
                   </dd>
                 </div>
                 <div>
@@ -194,6 +195,7 @@ export default function AdminRegistrationDetailPage() {
                   <dt>University</dt>
                   <dd>
                     {registration.university.short_name} — {registration.university.name}
+                    {registration.university.is_unlisted ? " (unlisted institution)" : ""}
                   </dd>
                 </div>
                 <div>
@@ -216,7 +218,7 @@ export default function AdminRegistrationDetailPage() {
                         </a>
                       </>
                     ) : (
-                      "No document uploaded"
+                      "No document submitted"
                     )}
                   </dd>
                 </div>

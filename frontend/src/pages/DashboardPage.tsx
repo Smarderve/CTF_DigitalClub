@@ -107,14 +107,12 @@ function CompetitionsSection({ data }: { data: DashboardData }) {
     <section className="section-block dashboard-competitions" aria-labelledby="dashboard-competitions-heading">
       <div className="section-head">
         <div>
-          <p className="eyebrow">Your competitions</p>
-          <h2 id="dashboard-competitions-heading">Joined competitions</h2>
+          <h2 id="dashboard-competitions-heading">My competition</h2>
         </div>
-        <Link to="/events">Discover competitions</Link>
       </div>
       {competitions.length === 0 ? (
         <div className="empty-state">
-          You have not joined a competition yet. <Link to="/events">Browse competitions</Link> and select Join Competition.
+          You have not registered for the competition yet. Open the KIUT Digital Club Events page to register.
         </div>
       ) : (
         <div className="dashboard-competition-grid">
@@ -140,7 +138,7 @@ function CompetitionsSection({ data }: { data: DashboardData }) {
                 </div>
                 <div>
                   <dt>Participation</dt>
-                  <dd>{item.registration.audience === "GUEST" ? "Guest" : "Challenger"}</dd>
+                  <dd>{item.registration.audience === "GUEST" ? "Attendee" : "Competitor"}</dd>
                 </div>
                 <div>
                   <dt>Workspace</dt>
@@ -150,9 +148,6 @@ function CompetitionsSection({ data }: { data: DashboardData }) {
               <div className="actions">
                 <Link className="button button-secondary button-small" to={item.workspace_url}>
                   {item.approved ? "Open workspace" : "View status"}
-                </Link>
-                <Link className="button button-secondary button-small" to={`/events/${item.event.slug}`}>
-                  Event details
                 </Link>
               </div>
             </article>
@@ -383,7 +378,7 @@ export default function DashboardPage() {
   }
 
   if (!data) return null;
-  const roleLabel = data.role === "GUEST" ? "Guest" : "Challenger";
+  const roleLabel = data.role === "GUEST" ? "Attendee" : "Competitor";
   const steps = data.role === "GUEST" ? guestSteps : challengerSteps;
   const registration = data.registration;
   const workspaceLink = data.event ? `/events/${data.event.slug}/workspace` : "/competition";
@@ -583,8 +578,20 @@ export default function DashboardPage() {
               <dd>{data.full_name}</dd>
             </div>
             <div>
+              <dt>Email</dt>
+              <dd>{data.email || session?.user.email || "Not set"}</dd>
+            </div>
+            <div>
+              <dt>Phone number</dt>
+              <dd>{data.phone_number || session?.user.phone_number || "Not set"}</dd>
+            </div>
+            <div>
               <dt>University</dt>
-              <dd>{data.university ? `${data.university.short_name} — ${data.university.name}` : "Not set"}</dd>
+              <dd>
+                {data.university
+                  ? `${data.university.short_name} — ${data.university.name}${data.university.is_unlisted ? " (unlisted institution)" : ""}`
+                  : "Not set"}
+              </dd>
             </div>
             <div>
               <dt>Account status</dt>

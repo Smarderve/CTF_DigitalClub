@@ -137,7 +137,7 @@ export default function AdminRegistrationsPage() {
                 <select id="filter_audience" value={audienceFilter} onChange={(e) => setAudienceFilter(e.target.value)}>
                   <option value="">All categories</option>
                   <option value="COMPETITOR">Competitor</option>
-                  <option value="GUEST">Guest</option>
+                  <option value="GUEST">Attendee</option>
                 </select>
               </div>
               <div className="field">
@@ -209,9 +209,15 @@ export default function AdminRegistrationsPage() {
                           <td>
                             {item.applicant.full_name}
                             <div className="cell-sub">{item.applicant.email}</div>
+                            {item.applicant.phone_number && (
+                              <div className="cell-sub">{item.applicant.phone_number}</div>
+                            )}
                           </td>
                           <td>{item.event.name}</td>
-                          <td>{item.university.short_name}</td>
+                          <td>
+                            {item.university.short_name}
+                            {item.university.is_unlisted && <div className="cell-sub">Unlisted institution</div>}
+                          </td>
                           <td>{audienceLabels[item.audience] ?? item.audience}</td>
                           <td>
                             <span className={statusClass(item.status)}>

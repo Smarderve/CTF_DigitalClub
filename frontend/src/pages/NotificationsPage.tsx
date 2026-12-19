@@ -118,7 +118,7 @@ export default function NotificationsPage() {
                       {item.event ? (
                         <>
                           {" · "}
-                          <Link to={`/events/${item.event.slug}`}>{item.event.name}</Link>
+                          <Link to={`/events/${item.event.slug}/workspace`}>{item.event.name}</Link>
                         </>
                       ) : null}
                     </p>

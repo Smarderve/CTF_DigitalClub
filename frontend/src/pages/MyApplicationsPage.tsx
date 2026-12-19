@@ -87,9 +87,7 @@ export default function MyApplicationsPage() {
         {!loading && !error && items.length === 0 && (
           <div className="section-block">
             <h2>No applications yet</h2>
-            <p className="muted">
-              Browse <Link to="/events">published events</Link> to check availability and apply.
-            </p>
+            <p className="muted">Register for the competition from the KIUT Digital Club Events page.</p>
           </div>
         )}
         {!loading && !error && items.length > 0 && (
@@ -99,7 +97,7 @@ export default function MyApplicationsPage() {
                 <div className="panel-head">
                   <div>
                     <h2>
-                      <Link to={`/events/${item.event.slug}`}>{item.event.name}</Link>
+                      <Link to={`/events/${item.event.slug}/workspace`}>{item.event.name}</Link>
                     </h2>
                     <p className="muted">
                       Application #{item.id} · {audienceLabels[item.audience]} · {item.university.short_name}

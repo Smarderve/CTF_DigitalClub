@@ -278,8 +278,8 @@ export default function CompetitionWorkspacePage() {
               <button type="button" className="button" onClick={() => void load()}>
                 Try again
               </button>
-              <Link className="button button-secondary" to="/events">
-                Back to competitions
+              <Link className="button button-secondary" to="/">
+                Back to dashboard
               </Link>
             </div>
           </section>
@@ -289,7 +289,7 @@ export default function CompetitionWorkspacePage() {
   }
 
   const { event, registration } = workspace;
-  const roleLabel = workspace.role === "GUEST" ? "Guest" : "Challenger";
+  const roleLabel = workspace.role === "GUEST" ? "Attendee" : "Competitor";
   const statusLabel =
     workspace.competition_status === "UPCOMING"
       ? "Upcoming competition"
@@ -306,7 +306,7 @@ export default function CompetitionWorkspacePage() {
         <section className="workspace-hero">
           <div className="workspace-hero-copy">
             <p className="breadcrumb">
-              <Link to="/events">Competitions</Link> / {event.name}
+              <Link to="/">Dashboard</Link> / {event.name}
             </p>
             <div className="title-row">
               <h1>{event.name}</h1>
@@ -338,7 +338,7 @@ export default function CompetitionWorkspacePage() {
                 </div>
                 <div>
                   <dt>Participation</dt>
-                  <dd>{registration.audience === "GUEST" ? "Guest" : "Challenger"}</dd>
+                  <dd>{registration.audience === "GUEST" ? "Attendee" : "Competitor"}</dd>
                 </div>
                 <div>
                   <dt>Verification</dt>
@@ -350,8 +350,8 @@ export default function CompetitionWorkspacePage() {
             )}
             <div className="actions">
               {!registration && (
-                <Link className="button" to={`/events/${event.slug}`}>
-                  Join Competition
+                <Link className="button" to="/register">
+                  Register
                 </Link>
               )}
               {registration && !workspace.approved && (
@@ -507,8 +507,8 @@ export default function CompetitionWorkspacePage() {
                       View application status
                     </Link>
                   ) : (
-                    <Link className="button" to={`/events/${event.slug}`}>
-                      Join Competition
+                    <Link className="button" to="/register">
+                      Register
                     </Link>
                   )}
                 </div>
