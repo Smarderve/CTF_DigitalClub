@@ -1,8 +1,8 @@
 # API Specification — KIUT Cyber CTF
 
-The detailed, proposed contract between the React frontend and the Django backend. It extends [API_ARCHITECTURE.md](../architecture/API_ARCHITECTURE.md) with request and response shapes, validation and security notes for every endpoint area.
+The detailed contract between the React frontend and the Django backend. It extends [API_ARCHITECTURE.md](../architecture/API_ARCHITECTURE.md) with request and response shapes, validation and security notes for every endpoint area.
 
-**Status:** proposed. No endpoint is implemented and paths may still change. These rules are fixed unless an approved decision changes them: base path `/api/v1/`, server-side authorisation on every protected endpoint, role-selected response shapes, and the client never supplies identity, score, rank or solved state.
+**Status:** approved baseline reflecting decisions D-01 to D-15 (accepted 2026-12-15). No endpoint is implemented; paths may still change during implementation. These rules are fixed unless an approved decision changes them: base path `/api/v1/`, server-side authorisation on every protected endpoint, role-selected response shapes, and the client never supplies identity, score, rank or solved state.
 
 Related documents: [API permissions](API_PERMISSIONS.md) · [API error conventions](API_ERROR_CONVENTIONS.md) · [Authentication design](../security/AUTHENTICATION_DESIGN.md) · [Authorization design](../security/AUTHORIZATION_DESIGN.md)
 
@@ -16,8 +16,8 @@ Related documents: [API permissions](API_PERMISSIONS.md) · [API error conventio
 | Format | JSON (`application/json`); `multipart/form-data` only for uploads |
 | Naming | Plural nouns, kebab-case path segments |
 | Methods | `GET` read · `POST` create/action · `PATCH` partial update · `PUT` replace · `DELETE` remove |
-| Authentication | Session cookie (preferred, D-02) or token, on every protected endpoint. Identity is always taken from the authenticated session, never from the request body |
-| CSRF | Required on `POST`/`PATCH`/`PUT`/`DELETE` when cookie authentication is used |
+| Authentication | Django server-side session cookie on every protected endpoint (D-02 accepted). No JWT or header token authentication. Identity is always taken from the authenticated session, never from the request body |
+| CSRF | Required on every state-changing request (`POST`/`PATCH`/`PUT`/`DELETE`) with a valid CSRF token |
 | Time | ISO 8601 UTC (`2026-12-15T10:00:00Z`); the event timezone is provided separately |
 | IDs | Events and challenges by `slug` in public URLs where possible; tickets by opaque `reference`; no sequential user or registration ids in public links |
 | Pagination | Cursor or page-number pagination with a maximum page size (default 20, max 100). List responses include `results`, `next`, `previous`/`next_cursor`, `count` |
@@ -52,7 +52,7 @@ Related documents: [API permissions](API_PERMISSIONS.md) · [API error conventio
 | `EventSummary` | `id`, `slug`, `name`, `state`, `timezone`, `registration_opens_at`, `registration_closes_at`, `starts_at`, `ends_at`, `rules_text` (where public) |
 | `SessionInfo` | `user: { id, email, display_name }`, `account_state`, `event_role` (`COMPETITOR` \| `GUEST` \| `null`), `event_id`, `permissions: [code, ...]` (administrators only) |
 | `ChallengePublic` | `slug`, `name`, `category`, `difficulty`, `points` (where public), `solve_count`, `first_blood` (`display_name` or null, per D-13) |
-| `ChallengeCompetitor` | `ChallengePublic` + `description`, `attachments: [{ id, filename, size_bytes, content_type }]`, `hints: [{ id, order, unlocked, unlock_rule, cost_points }]`, `solved` (server-computed boolean), `solved_at` |
+| `ChallengeCompetitor` | `ChallengePublic` + `description`, `attachments: [{ id, filename, size_bytes, content_type }]`, `hints: [{ id, order, accessed, cost_points: null }]` (free hints, D-06), `solved` (server-computed boolean), `solved_at` |
 | `ErrorEnvelope` | `{ error: { code, message, details, request_id } }` |
 
 Shapes are selected **before** serialisation. A guest payload has no key named `description`, `hints`, `attachments`, `flag` or `expected_answer`.
@@ -87,7 +87,7 @@ Shapes are selected **before** serialisation. A guest payload has no key named `
 
 **Responses**
 
-- `200` `SessionInfo` (and `Set-Cookie` session id if cookie auth is approved). If the account is an administrator without a satisfied second factor, `200` with `{ "mfa_required": true, "challenge_token": "..." }` and no session yet.
+- `200` `SessionInfo` (and `Set-Cookie` session id: `HttpOnly`, `Secure`, `SameSite=Lax`; session key rotated on login). If the account is an administrator without a satisfied second factor, `200` with `{ "mfa_required": true, "challenge_token": "..." }` and no privileged session yet (MFA is mandatory for every administrator, D-02/D-10).
 - `401` `INVALID_CREDENTIALS` — identical for unknown email and wrong password.
 - `403` `ACCOUNT_NOT_VERIFIED` (explicit message so the user can verify email) or `ACCOUNT_INACTIVE` (generic).
 - `429` `RATE_LIMITED` with `Retry-After`.
@@ -130,7 +130,7 @@ All endpoints require an authenticated session. The path implies the actor; ther
 | Method | Path | Who | Purpose |
 |---|---|---|---|
 | GET | `/me` | Authenticated | Own profile and account data |
-| PATCH | `/me` | Authenticated | Update display name, phone, preferred language |
+| PATCH | `/me` | Authenticated | Update display name, preferred language, public leaderboard opt-out |
 | GET | `/me/registrations` | Authenticated | Own registration(s) and status |
 | GET | `/me/submissions` | Competitor | Own attempt history (paginated) |
 | GET | `/me/solves` | Competitor | Own solves with points awarded |
@@ -142,10 +142,10 @@ All endpoints require an authenticated session. The path implies the actor; ther
 **Request (any subset)**
 
 ```json
-{ "display_name": "SolverOne", "phone": "+255...", "preferred_language": "en" }
+{ "display_name": "SolverOne", "preferred_language": "en", "leaderboard_opt_out": false }
 ```
 
-**Rules:** email is not editable here (changing login email requires a separate verification flow, not in the first API version); `full_name` changes are allowed but audit-recorded. Response `200` with the updated profile. Errors: `400 VALIDATION_ERROR`, `401`, `429`.
+**Rules:** email is not editable here (changing login email requires a separate verification flow, not in the first API version); `full_name` changes are allowed but audit-recorded. `leaderboard_opt_out: true` removes the competitor from the public leaderboard and public solve feed while keeping their points and internal standing (D-13). Phone number is not collected by default (D-05). A change to the opt-out flag is audit-recorded. Response `200` with the updated profile. Errors: `400 VALIDATION_ERROR`, `401`, `429`.
 
 ### GET `/me/score`
 
@@ -287,9 +287,6 @@ Creates the pending account (when the email is new) and the application in one t
   "password": "••••••••••",
   "university": 7,
   "registration_number": "KIUT/BCS/2024/0123",
-  "college_or_department": "Computing",
-  "year_or_programme": "Year 2, BSc Computer Science",
-  "student_id_details": "SU-2024-0123",
   "display_name": "amina",
   "consent": true
 }
@@ -309,7 +306,7 @@ Creates the pending account (when the email is new) and the application in one t
 }
 ```
 
-**Field rules:** the final field list is **D-05**. Currently required for competitors: full name, email, password, university, registration number, college/department, year/programme, student ID details, consent. Required for guests: full name, email, password, university, consent. `document` fields are multipart when the event requires a document. Rejected fields: `status`, `role`, any quota value. If the caller has no session and the email already belongs to an account, the request is refused with `409 EMAIL_ACCOUNT_EXISTS`; the applicant logs in and submits the registration from the session, where `password` is omitted.
+**Field rules (D-05 accepted):** required for competitors: full name, email, password, university, student ID or registration number (`registration_number`), consent. Required for guests: full name, email, password, university, consent. College/faculty, department, year of study, academic programme and phone are not collected. `document` is accepted only when the event specifically requires an identity document. Rejected fields: `status`, `role`, any quota value, and the removed default fields. Registration for a person without a university is **open owner decision D-16**; no path is invented here. If the caller has no session and the email already belongs to an account, the request is refused with `409 EMAIL_ACCOUNT_EXISTS`; the applicant logs in and submits the registration from the session, where `password` is omitted.
 
 **Responses**
 
@@ -359,8 +356,8 @@ Creates the pending account (when the email is new) and the application in one t
 | GET | `/challenges` | Competitor or guest (different shape) | Challenge list for the event |
 | GET | `/challenges/{slug}` | Competitor or guest (different shape) | Challenge detail |
 | GET | `/challenges/{slug}/attachments/{id}` | Competitor | Download an attachment |
-| GET | `/challenges/{slug}/hints` | Competitor | Hints and unlock state |
-| POST | `/challenges/{slug}/hints/{id}/unlock` | Competitor | Unlock a hint per event rules |
+| GET | `/challenges/{slug}/hints` | Competitor | Hints and access state |
+| POST | `/challenges/{slug}/hints/{id}/access` | Competitor | Access a free hint within the per-challenge limit (D-06) |
 | GET | `/challenges/{slug}/stats` | Any | Solve count, first blood, solve timeline |
 | GET | `/admin/categories` | `challenge.manage` | List categories |
 | POST | `/admin/categories` | `challenge.manage` | Create category |
@@ -431,7 +428,7 @@ The guest object has no `description`, `attachments`, `hints` or `solved` key. A
     { "id": 12, "filename": "source.zip", "size_bytes": 20480, "content_type": "application/zip" }
   ],
   "hints": [
-    { "id": 3, "order": 1, "unlocked": false, "unlock_rule": "FREE", "cost_points": null }
+    { "id": 3, "order": 1, "accessed": false, "cost_points": null }
   ],
   "solved": false,
   "solve_count": 12
@@ -444,7 +441,7 @@ The guest object has no `description`, `attachments`, `hints` or `solved` key. A
 - Unavailable or unpublished challenge to a competitor: `404 NOT_AVAILABLE`.
 - Before the event is `ACTIVE` or `FROZEN`: competitor endpoints refuse with `409 COMPETITION_NOT_STARTED` or `404`.
 - Attachment download checks role, registration approval, event state and availability; responds with `Content-Disposition: attachment` and `Cache-Control: no-store`; `403`/`404` otherwise.
-- `POST /challenges/{slug}/hints/{id}/unlock`: body `{}`. `201` `{ id, order, text }` on success; `409 ALREADY_UNLOCKED`; `409 INSUFFICIENT_POINTS` if cost mode and balance too low; `404`; `403` for guests.
+- `POST /challenges/{slug}/hints/{id}/access`: body `{}`. `201` `{ id, order, text }` on success; `409 ALREADY_ACCESSED`; `409 HINT_LIMIT_REACHED` when the per-challenge hint access limit is reached; `404`; `403` for guests (D-06: hints are free, no points are deducted, no ledger entry is created). Hint access is authorised server-side.
 
 ### PUT `/admin/challenges/{id}/flags`
 
@@ -542,9 +539,9 @@ Any other field (`user_id`, `points`, `score`, `rank`, `solved`, `first_blood`, 
 | `reason` | Mandatory, non-empty, length cap 1000 |
 | `previous_entry` | Optional ledger entry id; required for reversals of a specific award |
 
-**Rules:** the acting administrator cannot be the competitor. The previous total is read from the ledger, never from the request. Above the configured threshold, the request returns `202 PENDING_SECOND_APPROVAL` (proposed) and requires a second approver through the same endpoint with `approval_of`; otherwise `201` returns the new ledger entry and the new total.
+**Rules (D-10 accepted):** the acting administrator cannot be the competitor. The previous total is read from the ledger, never from the request. A second authorised approval is required for adjustments exceeding 10% of the current leader's score and for any adjustment after results are published; those requests return `202 PENDING_SECOND_APPROVAL` and need a second approver through the same endpoint with `approval_of`. The requester cannot approve their own request (`403 SELF_APPROVAL`). Otherwise `201` returns the new ledger entry and the new total. Every adjustment carries a mandatory reason and an audit record.
 
-**Errors:** `400 VALIDATION_ERROR`, `403` without permission or self-adjust, `404`, `409 RESULTS_PUBLISHED` (requires reopening), `422 INVALID_ADJUSTMENT`.
+**Errors:** `400 VALIDATION_ERROR`, `403` without permission, self-adjust or self-approval, `404`, `409 APPROVAL_REQUIRED`, `422 INVALID_ADJUSTMENT`.
 
 ---
 
@@ -583,9 +580,12 @@ Any other field (`user_id`, `points`, `score`, `rank`, `solved`, `first_blood`, 
 }
 ```
 
-- `display_name` and `university` are included per D-13. No email, registration number or documents.
+- Ranking order is points, then number of solves, then earlier time at which the competitor reached the final total (D-04).
+- `display_name` and `university` are included per D-13. No email, registration number, documents or other identifiers.
+- Competitors who opted out of public listing are excluded from this endpoint and from the public activity feed; public ranks are consecutive over listed competitors only, with no gaps or placeholders (D-13). Their points and internal standing are unchanged.
+- When scoreboard freeze is enabled (D-14, default OFF), the live leaderboard and live solve feed are hidden from competitors and guests with `{ "scoreboard_frozen": true, "hidden": true }`. Submissions and scoring continue; administrators keep the live internal view. Results appear when published.
 - `order` is computed by the server. No `score`/`rank` query parameter is accepted.
-- During `FROZEN`, standings are as of `frozen_at` and labelled by `frozen_at`.
+- During event state `FROZEN`, standings are as of `frozen_at` and labelled by `frozen_at`. Event state `FROZEN` is not the same as scoreboard freeze.
 - Before `ACTIVE` the response is `{ "state": "SCHEDULED", "results": [], "hidden": true }` or the configured placeholder.
 
 ### GET `/leaderboard/activity`
@@ -673,7 +673,8 @@ Manual lookup for when a QR cannot be scanned. `query` matches display name or s
 ### POST `/admin/tickets/{id}/revoke` / `reissue`
 
 - Revoke body: `{ "reason": "..." }` (mandatory). Response `200` with status `REVOKED`.
-- Reissue: creates a new ticket row and revokes the old one (`replacement_of_id`), per D-11. Response `201` with the new ticket metadata. A reissue of a checked-in ticket is refused with `409 ALREADY_CHECKED_IN` unless the policy approved in D-11 allows it.
+- Reissue (D-11 accepted): revoke the old ticket first, then create the replacement with `replacement_of_id` set to the old ticket, in one atomic transaction. Response `201` with the new ticket metadata. An old QR token is never reactivated.
+- A checked-in ticket cannot use the normal reissue path: `409 ALREADY_CHECKED_IN`. A correction after check-in requires `admin.manage` (Super Administrator authorization), a mandatory reason, a second authorised administrator's approval, full audit history, and preservation of the original check-in record. The response never includes email, phone, registration number or document data.
 
 ---
 
@@ -722,7 +723,7 @@ No flags, documents, tokens or personal contact data.
 | Authenticated (own) | `/me`, `/me/registrations`, `/me/ticket`, `/auth/logout`, password change |
 | Competitor | `/challenges*` (competitor shape), `/submissions`, `/me/submissions`, `/me/solves`, `/me/score` |
 | Guest | `/challenges*` (public shape), `/leaderboard*` (public shape), `/me/ticket` |
-| Administrator | `/admin/*` with the specific permission |
+| Administrator | `/admin/*` with the specific permission code; role bundles per D-10; `audit.read` only for Super Administrator and Auditor |
 
 ---
 
@@ -730,12 +731,14 @@ No flags, documents, tokens or personal contact data.
 
 | Topic | Reference / status |
 |---|---|
-| Authentication transport (cookie vs token) and CSRF details | D-02 |
-| Idempotency key required or optional for submissions | Proposed optional; confirm before coding |
-| Public display fields on leaderboard | D-13 |
-| Live transport for activity/leaderboard | D-08 |
+| Authentication transport (server-side session cookie) and CSRF | Resolved — D-02 accepted |
+| Public display fields and opt-out on leaderboard | Resolved — D-13 accepted |
+| Update transport for activity/leaderboard (polling ~5 s competitor, ~10 s guest, ~30 s hidden tab) | Resolved — D-08 accepted; endpoints stay independent of polling so SSE can be added later if measured need exists |
+| Scoreboard freeze behaviour | Resolved — D-14 accepted (default OFF; hides public leaderboard and live solve feed; submissions continue) |
+| Two-person adjustment threshold and `202 PENDING_SECOND_APPROVAL` | Resolved — D-10 accepted (over 10% of current leader's score or after publication) |
+| Registration without a university | Open owner decision D-16 |
+| Idempotency key required or optional for submissions | Implementation detail; optional in the first version |
 | Exact pagination style (cursor vs page number) | Implementation detail |
-| Two-person adjustment threshold and `202 PENDING_SECOND_APPROVAL` | Proposed; confirm with D-10/scoring policy |
 
 ---
 

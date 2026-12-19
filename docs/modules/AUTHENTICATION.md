@@ -2,7 +2,7 @@
 
 Owns: identity, credentials, sessions, account lifecycle, administrator second factor.
 
-**Status:** proposed design. The authentication transport is **not approved** (D-02). The password hashing choice (Argon2id) is a confirmed requirement.
+**Status:** approved design. Authentication transport is **D-02 (accepted, 2026-12-15)**: Django server-side sessions with CSRF protection; no browser-accessible JWT. Password hashing is Argon2id (C-08). MFA is mandatory for every administrator account.
 
 ---
 
@@ -23,53 +23,42 @@ Competitors and guests create accounts on this platform. There is no Single Sign
 
 Django provides `Argon2PasswordHasher`. It requires the Argon2 binding library; the choice is made at implementation time, not here.
 
-## 3. Authentication transport
+## 3. Authentication transport — D-02 accepted
 
-Two candidates. **This decision is open.**
-
-### Option A — Secure session cookie (current preference)
+Authentication uses **Django server-side sessions with CSRF protection**. JWT and token authentication are not used for the browser application.
 
 ```mermaid
 sequenceDiagram
     participant B as Browser
     participant API as Django
-    B->>API: POST /api/v1/auth/login
+    B->>API: POST /api/v1/auth/login (CSRF token)
     API->>API: verify password, create session server-side
     API-->>B: Set-Cookie: sessionid (HttpOnly, Secure, SameSite=Lax)
     B->>API: GET /api/v1/me (cookie sent automatically)
     API-->>B: user data
 ```
 
-| Advantages | Disadvantages |
-|---|---|
-| The browser never exposes the credential to JavaScript | Requires CSRF protection on state-changing requests |
-| Server-side revocation is immediate and simple | Needs correct cross-site cookie configuration if the SPA is on another origin |
-| Well trodden path in Django; less custom code | Mobile or third-party clients are less natural |
-| Session fixation and theft mitigations are built in | Cookies need `Secure`, `SameSite` and correct `Domain`/`Path` |
+Rules:
 
-### Option B — Token authentication
+- `HttpOnly` session cookies; `Secure` in production; `SameSite=Lax`, or stricter where compatible.
+- CSRF protection on every state-changing request.
+- Session rotation after login and privilege changes.
+- Session invalidation after logout and password changes (and suspension).
+- Idle and absolute session expiry.
+- Login throttling and generic authentication errors.
+- MFA mandatory for every administrator account.
+- Prefer same-site frontend and API deployment.
+- Never expose session identifiers or authentication secrets to frontend JavaScript; no credential in `localStorage`.
 
-| Advantages | Disadvantages |
-|---|---|
-| Works naturally for non-browser clients | Token storage in the browser is a real risk if placed in `localStorage` |
-| No CSRF concerns for header-based tokens | Revocation requires a token store or short lifetimes plus refresh |
-| | More custom code: refresh, rotation, theft detection |
-
-### Recommendation
-
-**Option A** is the better fit for a React SPA served to the same audience as the Django API, because it avoids storing a usable credential where scripts can read it, and Django's session and CSRF machinery is mature. This is a recommendation, not an approval.
-
-**What must be confirmed by the project owner:** D-02. If the answer is Option A, the frontend must know the deployment origin relationship; if Option B, the token storage and refresh strategy must be decided before any code is written.
-
-## 4. Session management (if Option A is approved)
+## 4. Session management
 
 | Control | Requirement |
 |---|---|
-| Cookie flags | `HttpOnly`, `Secure` (outside local development), `SameSite=Lax` at minimum |
+| Cookie flags | `HttpOnly`, `Secure` (in production), `SameSite=Lax` at minimum |
 | Session lifetime | Absolute expiry plus idle expiry; both configured |
-| Rotation | Session key rotates on login |
+| Rotation | Session key rotates on login and on privilege change |
 | Logout | Deletes the server-side session; the client clears cached state |
-| Password change | Invalidates all other sessions for that user |
+| Password change | Invalidates all sessions for that user (at minimum all other sessions) |
 | Suspension | Invalidates all sessions immediately |
 | Concurrent sessions | Allowed by default; a limit may be added for administrators |
 | Server-side store | Database-backed by default. Redis is optional and never the only copy of anything that matters. |
@@ -140,11 +129,12 @@ flowchart LR
 
 ## 9. Administrator second factor
 
-- Required for administrator credentials.
+- **Mandatory for every administrator account** (D-02, D-10).
 - Enrolled before the account first performs a privileged action.
 - Recovery codes issued at enrolment and stored hashed.
 - Verification rate limited and replay protected.
 - Which factor type is implemented is an implementation decision (TOTP is the natural first choice).
+- An administrator who has not completed MFA cannot reach privileged actions.
 
 ## 10. Account lifecycle
 
@@ -176,11 +166,9 @@ Account state and registration status are different things. An `ACTIVE` account 
 5. Failed login audit entries contain the account identifier (or hashed IP) as needed, not the credential.
 6. The MySQL/Django default `SECRET_KEY` and any committed secret is a release blocker.
 
-## Open decisions
+## Accepted decision
 
-| ID | Topic |
-|---|---|
-| D-02 | Session cookie versus token authentication |
+D-02 (server-side sessions with CSRF protection; MFA mandatory for every administrator) is accepted. No open decision applies to this module.
 
 ## Related documents
 

@@ -4,42 +4,47 @@ Owns: official rankings, standings projections, public results, and the freeze/p
 
 The leaderboard is a **projection**. The [score ledger](SCORING_AND_FIRST_BLOOD.md) is the authority. If they disagree, the ledger wins and the projection is rebuilt.
 
+Decisions applied: **D-04** (tie-breaking), **D-08** (polling), **D-13** (public privacy and opt-out) and **D-14** (scoreboard freeze), all accepted 2026-12-15.
+
 ---
 
 ## 1. Content
 
-| Field | Source | Public |
+| Field | Source | Public (D-13) |
 |---|---|---|
-| Rank | Computed | Yes |
-| Competitor display name | Registration snapshot or profile display name | Per D-13 |
+| Rank | Computed | Yes (public rank over listed competitors) |
+| Competitor display name | Profile display name (defaults to full name, changeable) | Yes, unless the competitor opts out |
 | Total score | Sum of ledger entries | Yes |
 | Solved challenge count | Count of solves not reversed | Yes |
-| Last solve time | Latest solve | Yes (used for tie-break) |
+| Time the final total was reached (`last_scoring_at`) | Latest scoring event that produced the current total | Yes (relative timing; supports tie-break) |
 | Per-challenge solve markers | Solves | Yes, per public visibility settings |
-| First-blood holders | First-blood records | Yes |
-| University | Registration | Per D-13 |
+| First-blood holders | First-blood records | Yes, where relevant |
+| University | Registration | Yes, unless the competitor opts out |
+| Solve order / relative event timing | Solves | Yes, where relevant |
 
-Never included: email, university registration number, uploaded documents, submission attempts of other competitors, session or account identifiers.
+Never included: email, password, student ID/registration number, uploaded documents, IP addresses, session information, audit records, submission attempts of other competitors, flag guesses or submission contents.
 
-## 2. Ranking rules
+### 1.1 Public-listing opt-out (D-13 accepted)
 
-Ranking is derived, ordered by:
+- Competitors may opt out of public leaderboard listing entirely (profile preference).
+- An opted-out competitor is excluded from the public leaderboard and public solve feed, remains visible to authorised administrators, and continues to count in internal scoring and competition records. The competitor does not lose points or competition standing.
+- **Public rank presentation:** public ranks are computed over publicly listed competitors only and are consecutive (1..n). An opted-out competitor creates no gap, no placeholder and no explanatory marker; absence never reveals identity or participation. Internal standings (administrators, results records) include everyone with an internal rank.
+- Guests and unauthenticated visitors receive only permitted public leaderboard information (same allow-list as competitors).
 
-1. Total score, descending.
-2. **Tie-break: not decided (D-04).** The register lists the candidate rules.
+## 2. Ranking rules (D-04 accepted)
 
-Candidate tie-break rules, for the owner to approve:
+Deterministic order:
 
-| Option | Rule | Effect |
-|---|---|---|
-| A | Earlier time of the competitor's last scoring event wins | Most common in CTF; rewards reaching a score sooner |
-| B | Earlier time of first solve wins | Rewards starting strong |
-| C | Fewer attempts to reach the score wins | Rewards precision; needs attempt data and can be gamed by not submitting |
-| D | Shared rank for equal scores | Simplest and most defensible; produces duplicate ranks |
+1. **Higher total points.**
+2. **Higher number of solves.**
+3. **Earlier time at which the competitor reached their final total score** (the timestamp of the last scoring event that produced the current total, `last_scoring_at`).
 
-**Recommendation:** Option A. It is standard, needs no extra data, is easy to explain, and is stable when a competitor's score does not change. It must be published before the competition opens.
+Rules:
 
-The ranking function must be deterministic: two competitors can never receive the same rank unless the chosen rule explicitly allows shared ranks.
+- No additional tie-break is introduced without explicit owner approval.
+- The rule is published before the competition opens and is applied identically on every rebuild and in the results snapshot.
+- Ranking inputs (total, solve count, `last_scoring_at`) are stored in the projection; the ranking function is pure and unit-tested.
+- The ranking function must be deterministic: never rely on database row order.
 
 ## 3. Projection model
 
@@ -49,7 +54,7 @@ The ranking function must be deterministic: two competitors can never receive th
 | Cached projection | A `LeaderboardEntry` row per competitor, refreshed on each scoring event | Normal case |
 | Snapshot | Immutable results record at publication | Final results |
 
-The projection must be **rebuildable at any time** from the ledger, solves and first blood. A rebuild is an administrative action and writes an audit entry.
+The projection must be **rebuildable at any time** from the ledger, solves and first blood. A rebuild is an administrative action (`leaderboard.manage`) and writes an audit entry.
 
 ```mermaid
 flowchart LR
@@ -63,7 +68,7 @@ flowchart LR
 
 Rules:
 
-- Refresh the projection inside the same transaction as the scoring change, or immediately after commit with a retry-safe worker. Never leave the board stale for a live solve without a bounded refresh guarantee.
+- Refresh the projection inside the same transaction as the scoring change by the caller (`submissions` for solves; the administration adjustment workflow for corrections). Never leave the board stale for a live solve.
 - Never accept a rank or score from the client.
 - Never let a competitor write to the projection directly.
 
@@ -73,65 +78,72 @@ Rules:
 |---|---|
 | `DRAFT`, `SCHEDULED` | Nothing, or a placeholder if the event is announced |
 | `REGISTRATION_OPEN`, `REGISTRATION_CLOSED` | Participating competitor count if the event allows; no scores |
-| `ACTIVE` | Live standings |
-| `FROZEN` | Standings as of the freeze timestamp, clearly labelled |
-| `CLOSED` | Last published state; verification in progress notice |
-| `RESULTS_PUBLISHED` | Final, authoritative standings |
+| `ACTIVE` | Live standings (public and internal) |
+| `FROZEN` | Scoreboard freeze enabled (D-14): live leaderboard and live solve feed hidden from competitors and guests; administrators keep the live internal view; submissions and scoring continue |
+| `CLOSED` | Last state; verification in progress notice |
+| `RESULTS_PUBLISHED` | Final, authoritative standings from the snapshot |
 | `ARCHIVED` | Same as published; read-only |
 
-During `FROZEN`, new solves are still recorded and scored. They appear after the freeze is lifted or at results publication.
+`FROZEN` is distinct from `ARCHIVED`. During `FROZEN` (freeze enabled), submissions are accepted and scored normally until the actual close; results become visible when administrators publish them. A freeze never stops scoring or rejects valid submissions.
 
-## 5. Live updates
+## 5. Live updates (D-08 accepted)
 
-The transport is **not decided (D-08)**. The design must not depend on the choice.
+The transport is **API polling** for the first release. No WebSockets or real-time messaging infrastructure.
 
-| Option | Advantages | Disadvantages |
-|---|---|---|
-| Polling every N seconds | Simple, stateless, works through any proxy, easy to cache | Wasteful; a visible delay; load grows with spectators |
-| Server-sent events | One connection, ordered server push, simple client API | One-way only; connection limits per browser over HTTP/1.1; proxy buffering issues |
-| WebSockets | Bidirectional, low latency | More infrastructure, another auth path, reconnection and scaling complexity |
-| Hybrid: initial fetch + polling with backoff | Simple and resilient | Delay remains |
+Initial defaults:
 
-**Recommendation:** start with polling (5–15 seconds during `ACTIVE`, slower otherwise) and a short server cache. Move to SSE only if polling load becomes a real problem at the event. Add WebSockets only if a feature genuinely needs bidirectional traffic.
+| Client | Interval |
+|---|---|
+| Competitor updates (active) | ~5 seconds |
+| Guest updates (active) | ~10 seconds |
+| Hidden / inactive browser tab | ~30 seconds (pause when inactive) |
+| On failure | backoff before retrying |
 
-Requirements that hold regardless:
+- Cache appropriate responses; a short server-side cache (a few seconds) of the standings payload may be used if measured load requires it.
+- Polling hits the same authenticated, permission-filtered JSON endpoints.
+- The API contract is independent of polling so SSE can be considered later if measured requirements justify it. These defaults are adjustable after load testing.
+- On the competitor's own solve, refetch immediately.
+
+Requirements that hold regardless of transport:
 
 1. Live data is display only. A page reload always reproduces the same result from the server.
-2. Any push channel authenticates the same way as the API and applies the same role filtering.
+2. Any push channel (if added later) authenticates the same way as the API and applies the same role filtering.
 3. A push message carries no data the role could not fetch directly.
 4. The feed is truncated to a bounded number of recent events.
+5. Every non-administrator poll respects the D-14 freeze and the D-13 opt-out.
 
 ## 6. Solve activity feed
 
-A separate public feed, also role-filtered:
+A separate public feed, role-filtered and subject to D-13 and D-14:
 
 | Field | Notes |
 |---|---|
-| Competitor display name | Per D-13 |
+| Competitor display name | Public unless opted out (D-13) |
+| University | Public unless opted out (D-13) |
 | Challenge name and category | Public metadata |
-| Time of solve | Relative time in the UI, absolute in the API |
+| Solve order and relative time | Shown; absolute time in the API |
 | First-blood marker | Shown on the first solve of a challenge |
 
-Guests may see the feed. It must not leak description text, hint text or flags.
+Guests may see the feed, except during an enabled freeze (D-14) when the live solve feed is hidden from competitors and guests. The feed never leaks description text, hint text or flags, and never lists an opted-out competitor.
 
 ## 7. Final results
 
 At `RESULTS_PUBLISHED`:
 
 1. Run the ledger consistency checks.
-2. Apply the approved tie-break rule, re-ranking the final order.
+2. Apply the D-04 ranking rule and re-ranking the final order.
 3. Create an immutable `ResultsSnapshot` containing standings, per-challenge solve counts, first-blood records and a publication timestamp.
 4. Mark the snapshot as the authoritative result for awards.
 5. Keep earlier snapshots, if any, for history.
 
-After publication, the standings displayed publicly come from the snapshot, not from the live projection. A correction requires reopening, a new audited correction, and a new snapshot.
+After publication, the standings displayed publicly come from the snapshot, not from the live projection. A correction requires reopening, a new audited correction (with the D-10 second-approval rule for post-publication adjustments) and a new snapshot.
 
 ## 8. Administrative operations
 
 | Operation | Permission | Notes |
 |---|---|---|
 | Recalculate projection | `leaderboard.manage` | Audit entry with the reason |
-| Hide a competitor from standings | `leaderboard.manage` | Temporary; the ledger is untouched; the reason is recorded |
+| Hide a competitor from public standings | `leaderboard.manage` | An audited administrative hide; the ledger is untouched; the reason is recorded. Competitor opt-out is a profile preference, not this action. |
 | Restore a hidden competitor | `leaderboard.manage` | Restores the previous state |
 | Disqualify a competitor | `scoring.adjust` + `leaderboard.manage` | Correction entry plus visibility change; both audited |
 | Publish results | `leaderboard.manage` | Requires passing consistency checks |
@@ -146,32 +158,37 @@ Hiding a competitor must be a first-class, audited state with a reason, not a fi
 | Many spectators polling | Short server-side cache (a few seconds) of the standings payload |
 | Large leaderboard | Paginate the API; show the top N on the dashboard with a full view |
 | Per-challenge matrix | Separate endpoint with pagination and category filters |
-| Database load | Index on `(event, total_score desc, last_solve_at asc)` |
+| Database load | Index on `(event, total_score desc, solved_count desc, last_scoring_at asc)` |
 
-A cached payload must be invalidated or refreshed on a scoring event; a stale board during a live competition is a visible fairness problem.
+A cached payload must be invalidated or refreshed on a scoring event; a stale board during a live competition is a visible fairness problem. Cached payloads are still role-filtered and respect D-13 and D-14.
 
 ## 10. Edge cases
 
 | Case | Behaviour |
 |---|---|
-| Competitor with zero solves | Listed with 0 points, ranked last, unless the event hides non-solvers |
-| Tied scores | Resolved by the approved rule; never by database row order |
+| Competitor with zero solves | Listed with 0 points and ranked last among listed competitors, unless the event hides non-solvers |
+| Opted-out competitor | Absent from public standings and public feed; internal standings include them; public ranks remain consecutive with no gap |
+| Tied scores | Resolved by D-04 (points → solves → earlier time the final total was reached); never by database row order |
 | A competitor is disqualified after publication | Reopen, correct, re-publish; both snapshots retained |
 | A challenge is removed after solves exist | Solves remain in history; display may mark the challenge as retired |
 | Projection is stale after a crash | Rebuild on startup or by admin action; the ledger is unaffected |
-| Two competitors solve in the same second | Rank order determined by the tie-break rule, using timestamps with sufficient precision |
+| Two competitors solve in the same second | Rank order determined by D-04 using timestamps with sufficient precision |
+| Freeze enabled and a solve arrives | Accepted, scored and reflected in the administrators' live view; public board/feed remain hidden until publication |
 
-## Open decisions
+## Accepted decisions
 
-| ID | Topic |
-|---|---|
-| D-04 | Tie-breaking rules |
-| D-08 | Real-time transport |
-| D-13 | Public display of names and profile data |
+| ID | Topic | Status |
+|---|---|---|
+| D-04 | Ranking: total points → number of solves → earlier time final total was reached | Accepted |
+| D-08 | Polling with documented defaults and backoff; API transport-independent | Accepted |
+| D-13 | Display name + university; genuine public-listing opt-out; public ranks over listed competitors | Accepted |
+| D-14 | Optional scoreboard freeze, default OFF; hides live board/feed; submissions and scoring continue | Accepted |
+
+No open decision applies to this module.
 
 ## Related documents
 
 - [Scoring and first blood](SCORING_AND_FIRST_BLOOD.md)
 - [Competition lifecycle](../product/COMPETITION_LIFECYCLE.md)
 - [Access control](../security/ACCESS_CONTROL.md)
-- [API architecture](../architecture/API_ARCHITECTURE.md) §4.9
+- [LEADERBOARD_FLOW.md](../workflows/LEADERBOARD_FLOW.md)

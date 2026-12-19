@@ -5,6 +5,7 @@ from apps.registrations import views
 urlpatterns = [
     path("events/<slug:slug>/registration-options/", views.RegistrationOptionsView.as_view(), name="event-registration-options"),
     path("dashboard/", views.DashboardView.as_view(), name="participant-dashboard"),
+    path("events/<slug:slug>/workspace/", views.CompetitionWorkspaceView.as_view(), name="competition-workspace"),
     path("onboarding/complete/", views.OnboardingCompleteView.as_view(), name="onboarding-complete"),
     path("onboarding/replay/", views.OnboardingReplayView.as_view(), name="onboarding-replay"),
     path("competition/public/", views.PublicCompetitionView.as_view(), name="competition-public"),

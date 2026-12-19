@@ -582,3 +582,90 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
         self.assertNotIn("flag{secret_archive}", dumped)
         self.assertNotIn("handout.png", dumped)
         self.assertNotIn("flag_hash", dumped)
+
+    def test_workspace_and_event_scoped_challenge_access(self):
+        challenge_id = self.create_challenge_api()
+        self.publish_challenge(challenge_id)
+        player_client = self.participant_client(self.competitor)
+
+        workspace = player_client.get(f"/api/v1/events/{self.event.slug}/workspace/")
+        self.assertEqual(workspace.status_code, 200, workspace.content)
+        payload = workspace.json()
+        self.assertTrue(payload["workspace_access"])
+        self.assertEqual(payload["event"]["slug"], self.event.slug)
+        self.assertTrue(payload["challenges"]["available"])
+        self.assertEqual([item["id"] for item in payload["challenges"]["items"]], [challenge_id])
+        self.assertIsNotNone(payload["progress"])
+        self.assertEqual(payload["progress"]["total_score"], 0)
+
+        guest_client = self.participant_client(self.guest)
+        guest_workspace = guest_client.get(f"/api/v1/events/{self.event.slug}/workspace/")
+        self.assertEqual(guest_workspace.status_code, 200, guest_workspace.content)
+        guest_payload = guest_workspace.json()
+        self.assertTrue(guest_payload["workspace_access"])
+        self.assertFalse(guest_payload["challenges"]["available"])
+        self.assertEqual(guest_payload["challenges"]["items"], [])
+        self.assertEqual(len(guest_payload["challenges"]["metadata"]), 1)
+        self.assertEqual(guest_payload["submission_history"], [])
+
+        pending = self.make_participant("pending@example.ac.tz", category="COMPETITOR", university=self.kiut, registration_number="REG/009")
+        pending.username = "pending_player"
+        pending.save(update_fields=["username"])
+        Registration.objects.create(
+            event=self.event,
+            user=pending,
+            university=self.kiut,
+            audience="COMPETITOR",
+            status=RegistrationStatus.UNDER_REVIEW,
+            registration_number="REG/009",
+            registration_number_normalized="REG/009",
+        )
+        pending_workspace = self.participant_client(pending).get(f"/api/v1/events/{self.event.slug}/workspace/")
+        self.assertEqual(pending_workspace.status_code, 200, pending_workspace.content)
+        self.assertFalse(pending_workspace.json()["workspace_access"])
+        self.assertEqual(pending_workspace.json()["challenges"]["items"], [])
+
+        # A user approved only for another competition cannot access this event's challenges or submit its flags.
+        other_event = self.make_event(state=Event.State.ACTIVE, slug="second-event")
+        other_event.starts_at = timezone.now() - timedelta(hours=1)
+        other_event.ends_at = timezone.now() + timedelta(hours=5)
+        other_event.save()
+        self.allocate(other_event, self.kiut, competitor_limit=5, guest_limit=5)
+        other = self.make_participant("other@example.ac.tz", category="COMPETITOR", university=self.kiut, registration_number="REG/OTHER")
+        other.username = "other_player"
+        other.save(update_fields=["username"])
+        Registration.objects.create(
+            event=other_event,
+            user=other,
+            university=self.kiut,
+            audience="COMPETITOR",
+            status=RegistrationStatus.APPROVED,
+            registration_number="REG/OTHER",
+            registration_number_normalized="REG/OTHER",
+        )
+        other_client = self.participant_client(other)
+        self.assertEqual(other_client.get(f"/api/v1/competition/challenges/{challenge_id}/").status_code, 403)
+        self.assertEqual(
+            other_client.get(f"/api/v1/competition/challenges/?event={self.event.slug}").status_code,
+            403,
+        )
+        self.assertEqual(
+            player_client.get(f"/api/v1/competition/challenges/?event={other_event.slug}").status_code,
+            403,
+        )
+        submit = other_client.post(
+            "/api/v1/competition/submissions/",
+            {"challenge_id": challenge_id, "flag": "flag{test_flag}"},
+            format="json",
+            HTTP_X_CSRFTOKEN=self.csrf_token(other_client),
+        )
+        self.assertEqual(submit.status_code, 403)
+        other_workspace = other_client.get(f"/api/v1/events/{self.event.slug}/workspace/")
+        self.assertEqual(other_workspace.status_code, 200)
+        self.assertFalse(other_workspace.json()["workspace_access"])
+        self.assertEqual(other_workspace.json()["challenges"]["items"], [])
+        self.assertNotIn("flag{test_flag}", other_workspace.content.decode())
+
+        # Draft events do not expose a workspace.
+        draft = self.make_event(state=Event.State.DRAFT, slug="draft-event")
+        self.assertEqual(player_client.get(f"/api/v1/events/{draft.slug}/workspace/").status_code, 404)

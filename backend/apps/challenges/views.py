@@ -14,16 +14,16 @@ from common.exceptions import ApiError
 from common.permissions import RequiresAnyAdminAccess, SessionAccount, SecureAPIView, require_permission
 
 
-def _eligible(user):
+def _eligible(user, event=None):
     if participant_role(user) != "CHALLENGER":
         raise ApiError("FORBIDDEN", "This area is only available to challengers.", 403)
-    registration = (
-        user.event_registrations.select_related("event")
-        .filter(status=RegistrationStatus.APPROVED)
-        .order_by("-submitted_at", "-id")
-        .first()
-    )
+    queryset = user.event_registrations.select_related("event").filter(status=RegistrationStatus.APPROVED)
+    if event is not None:
+        queryset = queryset.filter(event=event)
+    registration = queryset.order_by("-submitted_at", "-id").first()
     if registration is None or user.account_status != "ACTIVE":
+        if event is not None:
+            raise ApiError("FORBIDDEN", "Your registration must be approved for this competition before you can access challenges.", 403)
         raise ApiError("FORBIDDEN", "Your registration must be approved before you can access challenges.", 403)
     return registration
 
@@ -43,11 +43,17 @@ class ChallengesView(SecureAPIView):
     permission_classes = [IsAuthenticated, SessionAccount]
 
     def get(self, request):
-        registration = _eligible(request.user)
+        event = None
+        event_slug = request.query_params.get("event")
+        if event_slug:
+            event = Event.objects.filter(slug=event_slug).first()
+            if event is None or event.state == Event.State.DRAFT:
+                raise ApiError("NOT_FOUND", "Event not found.", 404)
+        registration = _eligible(request.user, event=event)
         event = registration.event
         if event.state not in (Event.State.ACTIVE, Event.State.FROZEN):
             return Response({"available": False, "message": "The challenges will become available when the competition begins.", "challenges": []})
-        _, challenges = services.released_challenges_for_user(request.user)
+        _, challenges = services.released_challenges_for_user(request.user, event=event)
         return Response(
             {
                 "available": True,

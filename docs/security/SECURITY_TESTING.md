@@ -99,7 +99,12 @@ These protect the product boundary. They are mandatory.
 | SI-07 | Duplicate award attempt | Prevented by the unique constraint |
 | SI-08 | Ledger has no update or delete path | Code-level assertion and API-level refusal |
 | SI-09 | Consistency check detects a deliberately corrupted projection | Check fails and blocks publication |
-| SI-10 | Dynamic value (once D-03 is decided) | Deterministic for a given solve count |
+| SI-10 | Dynamic value (D-03 accepted) | Deterministic for a given solve count; logarithmic decay formula in ADR-006 |
+| SI-11 | Formula boundaries (`solve_count_before` = 0, 1, `decay_span`-1, `decay_span`, `decay_span`+1; `minimum_points = initial_points`; `decay_span = 1`; rounding; invalid parameters refused) | Expected values match the documented formula; value never below `minimum_points` or above `initial_points` |
+| SI-12 | Frozen awards | Later solves and rule changes do not change an existing ledger entry; exceptional retroactive change creates a separate audited `RULE_REVALUATION` entry |
+| SI-13 | Leaderboard tie-break (D-04) | Order is points → solves → earlier time final total reached; deterministic across rebuilds |
+| SI-14 | Score adjustment approval (D-10) | Adjustment over 10% of the current leader's score or after publication requires a second authorised approver; requester cannot approve own request; reason and audit required |
+| SI-15 | Free hints (D-06) | Hint access writes no ledger entry; guest refused; per-challenge limit enforced |
 
 ## 7. Concurrency tests
 
@@ -155,7 +160,8 @@ How to test: open separate transactions/connections in the test, not sequential 
 | TK-06 | Ticket QR payload contains no personal data | Assert on generation output |
 | TK-07 | Non-operator calls check-in | `403` |
 | TK-08 | Parallel check-ins | Exactly one success |
-| TK-09 | Reissued ticket: old reference invalid, new valid | Verified |
+| TK-09 | Reissued ticket: old reference invalid, new valid; `replacement_of_id` recorded; old revoked before insert | Verified |
+| TK-10 | Normal reissue of a checked-in ticket | Refused; correction requires Super Administrator authorization, mandatory reason, second approver and preserves the original check-in record |
 
 ## 11. API security tests
 
@@ -174,7 +180,7 @@ How to test: open separate transactions/connections in the test, not sequential 
 
 ## 12. Live challenge environment tests
 
-Required once live challenges exist (D-09):
+Live challenges are deferred and not part of the first release (D-09 accepted: static challenges only). LC tests apply only after a future approved live deployment:
 
 | ID | Test | Expected |
 |---|---|---|

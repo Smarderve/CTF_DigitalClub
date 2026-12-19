@@ -86,7 +86,7 @@ flowchart TD
 ### Boundary notes
 
 - **Tickets** live in `registrations` because a ticket is a consequence of an approved registration, and its validity depends on that registration's status. This is a deliberate choice; see [TICKETS_AND_CHECK_IN.md](../modules/TICKETS_AND_CHECK_IN.md).
-- **Hints** live in `challenges` because they are challenge content, while hint *unlock rules* are configuration on the challenge and event.
+- **Hints** live in `challenges` because they are challenge content. Hints are free in the first release, with an optional per-challenge access limit (D-06).
 - **Leaderboard** is a projection over `scoring`. It must be rebuildable from the ledger at any time. If the projection and the ledger disagree, the ledger wins.
 - **`administration`** is thin by design. It wires permissions and composes service calls; it must not become a second home for business rules.
 
@@ -194,16 +194,17 @@ Django's built-in admin is convenient but broad. If enabled:
 - Do not register models that expose flags, identity documents, or session data in list views.
 - Do not use it as the primary administrative product. The documented administrative modules are the product surface.
 
-## 12. Explicitly undecided
+## 12. Decision status and implementation open items
 
-| Topic | Reference |
+| Topic | Status |
 |---|---|
-| Session cookie vs token authentication | D-02 |
-| Dynamic scoring formula | D-03 |
-| Scoreboard freeze usage | FR-EVENT-05 |
-| Live challenge provisioning and isolation | D-09 |
-| Whether Redis or Celery are introduced | [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md) §6 |
+| Server-side session cookie authentication with CSRF | Resolved — D-02 accepted |
+| Dynamic scoring formula | Resolved — D-03 accepted: fixed and logarithmic decay, frozen awards, formula in ADR-006 |
+| Scoreboard freeze | Resolved — D-14 accepted: optional per event, default OFF; hides public live leaderboard and live solve feed; submissions continue |
+| Live challenge provisioning and isolation | Resolved — D-09 accepted: static challenges only in the first release; live targets deferred |
+| Whether Redis or Celery are introduced | Engineering choice, only with a documented need ([SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md) §6) |
 | Flag storage form (hashed vs plaintext-at-rest with strict access) | To be confirmed at implementation |
+| Registration of a person without a university | Open owner decision D-16 |
 
 ## Related documents
 

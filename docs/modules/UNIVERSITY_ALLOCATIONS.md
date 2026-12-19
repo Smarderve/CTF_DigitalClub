@@ -69,15 +69,20 @@ Rules:
 
 It is correct under any isolation level because the row write serialises the concurrent updates, and it avoids an extra round trip. `SELECT ... FOR UPDATE` on the same row is equally correct and may be used when the following logic needs the current values.
 
-## 5. Reservation lifecycle
+## 5. Reservation lifecycle (D-07 accepted)
 
 | Step | Counter effect |
 |---|---|
 | Application submitted and capacity reserved | `+1` |
 | Application approved | no change (still held) |
-| Application rejected or cancelled or expired | `-1` |
-| Approved competitor cancels | `-1` |
+| Application rejected or cancelled before approval | `-1` (released immediately, same transaction) |
+| Stale `SLOT_RESERVED` / `UNDER_REVIEW` expires (72-hour default review window) | `-1` (released automatically by the expiry job) |
+| Approved cancellation before the event starts | `-1` (slot released and ticket revoked in the same transaction) |
+| Approved cancellation after the event starts | no change (ticket revoked, slot not reallocated during play) |
+| Administrator extends the review window | no change (bounded 48-hour extension, reasoned and audited) |
 | Allocation limit lowered by an administrator | validated against `reserved` |
+
+A released slot is available to another eligible applicant. Reapplication is allowed while registration remains open, subject to capacity. The expiry job is `release_stale_reservations`; see [REGISTRATION_AND_VERIFICATION.md](REGISTRATION_AND_VERIFICATION.md) §6.1–6.2.
 
 ## 6. Full-capacity behaviour
 
@@ -99,7 +104,7 @@ flowchart TD
 | Situation | Message content |
 |---|---|
 | Competitor full, guest available | Name the university, state that competitor places are full, offer the guest option, state the guest limit if finite |
-| Both full | Name the university, state that all places are full, give the contact route, invite the applicant to retry if places are released (D-07 governs release) |
+| Both full | Name the university, state that all places are full, give the contact route, invite the applicant to retry while registration is open because released slots become available again (D-07) |
 | University not configured | Do not offer it in the form |
 
 Silent failure is not acceptable. The user must always know why they were not admitted.
@@ -148,7 +153,8 @@ To limit abuse, the public capacity endpoint is rate limited and does not expose
 | A university is deactivated while applications exist | Refused; deactivation requires zero reservations. |
 | An applicant selects a university that was removed from the event | Validation error on submit; the form's list is refreshed. |
 | Unlimited guest capacity | Reservation still records the increment for reporting, but never blocks. A separate abuse control applies (rate limits, account verification). |
-| A seat is released by expiry during an administrator's review | The reviewer is told the reservation lapsed before the decision is applied. The decision endpoint re-checks the reservation. |
+| A seat is released by expiry during an administrator's review | The reviewer is told the reservation lapsed before the decision is applied. The decision endpoint re-checks the reservation; an administrator may grant the bounded 48-hour extension only before expiry, with a reason and audit entry. |
+| A reservation is past the 72-hour window without a decision | The expiry job moves it to `EXPIRED`, releases the slot atomically, revokes any active ticket and notifies the applicant. |
 | Duplicate competitor registration number for the same university and event | Rejected by a unique constraint, with a clear message. |
 
 ## 10. Reporting

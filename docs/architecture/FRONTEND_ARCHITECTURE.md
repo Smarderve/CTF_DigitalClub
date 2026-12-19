@@ -119,7 +119,7 @@ flowchart TD
 - A role guard decides which area a user lands in, but the API is what actually refuses requests.
 - A `403` from any request shows a clear denied state; it never falls back to cached data from another role.
 - After logout, clear cached server state and in-flight requests.
-- A `401` triggers one re-authentication attempt (if a refresh mechanism exists), then a redirect to login.
+- A `401` clears cached server state and redirects to login with `next` set to the current path.
 
 ## 6. Role-specific interfaces
 
@@ -127,7 +127,7 @@ flowchart TD
 
 - Dashboard with own score, rank, solved count, recent solves, announcements.
 - Catalogue showing categories, challenge cards with difficulty, points (server value), solve count and own solve marker.
-- Challenge detail with description, attachments, hint unlock controls, and the submit form.
+- Challenge detail with description, attachments, free hint access controls (within the per-challenge limit, D-06), and the submit form.
 - Submission feedback that distinguishes: correct, already solved, incorrect, competition closed, not eligible, rate limited.
 - Personal activity and score breakdown that matches the server ledger view.
 
@@ -135,7 +135,7 @@ flowchart TD
 
 The guest experience must be deliberately complete as a spectator product:
 
-- Live leaderboard and solve feed.
+- Live leaderboard and solve feed, unless scoreboard freeze is enabled for the event (D-14): then a clear "scoreboard frozen" state replaces them until results are published.
 - Challenge grid with public metadata and solve statistics.
 - First-blood highlights.
 - Announcements.
@@ -149,7 +149,8 @@ It must **not** request or render description text, hint text, attachment links 
 - Registration review: documents, applicant data, decision with reason.
 - Universities and allocations: occupancy versus quota, edit with validation.
 - Challenges: authoring, file upload, flag configuration, publish/availability controls.
-- Scoring: ledger drill-down, correction form with mandatory reason.
+- Scoring: ledger drill-down, correction form with mandatory reason; requests over 10% of the current leader's score or after results publication show the second-approval step (D-10).
+- Event controls: scoreboard freeze on/off (D-14, default OFF) with confirmation and reason.
 - Check-in: large-target, fast ticket validation suited to a phone at the venue.
 - Audit: filtered, read-only log.
 
@@ -168,11 +169,11 @@ Additional states for competition UI: "not started", "closed", "scoreboard froze
 
 ## 8. Live updates
 
-The transport is undecided (D-08). Design the UI so the transport can change:
+The transport is polling only in the first release (D-08 accepted). Design the UI so the transport can change:
 
 - Leaderboard and solve feed read from a data hook with a single refresh entry point.
-- Implement polling first (simple, robust, no server push requirement).
-- If server-sent events or WebSockets are later approved, replace the transport inside the hook, not across components.
+- Polling defaults: competitor updates about every 5 seconds, guest updates about every 10 seconds, hidden or inactive tabs about every 30 seconds, with backoff when requests fail and caching of appropriate responses.
+- Keep components independent of polling so Server-Sent Events can be added later if measured need exists; WebSockets are not required.
 - Live data is advisory for display. A page reload must always produce the same result from the server.
 
 ## 9. Responsiveness and accessibility
@@ -188,11 +189,12 @@ The transport is undecided (D-08). Design the UI so the transport can change:
 | Forbidden | Why |
 |---|---|
 | Flags, expected answers, answer prefixes beyond what is published | Secrets belong to the server |
-| A scoring formula implementation | Scoring is server-side (D-03 pending) |
+| A scoring formula implementation | Scoring is server-side (D-03 accepted; authoritative formula in ADR-006) |
 | A client-side "is admin" decision used as protection | Authorisation is server-side |
 | A capacity or quota calculation used for admission decisions | Quotas are reserved on the server |
 | Stored personal data of other users | Privacy |
-| Long-lived tokens in `localStorage` without an approved decision | D-02 |
+| Session identifiers or authentication secrets in JavaScript-readable storage | D-02 accepted: server-side sessions in an `HttpOnly` cookie |
+| Rendering an opted-out competitor on the public leaderboard or live feed | D-13 accepted |
 
 ## Related documents
 

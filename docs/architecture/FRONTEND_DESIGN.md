@@ -2,7 +2,7 @@
 
 Detailed design of the standalone React + TypeScript single-page application. It extends [FRONTEND_ARCHITECTURE.md](FRONTEND_ARCHITECTURE.md) (principles, application areas, role-specific interfaces) with the concrete route tree, module structure, state and API-client design, authentication flow, live updates and test points.
 
-**Status:** proposed design. Nothing is implemented. The frontend is **not a security boundary**; every rule is enforced by the backend.
+**Status:** approved design reflecting decisions D-01 to D-15 (accepted 2026-12-15). Nothing is implemented. The frontend is **not a security boundary**; every rule is enforced by the backend.
 
 ---
 
@@ -15,8 +15,8 @@ Detailed design of the standalone React + TypeScript single-page application. It
 | Server state | A single data-fetching hook layer over the API client; no global store until a measured need exists | Proposed |
 | Forms | Feature-owned form components with field-level validation that mirrors the API contract; server errors are authoritative | Proposed |
 | Styling | Not prescribed. Functional requirements only; choose a consistent approach in the implementation phase. | Open |
-| Live updates | Polling through one refresh hook; transport abstracted (D-08) | D-08 |
-| Auth transport | Session cookie (preferred) handled by the API client (D-02) | D-02 |
+| Live updates | Polling through one refresh hook (D-08 accepted): ~5 s competitor, ~10 s guest, ~30 s hidden tab, backoff, cache; SSE later only on measured need | D-08 |
+| Auth transport | Django server-side session cookie (`HttpOnly`, `Secure`, `SameSite=Lax`) with CSRF token on state changes (D-02 accepted); no JWT or token in JavaScript storage | D-02 |
 
 No visual mockups or design system are created here. This document defines behaviour, structure and data contracts.
 
@@ -130,7 +130,7 @@ Rules:
 | Responsibility | Detail |
 |---|---|
 | Base URL | Configured by environment; requests use `/api/v1/...` |
-| Credentials | `credentials: "include"` if cookie authentication is approved (D-02) |
+| Credentials | `credentials: "include"` — Django server-side session cookie (D-02 accepted) |
 | CSRF | Read token from the CSRF cookie or a bootstrap endpoint; send `X-CSRFToken` on `POST`, `PATCH`, `PUT`, `DELETE` |
 | JSON handling | `Content-Type: application/json`, except multipart uploads |
 | Error parsing | Parse the server error envelope into `ApiError { status, code, message, details, requestId }` |
@@ -191,12 +191,14 @@ sequenceDiagram
 - On submit, the form sends the API payload; server field errors map back to fields.
 - Capacity feedback: before submit, a debounced call to the public capacity endpoint shows whether seats exist for the chosen university and audience. This is guidance only; the submit response decides.
 - Full competitor capacity: the response code `COMPETITOR_CAPACITY_FULL` carries a `guest_available` flag. The UI offers the guest path and carries over the entered data. `ALL_CAPACITY_FULL` shows the university, the full message and the KIUT Digital Club contact route.
-- Status page shows the registration state, verification state, decision and reason, and the next step.
+- Fields (D-05 accepted): competitor form shows full name, email, password, university, student ID or registration number, consent. Guest form shows full name, email, password, university, consent. No college/faculty, department, year of study, programme or phone field. An identity-document upload appears only when the event specifically requires it.
+- Status page shows the registration state, verification state, decision and reason, and the next step. It shows the review deadline (default 72 hours) and the reapply option when registration is still open (D-07).
+- A person without a university has no defined path yet (open decision D-16); do not add an option that the API does not support.
 
 ### 6.2 Competitor challenge and submission
 
 - Catalogue groups challenges by category, shows difficulty, server-provided points, solve count and own solve state.
-- Detail page: description, attachments (download through the API, no direct links), hints (locked/unlocked with unlock action), submit form.
+- Detail page: description, attachments (download through the API, no direct links), free hints (accessed state, optional per-challenge limit, D-06), submit form.
 - Attachment download: use an authenticated fetch to the attachment endpoint and save the returned blob. Do not put a direct file URL in an `href`.
 - Submit form accepts only the flag string. On submit it shows one of the outcome states: correct (with points awarded and new total from the response), first blood, already solved, incorrect, competition closed, not eligible, rate limited (with `Retry-After`).
 - After a correct solve the challenge list and own dashboard are refreshed from the server.
@@ -209,10 +211,12 @@ sequenceDiagram
 
 ### 6.4 Leaderboard and activity
 
-- Standings table: rank, display name, score, solved count, last solve; responsive (cards on narrow screens).
+- Standings table: rank, display name, university, score, solved count, first-blood indicator where relevant; responsive (cards on narrow screens). Ranking follows D-04 (points, solves, earlier time final total reached).
+- Public ranks are consecutive over publicly listed competitors only, with no gaps or placeholders for opted-out competitors (D-13). Never render email, registration number, documents or other identifiers.
 - Challenge matrix endpoint provides per-challenge solve markers with pagination.
-- Activity feed shows recent solves and first blood; polled through `usePolling` (interval per D-08).
-- Frozen and published states are labelled clearly ("Scoreboard frozen at …", "Final results").
+- Activity feed shows recent solves and first blood; polled through `usePolling` (intervals per D-08).
+- Account settings include the public leaderboard opt-out toggle (D-13) with a clear explanation: the competitor leaves the public leaderboard and live feed but keeps points and standing.
+- Event-state `FROZEN` and published results are labelled clearly ("Scoreboard frozen at …", "Final results"). Scoreboard freeze (D-14) is separate: when enabled, live standings and live solve feed show a clear "scoreboard frozen" state for competitors and guests until results are published.
 
 ### 6.5 Ticket
 
@@ -286,8 +290,8 @@ useLiveData({ key, fetch, intervalMs, enabled })
   → returns { data, lastUpdatedAt, isRefreshing, error }
 ```
 
-- Polling is the default implementation: interval 5–15 seconds during `ACTIVE`, slower otherwise, paused when the tab is hidden (`document.visibilityState`).
-- If SSE or WebSocket is later approved, only the hook implementation changes. Components use the same hook.
+- Polling is the only implementation in the first release (D-08 accepted): about 5 seconds for competitors, about 10 seconds for guests, about 30 seconds for hidden or inactive tabs (`document.visibilityState`); back off when requests fail; cache appropriate responses; avoid polling when the page is inactive.
+- Keep the hook interface independent of polling so Server-Sent Events can be added later if measured need exists; WebSockets are not required. Only the hook implementation changes.
 - Live data is display-only. A page reload always reproduces the same state from the server.
 - On a scoring event (for example the competitor's own solve), the affected queries are refetched immediately rather than waiting for the next poll.
 

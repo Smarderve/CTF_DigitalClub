@@ -1,23 +1,26 @@
 # Decision Register — KIUT Cyber CTF
 
-This register records every decision that affects the build. It separates what is confirmed from what is still open.
+This register records every decision that affects the build. It separates what is approved from what is still open.
 
-**Rule:** an agent recommendation is never a confirmed decision. A decision is `Confirmed` only when the project owner confirms it and this file records the date and the owner.
+**Rule:** an agent recommendation is never an approved decision. A decision is `ACCEPTED` only when the project owner approves it and this file records the date and the owner.
 
 **Status values**
 
 | Status | Meaning |
 |---|---|
-| `Confirmed` | Approved by the project owner. Treat as a requirement. |
+| `ACCEPTED` | Approved by the project owner. Treat as a requirement. |
 | `Open` | Not decided. Do not assume an answer. Build so that the answer can be applied without a rewrite. |
-| `Partially decided` | Some sub-questions are confirmed, others are open. The open parts are listed. |
+| `Partially decided` | Some sub-questions are approved, others are open. The open parts are listed. |
 
 **How to update this file**
 
-1. Set the status to `Confirmed`, add the decision date and the owner's name or role.
+1. Set the status to `ACCEPTED`, add the decision date and the owner's name or role.
 2. Copy the result into the affected documents (the register links to them).
 3. Remove the open-question row from the affected module documents.
 4. Do not delete the option analysis. It explains why the decision was made.
+5. Open a new `D-xx` ID for each new question that needs the owner.
+
+**Current state (2026-12-15):** the project owner approved all fifteen recommended decisions **D-01 to D-15**. They are `ACCEPTED` and form the authoritative architecture baseline. One new question, **D-16** (registration of a person without a university), is `Open`.
 
 ---
 
@@ -39,347 +42,221 @@ These are confirmed. They are not open for renegotiation by an agent. They come 
 | C-10 | A competitor cannot score twice for the same challenge; the database enforces this. | [DATABASE_DESIGN.md](../architecture/DATABASE_DESIGN.md) |
 | C-11 | First blood is tracked and accurate under concurrent correct submissions. | [SCORING_AND_FIRST_BLOOD.md](../modules/SCORING_AND_FIRST_BLOOD.md) |
 | C-12 | Guests must not retrieve challenge descriptions, hints, attachments, flags or submission endpoints. The backend enforces this. | [ACCESS_CONTROL.md](../security/ACCESS_CONTROL.md) |
-| C-13 | Challenges include static (files) and live (interactive targets) delivery models. | [CHALLENGE_ENGINE.md](../modules/CHALLENGE_ENGINE.md) |
+| C-13 | Challenges include static (files) and live (interactive targets) delivery models. The first release supports static challenges only; live delivery is kept extensible and deferred (D-09). | [CHALLENGE_ENGINE.md](../modules/CHALLENGE_ENGINE.md) |
 | C-14 | Approved attendees receive a unique QR ticket. The backend validates tickets; each ticket is checked in at most once. | [TICKETS_AND_CHECK_IN.md](../modules/TICKETS_AND_CHECK_IN.md) |
 | C-15 | The API is versioned under `/api/v1/`. | [API_ARCHITECTURE.md](../architecture/API_ARCHITECTURE.md) |
-| C-16 | Proposed backend applications: `accounts`, `events`, `universities`, `registrations`, `challenges`, `submissions`, `scoring`, `leaderboard`, `administration`, `audit`. | [BACKEND_ARCHITECTURE.md](../architecture/BACKEND_ARCHITECTURE.md) |
+| C-16 | Backend applications: `accounts`, `events`, `universities`, `registrations`, `challenges`, `submissions`, `scoring`, `leaderboard`, `administration`, `audit`. | [BACKEND_ARCHITECTURE.md](../architecture/BACKEND_ARCHITECTURE.md) |
 | C-17 | No application code, dependencies, models, migrations or deployments exist in this repository at this stage. | [../README.md](../../README.md) |
 
 ---
 
-## 2. Open decisions
+## 2. Approved decisions (D-01 to D-15)
 
-Summary first, then the detail for each.
+All fifteen decisions below are **ACCEPTED** by the project owner on 2026-12-15. The full decision statements and consequences are in [OWNER_DECISIONS.md](OWNER_DECISIONS.md) and in the linked ADRs. Detail entries follow the summary.
 
-| ID | Topic | Status | Recommended option (not approved) | ADR |
+| ID | Topic | Status | Approved option | ADR / owner document | Related modules |
+|---|---|---|---|---|---|
+| D-01 | CTF engine | **ACCEPTED** | Custom Django CTF engine in the modular monolith; no CTFd | [ADR-002](../decisions/ADR-002-CTF-ENGINE.md) | all |
+| D-02 | Authentication | **ACCEPTED** | Django server-side sessions with CSRF protection; MFA mandatory for every administrator | [ADR-003](../decisions/ADR-003-AUTHENTICATION.md) | `accounts` |
+| D-03 | Dynamic scoring | **ACCEPTED** | Hybrid fixed + logarithmic dynamic scoring with frozen awards; `RULE_REVALUATION` for exceptional retroactive change | [ADR-006](../decisions/ADR-006-DYNAMIC-SCORING.md) | `scoring`, `submissions` |
+| D-04 | Leaderboard tie-breaking | **ACCEPTED** | Total points → number of solves → earlier time the final total was reached | [LEADERBOARD.md](../modules/LEADERBOARD.md) §2 | `leaderboard` |
+| D-05 | Registration fields | **ACCEPTED** | Reduced fields (Option B): name, email, password, university, student ID/registration number (competitor only), consent; no college/faculty, department, year, programme or phone | [REGISTRATION_AND_VERIFICATION.md](../modules/REGISTRATION_AND_VERIFICATION.md) | `registrations`, `accounts` |
+| D-06 | Challenge hints | **ACCEPTED** | Free hints with configurable per-challenge access limits; no point deduction in the first release; guests have no access | [CHALLENGE_ENGINE.md](../modules/CHALLENGE_ENGINE.md) §8 | `challenges` |
+| D-07 | Registration slot reservation, expiry and cancellation | **ACCEPTED** | 72-hour review window; automatic expiry; release rules; 48-hour audited extension | [REGISTRATION_AND_VERIFICATION.md](../modules/REGISTRATION_AND_VERIFICATION.md), [UNIVERSITY_ALLOCATIONS.md](../modules/UNIVERSITY_ALLOCATIONS.md) | `registrations`, `universities` |
+| D-08 | Real-time updates | **ACCEPTED** | API polling for the first release (competitor ~5 s, guest ~10 s, hidden tab ~30 s, backoff) | [ADR-007](../decisions/ADR-007-REALTIME-UPDATES.md) | frontend, `leaderboard`, `events` |
+| D-09 | Live challenge isolation | **ACCEPTED** | Static challenges only for the first event; live targets deferred with isolation requirements | [ADR-009](../decisions/ADR-009-CHALLENGE-ISOLATION.md) | `challenges` |
+| D-10 | Administrative roles and permissions | **ACCEPTED** | Permission-code enforcement with eight named role bundles; two-person approval for sensitive score adjustments | [ADR-010](../decisions/ADR-010-ADMIN-PERMISSIONS.md) | `administration`, `accounts`, all admin areas |
+| D-11 | Ticket revocation and reissue | **ACCEPTED** | Revoke-first replacement; checked-in ticket correction only by explicit Super Administrator authorization, reason, second approver and full audit | [TICKETS_AND_CHECK_IN.md](../modules/TICKETS_AND_CHECK_IN.md) §11 | `registrations` |
+| D-12 | Challenge attachment retention and post-event access | **ACCEPTED** | Eligible competitors only while event is `ACTIVE`/`FROZEN`; removed from active storage at `ARCHIVED`; sanitized exports only | [ADR-008](../decisions/ADR-008-FILE-STORAGE.md) | `challenges`, storage |
+| D-13 | Public leaderboard privacy | **ACCEPTED** | Display name and university, with genuine public-listing opt-out; opted-out competitors are hidden without revealing participation | [LEADERBOARD.md](../modules/LEADERBOARD.md) §2, [DATA_PROTECTION.md](../security/DATA_PROTECTION.md) | `leaderboard`, `accounts` |
+| D-14 | Scoreboard freeze | **ACCEPTED** | Optional event-level freeze, default OFF; freeze hides live board and live solve feed from competitors and guests; submissions and scoring continue | [COMPETITION_LIFECYCLE.md](../product/COMPETITION_LIFECYCLE.md) §6 | `events`, `leaderboard` |
+| D-15 | Data retention | **ACCEPTED** | Short document-retention policy (Option B) with the retention table below | [DATA_PROTECTION.md](../security/DATA_PROTECTION.md) §6 | `registrations`, `audit`, `submissions`, storage |
+
+Architecture decision records for all technical choices are in [docs/decisions/](../decisions/). ADRs linked to D-01 to D-15 are `Accepted`. An ADR never changes a decision status by itself.
+
+### D-01 — CTF engine architecture — ACCEPTED
+
+- **Approved option:** custom Django CTF engine (Option A).
+- **Decision statement:** build the CTF functionality directly in the project's Django modular monolith. Events, competitors, guests, administrators, registrations, challenges, attachments, flags, hints, submissions, scoring, leaderboards, tickets, check-in and audit records share one identity model and one authoritative data model. Do not introduce CTFd as a separate engine or external synchronisation dependency. Keep the architecture modular; do not put all business logic in one application.
+- **Rationale:** one source of truth, one permission and authorisation model, one transaction can protect solve, score ledger and first blood together, and the project owns its implementation and testing.
+- **Consequences:** the team builds and tests the CTF core itself; the ten Django applications keep their boundaries; reference platforms are UX references only.
+- **Related:** [ADR-002](../decisions/ADR-002-CTF-ENGINE.md), all modules.
+
+### D-02 — Authentication architecture — ACCEPTED
+
+- **Approved option:** Django server-side sessions with CSRF protection (Option A).
+- **Decision statement:** use server-managed sessions, not browser-accessible JWT authentication. Controls: `HttpOnly` session cookies; `Secure` in production; `SameSite=Lax` or stricter where compatible; CSRF protection on every state-changing request; session rotation after login and privilege changes; session invalidation after logout and password change; idle and absolute session expiry; login throttling; generic authentication errors that do not expose account existence; MFA mandatory for every administrator account; prefer same-site frontend and API deployment. Never expose session identifiers or authentication secrets to frontend JavaScript.
+- **Consequences:** token-based auth classes are not used for the browser; CSRF handling is a required control; session store is database-backed; admin login requires a second factor.
+- **Related:** [ADR-003](../decisions/ADR-003-AUTHENTICATION.md), `accounts`, [AUTHENTICATION_DESIGN.md](../security/AUTHENTICATION_DESIGN.md), [API_SPECIFICATION.md](../api/API_SPECIFICATION.md).
+
+### D-03 — Dynamic scoring — ACCEPTED
+
+- **Approved option:** hybrid fixed and logarithmic dynamic scoring, with frozen awards (Option B).
+- **Decision statement:** fixed challenges keep a constant value. Dynamic challenges use a deterministic logarithmic decay between `initial_points` and `minimum_points`, computed from the solve count before the solve. The awarded points and scoring context are stored in an immutable ledger entry. Future solves never change past awards; later rule changes never silently rewrite historical awards. Exceptional retroactive revaluation creates a separate auditable `RULE_REVALUATION` ledger entry.
+- **Formula (deterministic, documented):**
+
+  ```text
+  solve_count_before = number of valid, non-voided solves for the challenge before this solve
+  decay_span         = configured integer >= 1 (solve count at which the value reaches minimum_points)
+
+  value = initial_points                                                         if solve_count_before = 0
+  value = initial_points - (initial_points - minimum_points)
+          * ln(1 + solve_count_before) / ln(1 + decay_span)                      if 0 < solve_count_before < decay_span
+  value = minimum_points                                                         if solve_count_before >= decay_span
+
+  awarded_points = max(minimum_points, min(initial_points, round_half_up(value)))
+  ```
+
+  Parameters: `initial_points` (> 0), `minimum_points` (0 ≤ minimum ≤ initial), `decay_span` (integer ≥ 1), `strategy_key = logarithmic_decay`. `ln` is the natural logarithm, evaluated with fixed-precision `Decimal` arithmetic (28 significant digits) and rounded half-up to the nearest integer. The formula is monotone non-increasing. The first solver (`solve_count_before = 0`) receives `initial_points`; from `decay_span` solvers onward the value is `minimum_points`. The previous quadratic formula in ADR-006 was not a logarithmic model and is replaced by this formula.
+- **Stored context:** every solve ledger entry stores mode, `initial_points`, `minimum_points`, `decay_span`, `solve_count_before`, computed value and rule identifier/version in `scoring_context`.
+- **Concurrency and transactions:** the solve, ledger entry, first blood and leaderboard refresh happen in one transaction; duplicate solve is prevented by the unique constraint on `(challenge_id, user_id)`; an optional challenge row lock is taken by `submissions` through `challenges.lock_for_submission()`.
+- **Tests:** unit tests cover `solve_count_before = 0`, `1`, `decay_span - 1`, `decay_span`, `decay_span + 1`, `minimum_points = initial_points`, `decay_span = 1`, rounding boundaries and invalid parameters; the ledger consistency check runs before results publication.
+- **Related:** [ADR-006](../decisions/ADR-006-DYNAMIC-SCORING.md), [ADR-005](../decisions/ADR-005-SCORING-ARCHITECTURE.md), [SCORING_AND_FIRST_BLOOD.md](../modules/SCORING_AND_FIRST_BLOOD.md).
+
+### D-04 — Leaderboard tie-breaking — ACCEPTED
+
+- **Approved option:** total points → number of solves → earlier time the competitor reached their final total score (Option B).
+- **Decision statement:** ranking order is deterministic and consistent: (1) higher total points; (2) higher number of solves; (3) earlier time at which the competitor reached their final total score (the timestamp of the last scoring event that produced the current total). No additional tie-break rule is introduced without explicit owner approval. The policy is published before the competition.
+- **Consequences:** ranking inputs (total, solves, `last_scoring_at`) are stored in the projection and recomputed deterministically; the rule is applied identically in live ranking and in the results snapshot.
+- **Related:** [LEADERBOARD.md](../modules/LEADERBOARD.md) §2, [LEADERBOARD_FLOW.md](../workflows/LEADERBOARD_FLOW.md).
+
+### D-05 — Registration information and data minimization — ACCEPTED
+
+- **Approved option:** reduced registration fields (Option B).
+- **Decision statement:**
+  - Competitor registration collects: full name, email address, password, university, student ID or registration number, and required consent.
+  - Guest registration collects: full name, email address, password, university, and required consent.
+  - Do not collect by default: college or faculty, department, year of study, academic programme, phone number.
+  - Identity documents may be requested only when an event specifically requires them.
+- **Consequences:** request validation, data dictionary, models, API examples, privacy documentation and admin verification screens use the reduced list. How a person without a university registers is **not defined** and is tracked as open decision **D-16**.
+- **Related:** [REGISTRATION_AND_VERIFICATION.md](../modules/REGISTRATION_AND_VERIFICATION.md) §2–§3, [DATA_DICTIONARY.md](../database/DATA_DICTIONARY.md) §4.1, [API_SPECIFICATION.md](../api/API_SPECIFICATION.md).
+
+### D-06 — Challenge hints — ACCEPTED
+
+- **Approved option:** free hints with configurable access limits (Option A).
+- **Decision statement:** in the first release hints do not deduct points; eligible competitors may access hints; guests cannot access hints; administrators can configure and release hints (`hint.manage`); per-challenge hint access limits may be configured; hint access is authorised server-side. The data model may stay extensible for future paid or point-deducted hints, but no such functionality is enabled in the first release.
+- **Consequences:** no `HINT` ledger entry is written in the first release; the future hint-cost path stays closed (not enabled). Hint access is recorded per competitor and hint.
+- **Related:** [CHALLENGE_ENGINE.md](../modules/CHALLENGE_ENGINE.md) §8, [CHALLENGE_ACCESS_FLOW.md](../workflows/CHALLENGE_ACCESS_FLOW.md).
+
+### D-07 — Registration slot reservation, expiry and cancellation — ACCEPTED
+
+- **Approved option:** 72-hour review window with automatic expiry (Option A).
+- **Decision statement:**
+  - On submission, capacity is checked and a slot is reserved atomically; the application enters verification/review. An authorised administrator approves or rejects it and the applicant is notified. The default review window is 72 hours.
+  - Stale `SLOT_RESERVED` and `UNDER_REVIEW` reservations expire automatically and the slot is released.
+  - Applicant cancellation before approval: release the slot immediately. Rejection: release immediately. Expiry: release automatically. Approved cancellation before the event starts: release the slot and revoke its ticket. Cancellation after the event starts: revoke the ticket but do not reallocate the slot.
+  - A released slot is available to another eligible applicant. Reapplication is allowed while registration remains open, subject to capacity.
+  - Administrator extensions are explicitly authorised, reason-recorded and audited, using a bounded 48-hour extension for exceptional verification delays.
+  - Slot allocation and release are atomic; oversubscription under concurrent registration requests is prevented by the conditional update and the constraint backstop.
+- **Consequences:** a scheduled expiry job (`release_stale_reservations`) is required; registration states include `EXPIRED`; notifications cover expiry; tests cover concurrency, expiry and release.
+- **Related:** [UNIVERSITY_ALLOCATIONS.md](../modules/UNIVERSITY_ALLOCATIONS.md), [REGISTRATION_ARCHITECTURE.md](../workflows/REGISTRATION_ARCHITECTURE.md), [DATA_INTEGRITY_RULES.md](../database/DATA_INTEGRITY_RULES.md).
+
+### D-08 — Real-time updates — ACCEPTED
+
+- **Approved option:** polling for the first release (Option A).
+- **Decision statement:** do not introduce WebSockets or require real-time messaging infrastructure for the first event. Use API polling with initial defaults: competitor updates about every 5 seconds; guest updates about every 10 seconds; hidden or inactive browser tabs about every 30 seconds; backoff on failed requests; cache appropriate responses; avoid polling when the page is inactive. Keep the API contract independent of the polling implementation so Server-Sent Events can be considered later if measured requirements justify it. These are initial implementation defaults, not immutable performance guarantees; load testing may justify adjustments.
+- **Related:** [ADR-007](../decisions/ADR-007-REALTIME-UPDATES.md), [LEADERBOARD.md](../modules/LEADERBOARD.md) §5, [FRONTEND_DESIGN.md](../architecture/FRONTEND_DESIGN.md).
+
+### D-09 — Live challenge isolation — ACCEPTED
+
+- **Approved option:** static challenges only for the first event (Option A), with the isolation boundary kept for later live challenges.
+- **Decision statement:** the first release supports static challenge resources and downloadable attachments. Do not deploy vulnerable challenge applications, live targets or challenge infrastructure in the first release. Keep the architecture extensible. Future live challenge infrastructure must have: separate hosts or appropriately isolated infrastructure; no access to the main application database; no access to internal services; no shared credentials with the main application; network restrictions; resource and lifetime limits; isolation between targets; validated target URLs and link-out information; a separate threat model and security review.
+- **Related:** [ADR-009](../decisions/ADR-009-CHALLENGE-ISOLATION.md), [CHALLENGE_ENGINE.md](../modules/CHALLENGE_ENGINE.md) §9.
+
+### D-10 — Administrative roles and permissions — ACCEPTED
+
+- **Approved option:** permission-code authorisation with eight named role bundles (Option A).
+- **Decision statement:** permission codes are the enforcement unit; named roles are bundles of permissions. The eight role bundles are: Super Administrator, Competition Manager, Registration Verifier, Registration Approver, Challenge Manager, Scoring Administrator, Venue Check-in Operator, Auditor. The exact mapping is in [USER_ROLES_AND_PERMISSIONS.md](../product/USER_ROLES_AND_PERMISSIONS.md) §5.2 and [ADR-010](../decisions/ADR-010-ADMIN-PERMISSIONS.md). An administrator may hold multiple bundles. Only Super Administrators (holders of `admin.manage`) may grant or revoke administrative roles or permissions. Verification and approval are separate responsibilities. Administrators must not approve their own registration. MFA is mandatory for every administrator. `audit.read` is restricted to Super Administrator and Auditor. Score adjustments require a reason and an audit record.
+- **Sensitive score adjustments:** a second authorised approval is required for adjustments exceeding 10% of the current leader's score, and for any adjustment made after results have been published. The requester cannot approve their own request.
+- **Consequences:** admin UI, role seeds and approval workflow use the eight bundles; sensitive permissions (`challenge.flag`, `scoring.adjust`, `admin.manage`) are not granted merely because someone is an administrator.
+- **Related:** [ADR-010](../decisions/ADR-010-ADMIN-PERMISSIONS.md), [ADMINISTRATION.md](../modules/ADMINISTRATION.md), [AUTHORIZATION_DESIGN.md](../security/AUTHORIZATION_DESIGN.md), [API_PERMISSIONS.md](../api/API_PERMISSIONS.md).
+
+### D-11 — Ticket revocation and reissue — ACCEPTED
+
+- **Approved option:** revoke-first replacement (Option A), with a stricter rule for checked-in tickets.
+- **Decision statement:** normal ticket reissue is permitted only when the original ticket has not been checked in. Normal reissue: validate authorisation (`ticket.manage`), revoke the old ticket, create the replacement ticket, record the relationship using `replacement_of_id`, commit atomically. Never reactivate an old QR token. A ticket that has already been checked in cannot use the normal reissue workflow. A correction after check-in requires explicit Super Administrator authorization, a mandatory reason, a second authorised administrator's approval, full audit history and preservation of the original check-in record.
+- **Related:** [TICKETS_AND_CHECK_IN.md](../modules/TICKETS_AND_CHECK_IN.md), [TICKET_AND_CHECKIN_FLOW.md](../workflows/TICKET_AND_CHECKIN_FLOW.md) §6.
+
+### D-12 — Challenge attachment retention and post-event access — ACCEPTED
+
+- **Approved option:** restrict original attachments and remove them after archival (Option A).
+- **Decision statement:** original challenge attachments are accessible only to eligible competitors while the event is in `ACTIVE` or `FROZEN` state. Guests and unauthenticated visitors never receive original challenge attachments. When the event reaches `ARCHIVED`, remove original attachments from active storage; ensure backup copies expire according to the documented backup-retention policy; do not leave publicly accessible copies. Public educational material may be released separately only as sanitized exports, excluding flags, secrets, credentials, sensitive challenge infrastructure details, live-target details and other confidential competition information.
+- **Related:** [ADR-008](../decisions/ADR-008-FILE-STORAGE.md), [CHALLENGE_ACCESS_FLOW.md](../workflows/CHALLENGE_ACCESS_FLOW.md), [DATA_PROTECTION.md](../security/DATA_PROTECTION.md).
+
+### D-13 — Public leaderboard privacy — ACCEPTED
+
+- **Approved option:** display name and university with genuine public-listing opt-out.
+- **Decision statement:** public leaderboard identity consists of rank, display name, university, score, number of solves, first-blood indicator where relevant, and solve order and relative event timing where relevant. The display name defaults to the competitor's full name but can be changed. University is displayed. Competitors may opt out of public leaderboard listing entirely: an opted-out competitor is excluded from the public leaderboard, remains visible to authorised administrators, continues to count in internal scoring and competition records, and does not lose points or competition standing. Public ranks are assigned over publicly listed competitors only (consecutive ranks, no gaps or placeholders), so public display never reveals the identity or participation of an opted-out competitor; internal standings still include everyone. Guests and unauthenticated visitors receive only permitted public leaderboard information. Never expose emails, passwords, student/registration numbers, identity documents, IP addresses, session information, audit records, or flag guesses or submission contents.
+- **Related:** [LEADERBOARD.md](../modules/LEADERBOARD.md) §2, [LEADERBOARD_FLOW.md](../workflows/LEADERBOARD_FLOW.md), [API_SPECIFICATION.md](../api/API_SPECIFICATION.md).
+
+### D-14 — Scoreboard freeze — ACCEPTED
+
+- **Approved option:** optional event-level scoreboard freeze, default OFF (Option A).
+- **Decision statement:** administrators may enable scoreboard freeze for an event. When enabled: hide the live leaderboard from competitors and guests; hide the live solve feed from competitors and guests; administrators retain access to the live internal view; submissions continue to be accepted until the actual competition close; scoring and first-blood calculations continue normally; challenge metadata remains visible according to normal permissions; results become visible when administrators publish them. A freeze must not stop scoring or silently reject valid submissions.
+- **Related:** [COMPETITION_LIFECYCLE.md](../product/COMPETITION_LIFECYCLE.md) §6, [LEADERBOARD_FLOW.md](../workflows/LEADERBOARD_FLOW.md), [LEADERBOARD.md](../modules/LEADERBOARD.md).
+
+### D-15 — Data retention — ACCEPTED
+
+- **Approved option:** short document-retention policy (Option B).
+- **Decision statement (baseline retention periods):**
+
+| Data category | Retention |
+|---|---|
+| Uploaded identity documents | 14 days after the event, unless a dispute is open |
+| Registration identity data | Event end + 1 year, then anonymize where possible |
+| Submission attempts | Event end + 90 days |
+| Check-in records | Event end + 90 days |
+| Audit logs | Event end + 1 year minimum |
+| Truncated IP/security logs | 30 days |
+| Competition results and score ledger | Retain as official records; anonymize personal identifiers when no longer needed |
+
+- **Requirements:** restrict identity-document access; audit document access and deletion; never put document contents in application logs; define how open disputes suspend relevant deletion; ensure backup copies expire under a documented backup-retention cycle; when restoring backups, reapply outstanding deletion requirements; publish retention periods in the privacy notice before registration opens.
+- **Legal status:** this policy is **not** legally validated. Tanzanian privacy and data-protection obligations must be reviewed before collecting personal data or launching the platform.
+- **Related:** [DATA_PROTECTION.md](../security/DATA_PROTECTION.md), [DATA_INTEGRITY_RULES.md](../database/DATA_INTEGRITY_RULES.md), [ADMINISTRATION.md](../modules/ADMINISTRATION.md).
+
+---
+
+## 3. Open decisions
+
+| ID | Topic | Status | Why it is open | Related document |
 |---|---|---|---|---|
-| D-01 | Custom Django CTF engine versus Django with CTFd | Open | Custom Django applications in this repository | [ADR-002](../decisions/ADR-002-CTF-ENGINE.md) |
-| D-02 | Session-cookie versus token authentication | Open | Session cookie (`HttpOnly`, `Secure`, `SameSite`) with CSRF protection | [ADR-003](../decisions/ADR-003-AUTHENTICATION.md) |
-| D-03 | Dynamic scoring formula and parameters | Open | CTFd-style logarithmic decay with freeze at solve time; parameters published | [ADR-006](../decisions/ADR-006-DYNAMIC-SCORING.md) |
-| D-04 | Tie-breaking rules | Open | Earlier time of reaching the final score | [LEADERBOARD.md](../modules/LEADERBOARD.md) §2 |
-| D-05 | Registration fields and identity verification | Open | The minimal list in §2.5 | [DATA_DICTIONARY.md](../database/DATA_DICTIONARY.md) §4.1 |
-| D-06 | Hint cost and limits | Open | Free hints, optional per-hint point cost modelled in data | [CHALLENGE_ENGINE.md](../modules/CHALLENGE_ENGINE.md) §8 |
-| D-07 | Cancellation, slot release and expiry | Open | Release on cancellation; 72-hour review window | [UNIVERSITY_ALLOCATIONS.md](../modules/UNIVERSITY_ALLOCATIONS.md) |
-| D-08 | Real-time transport | Open | Polling first; SSE if load justifies it | [ADR-007](../decisions/ADR-007-REALTIME-UPDATES.md) |
-| D-09 | Live challenge deployment and isolation | Open | Isolated per-challenge network on separate hosts | [ADR-009](../decisions/ADR-009-CHALLENGE-ISOLATION.md) |
-| D-10 | Administrator roles and boundaries | Open | Permission grants with named role bundles (canonical proposal: eight roles) | [ADR-010](../decisions/ADR-010-ADMIN-PERMISSIONS.md) |
-| D-11 | Ticket revocation and replacement | Open | Revoke by `ticket.manage`; reissue creates a new ticket | [TICKETS_AND_CHECK_IN.md](../modules/TICKETS_AND_CHECK_IN.md) |
-| D-12 | Attachment retention and post-event access | Open | Keep while event is not archived; remove on archive | [ADR-008](../decisions/ADR-008-FILE-STORAGE.md) |
-| D-13 | Privacy and public leaderboard display | Open | Display name plus university; opt-out allowed | [LEADERBOARD.md](../modules/LEADERBOARD.md) |
-| D-14 | Scoreboard freeze usage | Open | Optional freeze window; default: not used unless the event configures one | [OWNER_DECISIONS.md](OWNER_DECISIONS.md) |
-| D-15 | Data retention periods | Open | The proposed periods in DATA_PROTECTION.md §6 | [OWNER_DECISIONS.md](OWNER_DECISIONS.md) |
+| D-16 | Registration without a university | Open | D-05 says applicants select a university, but the documentation does not define how a person without a university registers (audience, allocation or verification path). Do not invent a policy. | [REGISTRATION_AND_VERIFICATION.md](../modules/REGISTRATION_AND_VERIFICATION.md) §2.2 |
 
-Architecture decision records for all technical choices are in [docs/decisions/](../decisions/). ADRs with status `Pending approval` correspond to open `D-xx` entries above; an ADR recommendation never changes a decision status by itself.
-
-Each entry below has the same shape: what must be confirmed, the options, trade-offs, the recommendation and its limits.
-
----
-
-### D-01 — Custom Django CTF engine versus Django integrated with CTFd
+### D-16 — Registration of a person without a university
 
 **Status:** Open
-**What must be confirmed by the project owner:** whether the platform is built as its own Django application or wraps or integrates CTFd.
+**Question:** How does a person who is not a student or member of a participating university register — as a guest only, as a competitor under an "external" or "individual" category, or not at all? Which allocation (if any) applies, and what identity verification is required?
 
-**Options**
+**Context:** D-05 requires a university field for competitor and guest registration, and the allocation model is per university. No document defines the "no university" case. The field list stays as approved in D-05 until the owner decides.
+
+**Options (for the owner):**
 
 | Option | Description |
 |---|---|
-| A. Custom Django engine | Build the competition features (events, challenges, submissions, scoring, leaderboard, tickets) in the Django apps listed in [BACKEND_ARCHITECTURE.md](../architecture/BACKEND_ARCHITECTURE.md). |
-| B. CTFd integration | Use CTFd for the core CTF features and add registration, quotas, tickets and guest views around it. |
-| C. Hybrid | Custom Django for registration, verification, tickets and administration; CTFd (or its plugin API) for challenge delivery and scoring. |
+| A. Not allowed | Registration requires selecting a participating university; no other route. |
+| B. Guest only | A person without a university may register as a guest under an explicit "external" category with its own guest limit. |
+| C. Competitor under an external allocation | A separate "external/individual" allocation with configurable limits, same verification as other competitors. |
 
-**Advantages and disadvantages**
-
-- **A** gives full control over the data model, permissions, audit trail, unified registration and ticket flows. It has one codebase and one identity system. The cost is that the competition logic (flag validation, dynamic scoring, first blood, freeze) is built and tested here.
-- **B** reuses mature CTF features. The cost is a second identity and permission model, a tight coupling to CTFd's schema and upgrade path, and duplicated competition state (registration, tickets and announcements sit outside CTFd). CTFd's plugin API also constrains custom admin permissions.
-- **C** limits build effort in scoring and challenge delivery but keeps the integration and upgrade risk of B.
-
-**Recommendation (not approved):** Option A. The brief already requires custom registration, university quotas, guest isolation, QR tickets and audit in one coherent system, and lists the Django applications. A single authoritative backend is simpler to secure than a bridge between two systems. The reference products (CTFd, Hack The Box, TryHackMe, CTFzone) are studied for functionality, not copied.
-
-**Confirm:** choose A, B or C. If B or C, decide the CTFd version, the integration boundary and who owns CTFd's database.
+**What must be confirmed:** the option, the allocation or quota value if any, the verification requirement, and whether the university field becomes optional for that path.
 
 ---
 
-### D-02 — Session-cookie versus token authentication
+## 4. Technical proposals and accepted technical designs
 
-**Status:** Open
-**What must be confirmed by the project owner:** the authentication transport for the React client and the Django API. The current preference is session cookies, but this is not confirmed.
+The following technical designs are developer-level choices, not product decisions. The ones marked `Accepted` are approved by the owner through the linked ADR; the rest can be adopted by implementers unless the owner objects.
 
-**Options**
-
-| Option | Description |
-|---|---|
-| A. Session cookie | Django session; cookie is `HttpOnly`, `Secure`, `SameSite=Lax` (or `strict` where feasible); CSRF token required on state-changing requests. |
-| B. Token | DRF token or signed token (for example JWT) stored by the client and sent in the `Authorization` header. |
-| C. Session cookie for the browser, token for machine clients | Cookie flow for the web app; a separate mechanism for any future non-browser client. |
-
-**Advantages and disadvantages**
-
-- **A** keeps the credential out of JavaScript, so an XSS bug cannot read it. Django provides session invalidation, password-change invalidation and CSRF protection built in. It needs correct CSRF handling from the React client and a clear same-origin or cross-origin deployment decision.
-- **B** avoids CSRF but requires deliberate protection of the token in the client (where to store it, how to refresh it, how to revoke it). A token stored in `localStorage` is readable by any XSS. Token revocation needs server-side state or short lifetimes.
-- **C** covers both cases but adds a second code path to secure and test.
-
-**Recommendation (not approved):** Option A for the browser application. It matches the stated preference, reduces client-side secret exposure and uses Django's tested session and CSRF controls. Details are in [AUTHENTICATION.md](../modules/AUTHENTICATION.md).
-
-**Confirm:** choose the scheme. If A, confirm the frontend and API origin relationship (same site or separate origins) because it sets `SameSite`, `Secure` and CORS policies. If B, decide token lifetime, refresh and revocation before code is written.
-
----
-
-### D-03 — Dynamic scoring formula and parameters
-
-**Status:** Open
-**What must be confirmed by the project owner:** the formula, its parameters (minimum value, initial value, decay rate) and whether values are recalculated retroactively as the solver count grows.
-
-**Options**
-
-| Option | Shape | Behaviour |
-|---|---|---|
-| A. CTFd-style logarithmic decay | `value = max(minimum, ((minimum - initial) / (decay²)) * (solves - 1)² + initial)` | Starts at `initial`, decays as solves grow, clamps at `minimum`. Stable and familiar. |
-| B. Linear decay | `value = max(minimum, initial - step × solves)` | Simple to explain. Predictable, less smooth at the floor. |
-| C. Inverse-square / proportional | `value ∝ initial / (1 + k × solves)` | Smooth curve; harder to explain to competitors and to tune. |
-| D. Step tiers | Value drops by fixed amounts at set solve counts | Very easy to explain. Coarse and easy to game. |
-
-**Cross-cutting question:** when a new solve lowers a dynamic challenge's value, are earlier solvers' awards adjusted (retroactive) or fixed at the value when they solved? The ledger design in [SCORING_AND_FIRST_BLOOD.md](../modules/SCORING_AND_FIRST_BLOOD.md) supports both. Retroactive recalculation changes published scores and needs explicit rules for the freeze window and final results.
-
-**Recommendation (not approved):** Option A (CTFd-style logarithmic decay) with freeze-at-solve-time, detailed in [ADR-006](../decisions/ADR-006-DYNAMIC-SCORING.md). Whichever option is chosen, the formula must be: deterministic for a given solve count, computed on the server only, recorded in each ledger entry's context, and covered by SI-10 in [SECURITY_TESTING.md](../security/SECURITY_TESTING.md).
-
-**Confirm:** the option, the parameter values per challenge (or sensible defaults and min/max bounds), and the retroactive question.
-
----
-
-### D-04 — Tie-breaking rules
-
-**Status:** Open
-**What must be confirmed by the project owner:** the ordered rules that decide ranks when two competitors have the same score.
-
-**Options**
-
-- **A.** Earlier time of reaching the final score wins (the timestamp of the solve that produced the latest score change).
-- **B.** Fewer submissions (valid plus invalid) wins.
-- **C.** Earlier first-blood, or more first-bloods, wins.
-- **D.** Shared rank (equal scores share the same rank, next rank skipped).
-
-**Recommendation (not approved):** A, with D as fallback if the owner prefers not to penalise later solvers. Tie-break inputs must be stored or recomputable from the ledger. The leaderboard projection must apply the same rule every time it is rebuilt.
-
-**Confirm:** the ordered rule list and the treatment of equal scores in the final results.
-
----
-
-### D-05 — Registration fields and identity verification requirements
-
-**Status:** Open
-**What must be confirmed by the project owner:** the exact required and optional fields for competitors and for guests, and what proof of identity or student status is required.
-
-**Current baseline (confirmed):** full name, email, university; for competitors a university registration number and student/college identification details; an uploaded document when the event configuration requires one.
-
-**Options**
-
-- **A. Minimal:** name, email, university, registration number (competitor only). No document upload. Administrators verify against the university register offline.
-- **B. Standard:** baseline plus programme or year of study, phone number, and an uploaded student ID document for competitors.
-- **C. Strict:** B plus mandatory document check before approval and a verification reference stored per registration.
-
-**Recommendation (not approved):** A for the first event; collect only what the review actually uses. Option B is supported by the data model (the `RegistrationVerification` record and private document storage in [DATA_PROTECTION.md](../security/DATA_PROTECTION.md)) if the owner requires documents.
-
-**Confirm:** each field, whether it is required or optional, the allowed document types and size limit, the retention period for uploaded documents, and whether guests provide any identity fields beyond name, email and university. This must be confirmed before the form and API contract are built.
-
----
-
-### D-06 — Hint cost and limits
-
-**Status:** Open
-**What must be confirmed by the project owner:** whether hints are free, limited per competitor, or cost points, and whether unlocks are reversible.
-
-**Options**
-
-| Option | Behaviour |
-|---|---|
-| A. Free | Hints unlock at no cost; optional limit per competitor per challenge. |
-| B. Point cost | Unlock deducts points, recorded as a negative ledger entry. Unlocks are permanent. |
-| C. Manual | Competitor requests an unlock; an administrator grants it. |
-| D. Time or admin release | Hints become visible automatically after a set time or on admin release. |
-
-**Recommendation (not approved):** A for the first event; the schema supports B and C without a rewrite. If B is chosen, the deduction must be a ledger entry with a clear reason and must not allow a negative total below zero without owner confirmation.
-
-**Confirm:** the mode, the limit if any, the deduction amount and when it applies.
-
----
-
-### D-07 — Cancellation, slot release and expiry
-
-**Status:** Open
-**What must be confirmed by the project owner:** who can cancel, when a reserved slot is released, and when an unverified or stale registration expires.
-
-**Questions to answer**
-
-1. Can a competitor cancel before approval, after approval, or both?
-2. Does a cancelled or rejected registration release its slot immediately, or at the next review cycle?
-3. After how long does a `SLOT_RESERVED` / `UNDER_REVIEW` registration expire if no decision is made? The proposed default is 72 hours; this is not confirmed.
-4. Can an applicant re-apply after rejection or expiry in the same event?
-5. Can an administrator cancel an application and force a release?
-
-**Recommendation (not approved):** release on cancellation and rejection; expire `SLOT_RESERVED`/`UNDER_REVIEW` after a configurable window (proposed default 72 hours); one registration per user per event, with a new registration allowed after `REJECTED` or `EXPIRED` only if the owner allows it. The release operation must be atomic with the state change so the slot is trusted. See [REGISTRATION_AND_VERIFICATION.md](../modules/REGISTRATION_AND_VERIFICATION.md).
-
-**Confirm:** the five questions, and whether the expiry window is per event or global.
-
----
-
-### D-08 — Real-time updates for leaderboard and activity
-
-**Status:** Open
-**What must be confirmed by the project owner:** the transport, and whether "real-time" within seconds is acceptable or near-instant updates are required.
-
-**Options**
-
-| Option | Description | Advantages | Disadvantages |
+| Topic | Design | Status | Where |
 |---|---|---|---|
-| A. Polling | Client polls the leaderboard and activity endpoints every N seconds. | Simplest; works with any proxy; no long-lived connections. | Server load rises with users; updates lag by N seconds; needs cache-friendly endpoints. |
-| B. Server-Sent Events | Server pushes updates over one-way HTTP. | Near-instant; works through most proxies; simpler than WebSockets. | One-way only; holds a worker process or async task for each connected client. |
-| C. WebSocket | Bidirectional channel. | Instant; extensible. | Most complex; needs an ASGI deployment and separate channel/state handling; more to secure. |
-
-**Recommendation (not approved):** A for the first event with a short interval for active competitors and a longer interval for spectators, with strong response caching. Move to B if measured load or user feedback requires it. The leaderboard API must not change shape when the transport changes.
-
-**Confirm:** the transport, the acceptable update delay, and the expected concurrent viewer count.
-
----
-
-### D-09 — Live challenge deployment and isolation
-
-**Status:** Open
-**What must be confirmed by the project owner:** which live challenge types are needed, how targets are provisioned, and how they are isolated from the main application and from each other.
-
-**Current state:** the challenge model can store a delivery type and connection information. Nothing else is designed or built.
-
-**Questions to answer**
-
-1. Which live challenge types are in scope (web app, remote service, other)?
-2. Is a target shared by all competitors, or provisioned per competitor or per team?
-3. Are targets started on demand, or running for the whole event?
-4. Where do targets run (separate hosts, separate network, containers), and how are they isolated from the application database and internal network?
-5. What limits apply to target resources, lifetime and traffic?
-
-**Recommendation (not approved):** run live targets on separate hosts in a network segment that cannot reach the application database, internal services or other targets; never run competitor-facing vulnerable software on the application host. Treat this as an integration point with its own threat model (T43 and the LC test group in [SECURITY_TESTING.md](../security/SECURITY_TESTING.md)) before any live challenge is deployed.
-
-**Confirm:** the answers to the five questions before building provisioning.
-
----
-
-### D-10 — Administrator roles and permission boundaries
-
-**Status:** Open
-**What must be confirmed by the project owner:** the final set of administrative roles and the permissions each holds.
-
-**Current proposal:** the permission codes in [USER_ROLES_AND_PERMISSIONS.md](../product/USER_ROLES_AND_PERMISSIONS.md) §5 and five roles in [ADMINISTRATION.md](../modules/ADMINISTRATION.md) §6 (Event Administrator, Registration Reviewer, Challenge Author, Check-in Operator, Auditor). The model is permission-based, and roles are named bundles of permissions.
-
-**Recommendation (not approved):** adopt permission-based checks from the start and treat roles as configurable bundles. Keep the separation between scoring adjustments, challenge authoring, registration review and audit viewing.
-
-**Confirm:** the role list, the permission-to-role mapping, whether a superuser exists, and who may grant or revoke permissions.
-
----
-
-### D-11 — Ticket revocation and replacement policy
-
-**Status:** Open
-**What must be confirmed by the project owner:** who can revoke a ticket, how a replacement is issued, and what happens to a used ticket.
-
-**Questions to answer**
-
-1. Which role or permission can revoke a ticket?
-2. Is a replacement a new ticket row (recommended) or a re-activation of the old one?
-3. If a ticket was checked in and the attendee lost access, can it be reissued? How is a duplicate check-in avoided?
-4. Does revoking a ticket affect the attendee's registration or account?
-
-**Recommendation (not approved):** revoke under `ticket.manage`; a replacement is always a new ticket row with its own identifier, and the old ticket is set to `REVOKED`; check-in history is kept on the old record; revoking a ticket does not change registration status. See [TICKETS_AND_CHECK_IN.md](../modules/TICKETS_AND_CHECK_IN.md).
-
-**Confirm:** the four questions.
-
----
-
-### D-12 — Challenge attachment retention and post-event access policy
-
-**Status:** Open
-**What must be confirmed by the project owner:** how long attachments stay available, and who can download them after the competition closes.
-
-**Options**
-
-- **A.** Available to approved competitors while the event is `ACTIVE` or `FROZEN`; removed when the event is `ARCHIVED`.
-- **B.** Available to approved competitors indefinitely after the event, unless an administrator removes a file.
-- **C.** Visible publicly after results are published (for example as a write-up archive).
-
-**Recommendation (not approved):** A by default, because it reduces exposure of files and flags that may still be reused. B is a data-model-compatible configuration change. C must not expose flags or live targets.
-
-**Confirm:** the option, the per-file override (if any), and the removal timing.
-
----
-
-### D-13 — Competition privacy and public leaderboard display rules
-
-**Status:** Open
-**What must be confirmed by the project owner:** what competitor data appears publicly, to guests and to unauthenticated visitors.
-
-**Questions to answer**
-
-1. Is a competitor shown by display name or full name?
-2. Is the university shown next to the competitor?
-3. Can a competitor choose not to appear publicly and still compete?
-4. What does an unauthenticated visitor see compared with a guest?
-5. Are solve times shown, or only solve order?
-
-**Recommendation (not approved):** show a display name (default: full name unless the competitor sets another) and university to authenticated competitors and guests; do not show email, student number or documents to anyone except administrators with the needed permission. Allow a competitor to opt out of public display if the owner wants. The public leaderboard endpoint must select only the approved fields.
-
-**Confirm:** the five questions.
-
----
-
-### D-14 — Scoreboard freeze usage
-
-**Status:** Open
-**What must be confirmed by the project owner:** whether the event uses a scoreboard freeze window, and if so, what participants see during it.
-
-**Context:** FR-EVENT-05 makes the freeze optional and part of event configuration. The state `FROZEN` exists in the competition lifecycle. Without an owner rule, the freeze UI and the visibility of solves during `FROZEN` remain ambiguous.
-
-**Options**
-
-- **A.** No freeze by default; events may configure a freeze window. During `FROZEN`, submissions stop (or continue per config) while the public leaderboard is hidden until published.
-- **B.** Freeze always used: the public leaderboard is hidden for the final N minutes; solves are only revealed on results publication.
-- **C.** No freeze feature in the first release; `FROZEN` is not used.
-
-**Recommendation (not approved):** A, with the default "freeze not used" and a configuration switch. During a configured freeze the backend hides the public leaderboard from non-administrators and keeps accepting or refusing submissions per the event configuration; admins still see the live board.
-
-**Confirm:** whether freeze is used, its duration, whether submissions are accepted during freeze, and what guests see.
-
----
-
-### D-15 — Data retention periods
-
-**Status:** Open
-**What must be confirmed by the project owner:** how long identification documents, registration data, submission attempts, check-in records, audit logs and truncated IP logs are kept.
-
-**Context:** [DATA_PROTECTION.md](../security/DATA_PROTECTION.md) §6 proposes periods (documents 30–60 days after the event; registration identity data event + 1 year; submission attempts and check-in records event + 90 days; audit log event + 1 year minimum; truncated IPs 30–90 days). These are proposals; storing identity documents carries legal and privacy risk, and keeping them longer than needed is the main exposure.
-
-**Options**
-
-- **A.** Adopt the proposed periods as written.
-- **B.** Shorten document retention (for example delete 14 days after the event) and adopt the rest as proposed.
-- **C.** Keep documents until the next event for re-verification; keep everything else as proposed.
-
-**Recommendation (not approved):** B or A — delete identification documents as early as the dispute window allows (30 days or less), keep competition records for result integrity, and record the decision so the deletion job can be implemented.
-
-**Confirm:** each period, who approves early deletion, and how deletion from backups is handled.
-
----
-
-## 3. Proposals and recommendations that are not confirmed requirements
-
-These are technical proposals from the documentation. They can be adopted by implementers unless the owner objects, but they are not in the confirmed list in §1.
-
-| Topic | Proposal | Where |
-|---|---|---|
-| Redis | Optional cache and temporary state; not required for the first phase | [SYSTEM_ARCHITECTURE.md](../architecture/SYSTEM_ARCHITECTURE.md) |
-| Celery | Optional background tasks (email, expiry jobs); not required until a task needs it | [SYSTEM_ARCHITECTURE.md](../architecture/SYSTEM_ARCHITECTURE.md) |
-| Ticketing | Tickets belong in `registrations`; validity derives from registration status | [TICKETS_AND_CHECK_IN.md](../modules/TICKETS_AND_CHECK_IN.md) |
-| Leaderboard | Rebuildable projection over the score ledger; the ledger wins | [LEADERBOARD.md](../modules/LEADERBOARD.md) |
-| Slot reservation | Single conditional `UPDATE ... WHERE reserved < limit` or `SELECT FOR UPDATE`; never read-then-write | [UNIVERSITY_ALLOCATIONS.md](../modules/UNIVERSITY_ALLOCATIONS.md) |
-| First blood | Conditional claim inside the solve transaction plus a unique constraint | [SCORING_AND_FIRST_BLOOD.md](../modules/SCORING_AND_FIRST_BLOOD.md) |
-| Competition states | The nine states listed in the consistency checklist | [COMPETITION_LIFECYCLE.md](../product/COMPETITION_LIFECYCLE.md) |
-| Registration states | The eight states listed in the consistency checklist | [REGISTRATION_AND_VERIFICATION.md](../modules/REGISTRATION_AND_VERIFICATION.md) |
-| Ticket states | The five states listed in the consistency checklist | [TICKETS_AND_CHECK_IN.md](../modules/TICKETS_AND_CHECK_IN.md) |
+| Backend architecture | Modular monolith, ten Django applications, service/selector rules | Accepted | [ADR-001](../decisions/ADR-001-BACKEND-ARCHITECTURE.md) |
+| Database design | PostgreSQL, append-only ledger, conditional updates, logical schema | Accepted | [ADR-004](../decisions/ADR-004-DATABASE-DESIGN.md) |
+| Scoring architecture | Pluggable strategies, append-only ledger, first blood via partial unique index | Accepted | [ADR-005](../decisions/ADR-005-SCORING-ARCHITECTURE.md) |
+| File storage | Private storage adapter, authenticated delivery, generated keys | Accepted (boundary) | [ADR-008](../decisions/ADR-008-FILE-STORAGE.md) |
+| Redis | Optional cache and temporary state; not required for the first release | Proposal | [SYSTEM_ARCHITECTURE.md](../architecture/SYSTEM_ARCHITECTURE.md) |
+| Celery | Optional background tasks (email, expiry jobs); not required until a need exists | Proposal | [SYSTEM_ARCHITECTURE.md](../architecture/SYSTEM_ARCHITECTURE.md) |
+| Ticketing | Tickets belong in `registrations`; validity derives from registration status | Proposal | [TICKETS_AND_CHECK_IN.md](../modules/TICKETS_AND_CHECK_IN.md) |
+| Leaderboard | Rebuildable projection over the score ledger; the ledger wins | Proposal | [LEADERBOARD.md](../modules/LEADERBOARD.md) |
+| Slot reservation | Conditional `UPDATE ... WHERE reserved < limit` or `SELECT FOR UPDATE`; never read-then-write | Proposal | [UNIVERSITY_ALLOCATIONS.md](../modules/UNIVERSITY_ALLOCATIONS.md) |
+| First blood | Conditional claim inside the solve transaction plus a partial unique index | Proposal | [SCORING_AND_FIRST_BLOOD.md](../modules/SCORING_AND_FIRST_BLOOD.md) |
+| Competition states | The nine states in [COMPETITION_LIFECYCLE.md](../product/COMPETITION_LIFECYCLE.md) | Confirmed design | [docs/README.md](../README.md) consistency checklist |
+| Registration states | The eight states in [REGISTRATION_AND_VERIFICATION.md](../modules/REGISTRATION_AND_VERIFICATION.md) §6 | Confirmed design | [docs/README.md](../README.md) consistency checklist |
+| Ticket states | Stored: `ISSUED`, `VALID`, `CHECKED_IN`, `REVOKED`; `INVALID` is a validation result only | Confirmed design | [TICKETS_AND_CHECK_IN.md](../modules/TICKETS_AND_CHECK_IN.md) §2 |

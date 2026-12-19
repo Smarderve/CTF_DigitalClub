@@ -2,7 +2,7 @@
 
 How challenge content, attachments and hints are delivered, and how the backend decides what each role may see. Challenge rules live in [CHALLENGE_ENGINE.md](../modules/CHALLENGE_ENGINE.md); this document gives the access sequence and refusal cases.
 
-**Status:** proposed design. Open policies: D-06 (hints), D-09 (live targets), D-12 (retention).
+**Status:** approved design. Decisions applied: D-06 (free hints with configurable access limits), D-09 (static challenges only in the first release), D-12 (attachment retention and removal at `ARCHIVED`).
 
 ---
 
@@ -52,10 +52,10 @@ The serialiser is chosen from the role **before** the data is serialised.
 | Challenge detail | Competitor shape when open; `404` when unavailable | Public shape | Admin shape; flag metadata only with `challenge.flag` | Flag value never present |
 | Attachment download | Streamed when open | `403` | Streamed with `challenge.file` | Private storage only |
 | Hint list | Unlocked hints + locked hint metadata | `403` | With `hint.manage` | Hint text not in guest payloads or feed |
-| Hint unlock | Per D-06 rules | `403` | Manual unlock workflow | — |
+| Hint unlock | Free; per-challenge access limit; server-side authorisation | `403` | Configure/release with `hint.manage` | — |
 | Solve stats | Solve count, first blood per D-13 | Same | Full | No private user data |
 | Flag configuration | Never | Never | Write + metadata with `challenge.flag` | Value write-only, scrubbed from audit |
-| Live connection info | When open and `DELIVERY_TYPE = LIVE` | Never | With `challenge.manage` | No platform credentials in target |
+| Live connection info | Not available in the first release (D-09; static only) | Never | Not available in the first release | No platform credentials in target |
 
 ---
 
@@ -97,41 +97,32 @@ The client never receives a direct file URL. The React client downloads through 
 
 ---
 
-## 5. Hint unlock flow
+## 5. Hint access flow (D-06 accepted)
 
 ```mermaid
 sequenceDiagram
     participant C as Competitor
     participant API as API
     participant CH as challenges
-    participant SC as scoring
     participant DB as PostgreSQL
-    C->>API: POST /api/v1/challenges/web-01/hints/3/unlock
-    API->>CH: unlock_hint(actor, hint_id)
-    CH->>CH: competitor eligible, challenge open, hint belongs to challenge
-    alt rule = FREE
-        CH->>DB: INSERT HintUnlock (unique hint_id, user_id)
-        CH-->>C: 201 { text }
-    else rule = COST (only if D-06 approves)
-        CH->>DB: BEGIN
-        CH->>SC: post HINT ledger entry (-cost) [same tx]
-        CH->>DB: INSERT HintUnlock with ledger_entry_id
-        CH->>DB: COMMIT
-        CH-->>C: 201 { text, cost_applied }
-    else rule = MANUAL
-        CH-->>C: 403 HINT_REQUIRES_ADMIN (or request workflow)
-    end
+    C->>API: POST /api/v1/challenges/web-01/hints/3/access
+    API->>CH: access_hint(actor, hint_id)
+    CH->>CH: competitor eligible, challenge open, hint belongs to challenge, released, access limit not reached
+    CH->>DB: INSERT HintUnlock (unique hint_id, user_id)
+    CH-->>C: 201 { text }
 ```
 
-- The unlock is idempotent per `(hint, user)`: a repeat returns `409 ALREADY_UNLOCKED` or the unlocked hint (implementation choice, documented in the API).
-- The hint text is never included in guest responses or in the public activity feed.
-- A cost hint creates a ledger entry with cause `HINT`; it never silently edits a score.
+- Hints are **free** in the first release: no points are deducted and no ledger entry is written.
+- Guests and unauthenticated visitors are refused (`403`); hint text never appears in guest responses or the public activity feed.
+- Per-challenge access limits are configurable; an access beyond the limit is refused server-side.
+- The access record is idempotent per `(hint, user)`: a repeat returns `409 ALREADY_ACCESSED` or the already-accessed hint (documented in the API).
+- The data model keeps a future cost path, but it is **disabled** in the first release.
 
 ---
 
-## 6. Live challenge access (future — D-09)
+## 6. Live challenge access — deferred (D-09 accepted: static only in the first release)
 
-The platform does **not** provision or host live targets today. The application-side contract for when D-09 is approved:
+The platform does **not** provision or host live targets in the first release. Future live infrastructure must satisfy the ADR-009 boundary: separate hosts or isolated infrastructure, no access to the main application database or internal services, no shared credentials, network restrictions, resource and lifetime limits, isolation between targets, validated target URLs/link-out, and a separate threat model and security review. The application-side contract for a future approved design:
 
 1. The challenge record has `delivery_type = LIVE` and validated `live_config` (connection template or reference).
 2. When a competitor opens the challenge and it is open, the platform returns connection information only to that competitor (and only if the platform is configured to expose it directly).
@@ -153,7 +144,7 @@ The full boundary is in [SECURITY_BOUNDARIES.md](../security/SECURITY_BOUNDARIES
 | Edit description / points mid-event | Allowed with audit; change log records previous values for fairness-relevant fields |
 | Rotate flag | Audited without the value; existing solves stand unless separately corrected; announce if needed |
 | Replace attachment | New row (audited); competitors may hold the old file |
-| Archive | No longer served; kept for results record |
+| Archive | Event `ARCHIVED`: original attachments are removed from active storage and not served; the challenge record is kept for the results record; sanitized exports only (D-12) |
 
 ---
 
@@ -169,7 +160,8 @@ The full boundary is in [SECURITY_BOUNDARIES.md](../security/SECURITY_BOUNDARIES
 | Attachment download checks role, approval, state, availability | FA |
 | Direct private storage path not publicly reachable | FA |
 | Flag fields absent from every role response | FV |
-| Hint unlock idempotent; cost creates a ledger entry | CH tests |
+| Hint access idempotent; free (no ledger entry); guest refused; access limit enforced | CH tests |
+| Archived event serves no original attachments | FA |
 
 ---
 

@@ -77,7 +77,7 @@ These principles shape every feature. They are confirmed.
 
 - **Team competition.** Competitors play individually. Team models, team invites and team scoring are not part of the current requirements.
 - **Public internet-hosted multi-tenant CTFs.** The platform is built for KIUT Digital Club events.
-- Killing live challenge containers on demand, from the UI, is not required; live challenge infrastructure is an open integration point (D-09).
+- Live challenge targets and infrastructure are not in the first release (D-09: static challenges only); future live delivery is a documented integration point only.
 - Payment processing.
 - Mobile native applications.
 - Integration with the existing Digital Club website (SSO, shared accounts, shared database).
@@ -99,7 +99,7 @@ The CTF platform is **associated** with KIUT Digital Club as its organising inst
 
 ## 7. Reference platforms
 
-CTFd, Hack The Box, TryHackMe and CTFzone are studied to understand what competitors expect: category browsing, point values, solve counts, first blood, hints, scoreboards and challenge delivery. They are **references for functionality and experience**. Their interfaces and implementations are not to be copied, and the build-versus-use-CTFd question is open (D-01).
+CTFd, Hack The Box, TryHackMe and CTFzone are studied to understand what competitors expect: category browsing, point values, solve counts, first blood, hints, scoreboards and challenge delivery. They are **references for functionality and experience**. Their interfaces and implementations are not to be copied. D-01 is accepted: the CTF engine is custom Django in this repository, with no CTFd integration.
 
 ## 8. What "done" looks like for a first release
 

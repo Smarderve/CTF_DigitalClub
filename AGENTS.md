@@ -16,7 +16,7 @@ This file is the entry contract for any coding agent (human or automated) that w
 
 ## 3. Current status
 
-The project is at the **documentation and foundation stage**. There is no application code. Unless the user explicitly asks for implementation:
+The project is at the **documentation and foundation stage**. There is no application code. Decisions **D-01 to D-15** are approved and recorded in [docs/planning/DECISION_REGISTER.md](docs/planning/DECISION_REGISTER.md); the only open decision is **D-16** (registration without a university). Unless the user explicitly asks for implementation:
 
 - Do not scaffold the React app or the Django project.
 - Do not install dependencies.
@@ -33,6 +33,24 @@ The project is at the **documentation and foundation stage**. There is no applic
 | Cache / jobs | Redis and Celery only when a concrete need is documented |
 
 Do not introduce a second framework, a microservice, a GraphQL layer, a state-management library or an ORM alternative without an approved decision in the decision register.
+
+**Accepted architecture rules (D-01 to D-15) you must not weaken:**
+
+- Custom Django CTF engine only; no CTFd or external CTF engine (D-01).
+- Django server-side sessions with CSRF protection; no JWT or auth secrets in browser JavaScript; MFA mandatory for every administrator (D-02).
+- Fixed and logarithmic dynamic scoring with frozen awards; exceptional retroactive changes only as audited `RULE_REVALUATION` entries (D-03).
+- Ranking: total points → number of solves → earlier time the final total was reached; no other tie-break (D-04).
+- Registration fields: competitor — full name, email, password, university, student ID/registration number, consent; guest — full name, email, password, university, consent. No college/faculty, department, year of study, programme or phone by default; identity document only when the event requires it (D-05).
+- Hints are free, with configurable per-challenge access limits; guests refused; no point deduction or hint ledger entry in the first release (D-06).
+- Registration review window is 72 hours with automatic expiry and release; 48-hour audited extension; atomic allocation and release (D-07).
+- API polling only in the first release (D-08).
+- Static challenges only in the first release; no live targets or challenge infrastructure (D-09).
+- Permission codes are the enforcement unit; eight role bundles; only Super Administrators grant or revoke roles; `audit.read` only for Super Administrator and Auditor; MFA for all administrators; second approval for adjustments over 10% of the current leader's score and after publication (D-10).
+- Ticket reissue is revoke-first with `replacement_of_id`; checked-in ticket correction needs Super Administrator authorization, reason, second approver and full audit (D-11).
+- Original challenge attachments only for eligible competitors in `ACTIVE`/`FROZEN`; removed at `ARCHIVED`; sanitized exports only (D-12).
+- Public leaderboard uses display name and university with genuine public-listing opt-out; public ranks over listed competitors only (D-13).
+- Scoreboard freeze is optional per event, default OFF; hides live board/feed from competitors and guests but never stops submissions or scoring (D-14).
+- Retention: documents 14 days after the event unless a dispute is open; registration identity data event + 1 year then anonymize; submission attempts and check-in records event + 90 days; audit logs event + 1 year minimum; truncated IP/security logs 30 days; results/ledger retained with identifiers anonymized when no longer needed (D-15).
 
 ## 5. Architecture principles
 
@@ -114,10 +132,10 @@ Full matrix: [docs/product/USER_ROLES_AND_PERMISSIONS.md](docs/product/USER_ROLE
 Documentation is the project's source of truth. When an implementation decision changes, is confirmed, or is newly discovered:
 
 1. Update the affected document in the same change as the code.
-2. If you confirm an open decision, update [docs/planning/DECISION_REGISTER.md](docs/planning/DECISION_REGISTER.md): set the status to `Confirmed`, add the date and the deciding owner, and move the reasoning into the relevant document.
+2. If you confirm an open decision (currently D-16), update [docs/planning/DECISION_REGISTER.md](docs/planning/DECISION_REGISTER.md) and [docs/planning/OWNER_DECISIONS.md](docs/planning/OWNER_DECISIONS.md): set the status to `ACCEPTED`, add the date and the deciding owner, and copy the result into the affected documents.
 3. If you add a new open question, add it to the decision register with a new `D-xx` ID.
 4. Never mark a recommendation as a confirmed requirement. Never describe an unimplemented feature as done.
-5. Write or update an ADR in [docs/decisions/](docs/decisions/) when you make or change a technical decision. A pending ADR is not an approved decision; only the project owner can change it to `Accepted`.
+5. Write or update an ADR in [docs/decisions/](docs/decisions/) when you make or change a technical decision. Only the project owner can approve a new or changed ADR. Do not reverse an accepted decision (D-01 to D-15) without the owner's approval.
 6. Keep the rule owners intact: `scoring` owns `Solve`, the ledger and first blood; `submissions` owns only the attempt log and calls `scoring.record_valid_solve()`, then `leaderboard.refresh_entry()` in the same transaction. `scoring` imports neither `leaderboard` nor `challenges`; `audit` imports no domain app. Do not add rules to views, serialisers or signals. Any new ledger-mutating path must be added to the closed list in [MODULE_DEPENDENCIES.md](docs/architecture/MODULE_DEPENDENCIES.md) §2.1.
 
 ## 12. Reporting

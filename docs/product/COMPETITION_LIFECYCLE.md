@@ -13,12 +13,12 @@ The event lifecycle is a state machine enforced by the backend. The frontend may
 | `REGISTRATION_OPEN` | Accepting competitor and guest applications. | Open | Refused | Yes |
 | `REGISTRATION_CLOSED` | No new applications. Review continues. | Closed | Refused | Yes |
 | `ACTIVE` | Competition running. Challenges delivered. | Closed | **Accepted** | Yes |
-| `FROZEN` | Scoreboard frozen; submissions continue. | Closed | Accepted | Yes, with a frozen board |
+| `FROZEN` | Optional scoreboard freeze enabled (D-14); submissions and scoring continue; live board and live solve feed hidden from competitors and guests; administrators keep the live view. | Closed | Accepted | Yes, without live board/feed |
 | `CLOSED` | Competition over. No submissions. Final verification in progress. | Closed | **Refused** | Yes |
 | `RESULTS_PUBLISHED` | Final standings published as an authoritative snapshot. | Closed | Refused | Yes |
 | `ARCHIVED` | Read-only historical record. | Closed | Refused | Optional |
 
-`FROZEN` is a sub-state displayed on top of `ACTIVE`. It is modelled separately so that the "scoreboard frozen at" timestamp is explicit. Whether a freeze is used is competition configuration (proposed; see [REQUIREMENTS.md](REQUIREMENTS.md) FR-EVENT-05).
+`FROZEN` is an optional per-event state controlled by the event's scoreboard-freeze setting, which defaults to **OFF** (D-14). It is modelled separately so the freeze timestamp is explicit. `FROZEN` is distinct from `ARCHIVED`: a frozen event is still running and accepts submissions; an archived event is a read-only historical record whose original challenge attachments have been removed from active storage (D-12).
 
 ## 2. Transitions
 
@@ -52,11 +52,11 @@ Every transition requires the `event.transition` permission, is validated agains
 | `REGISTRATION_OPEN → REGISTRATION_CLOSED` | None beyond permission and reason. |
 | `REGISTRATION_CLOSED → REGISTRATION_OPEN` | Reason required; audited; existing reservations are preserved. |
 | `REGISTRATION_CLOSED → ACTIVE` | At least one published challenge; every available challenge has a valid flag configuration; no unreviewed blocking configuration error; event start time reached or an explicit early start. |
-| `ACTIVE → FROZEN` | A freeze time is configured or explicitly set. |
+| `ACTIVE → FROZEN` | Scoreboard freeze is enabled for the event and a freeze time is configured or explicitly set (D-14). |
 | `ACTIVE/FROZEN → CLOSED` | Reason optional; the closing timestamp is recorded and is definitive for late submissions. |
 | `CLOSED → ACTIVE` | Reason required; the reopening window ends at an explicit timestamp; audited as an exceptional operation. |
 | `CLOSED → RESULTS_PUBLISHED` | Ledger consistency check passed; final standings generated. |
-| `RESULTS_PUBLISHED → ARCHIVED` | None beyond permission. |
+| `RESULTS_PUBLISHED → ARCHIVED` | None beyond permission. Archival removes original challenge attachments from active storage (D-12) and starts the D-15 retention schedule. |
 
 ## 4. Deadline enforcement
 
@@ -86,12 +86,12 @@ Availability is decided by `available_from`, `available_until`, and an explicit 
 |---|---|
 | Before `ACTIVE` | Empty or hidden, according to configuration |
 | `ACTIVE` | Live standings |
-| `FROZEN` | Standings shown as of the freeze timestamp; new solves are accepted and recorded but not reflected publicly until results |
+| `FROZEN` (freeze enabled, D-14) | Live leaderboard and live solve feed hidden from competitors and guests; administrators keep the live internal view; submissions continue to be accepted until the actual close; scoring and first blood continue normally; challenge metadata stays visible per normal permissions; results become visible when administrators publish them |
 | `CLOSED` | Standings remain at the last published state; verification happens out of public view |
 | `RESULTS_PUBLISHED` | Final authoritative standings with tie-breaking applied |
-| `ARCHIVED` | Same as published; no recalculation |
+| `ARCHIVED` | Same as published; no recalculation; read-only |
 
-Freeze semantics must be consistent: data recorded during the freeze is never discarded, and results published after the competition include it.
+Freeze semantics are fixed by D-14: a freeze must never stop scoring or silently reject valid submissions; data recorded during the freeze is never discarded, and published results include it. Scoreboard freeze is default OFF.
 
 ## 7. What the backend enforces per state
 
@@ -102,7 +102,7 @@ Freeze semantics must be consistent: data recorded during the freeze is never di
 | Issue a ticket | Registration `APPROVED` and event not `ARCHIVED` |
 | Check in an attendee | Event `ACTIVE`, `FROZEN`, or an explicit check-in window |
 | Read a challenge description | `ACTIVE` or `FROZEN`, challenge available, competitor role |
-| Submit a flag | `ACTIVE` or `FROZEN`, challenge available, competitor role, registration approved |
+| Submit a flag | `ACTIVE` or `FROZEN` (submissions continue during freeze, D-14), challenge available, competitor role, registration approved |
 | Adjust a score | Any state before `RESULTS_PUBLISHED`, with `scoring.adjust`; after publication only with an explicit reopening |
 | Publish results | `CLOSED` |
 | Edit challenges | Before `ACTIVE`, or with `challenge.manage` during the event for availability fixes only |

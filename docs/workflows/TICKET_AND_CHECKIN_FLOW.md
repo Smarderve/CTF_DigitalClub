@@ -2,7 +2,7 @@
 
 From ticket issuance to venue validation. Ticket rules live in [TICKETS_AND_CHECK_IN.md](../modules/TICKETS_AND_CHECK_IN.md).
 
-**Status:** proposed design. Revocation and replacement policy is D-11.
+**Status:** approved design. Revocation and reissue policy is D-11 (accepted, 2026-12-15): revoke-first replacement; checked-in ticket correction requires Super Administrator authorization, mandatory reason, a second authorised administrator's approval, full audit history and preservation of the original check-in record.
 
 ---
 
@@ -136,9 +136,9 @@ Backstops:
 | Registration approved | Ticket issued (`ISSUED`) | Confirmed |
 | Registration rejected / cancelled / expired | Active ticket set `REVOKED` automatically in the same transaction | Confirmed |
 | Re-approval after reversal | New ticket issued | Confirmed |
-| Administrative revoke | `ticket.manage`, mandatory reason, ticket `REVOKED`, audited | Confirmed action; who/may may be confirmed with D-10 |
-| Administrative reissue | Same transaction: old ticket set `REVOKED` **first**, then new ticket row inserted with new reference and `replacement_of_id` linking them; old check-in history kept. Revoking first keeps the partial unique index on active `(event, registration)` satisfied (INT-61/INT-67) | Recommended; D-11 decides whether a used ticket can be reissued |
-| Reissue of a checked-in ticket | Refused with `409` unless D-11 explicitly allows it | Pending D-11 |
+| Administrative revoke | `ticket.manage`, mandatory reason, ticket `REVOKED`, audited | Accepted |
+| Normal administrative reissue (ticket not checked in) | Same transaction: validate authorisation (`ticket.manage`); old ticket set `REVOKED` **first**; new ticket row inserted with new reference and `replacement_of_id`; old check-in history kept. Revoking first keeps the partial unique index on active `(event, registration)` satisfied (INT-61/INT-67). Never reactivate an old QR token | Accepted (D-11) |
+| Reissue of a checked-in ticket | Normal reissue refused. Correction after check-in requires explicit Super Administrator authorization, a mandatory reason, a second authorised administrator's approval (requester cannot approve own request), full audit history and preservation of the original check-in record | Accepted (D-11) |
 
 ---
 
@@ -184,7 +184,8 @@ Backstops:
 | Unknown reference returns `NOT_FOUND` with no personal data | TK |
 | Operator without `checkin.perform` refused | TK / AZ |
 | Check-in outside window refused | TK |
-| Reissue creates new ticket and revokes old | TK |
+| Normal reissue revokes old ticket first, then creates new ticket with `replacement_of_id`; old token never reactivated | TK |
+| Checked-in ticket correction requires Super Administrator authorization, reason and second approver; original check-in record preserved | TK / AZ |
 
 ---
 

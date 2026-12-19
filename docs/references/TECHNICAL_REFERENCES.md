@@ -26,7 +26,7 @@ The project does not copy code or text from these sources. They justify technica
 
 | Topic | Source | Used for |
 |---|---|---|
-| Authentication | https://www.django-rest-framework.org/api-guide/authentication/ | Session authentication and alternatives for the open decision D-02 |
+| Authentication | https://www.django-rest-framework.org/api-guide/authentication/ | `SessionAuthentication` for the accepted D-02 design (Django server-side sessions with CSRF) |
 | Permissions | https://www.django-rest-framework.org/api-guide/permissions/ | Permission classes and object-level checks ([ACCESS_CONTROL.md](../security/ACCESS_CONTROL.md)) |
 | Throttling | https://www.django-rest-framework.org/api-guide/throttling/ | Rate limiting as a first layer; its limits are documented in §8 |
 | Versioning | https://www.django-rest-framework.org/api-guide/versioning/ | `/api/v1/` versioning ([API_ARCHITECTURE.md](../architecture/API_ARCHITECTURE.md)) |
@@ -90,12 +90,12 @@ The frontend architecture describes responsibilities and constraints. It does no
 
 ## 6. Reference CTF platforms
 
-These are studied for expected competitor and spectator features only. Their interfaces and code are not copied, and using CTFd is an open decision (D-01).
+These are studied for expected competitor and spectator features only. Their interfaces and code are not copied. CTFd is **not** used: D-01 accepted a custom Django CTF engine as the single source of truth.
 
 | Platform | Source | Used for |
 |---|---|---|
-| CTFd | https://docs.ctfd.io/ | Feature baseline and the familiar dynamic scoring approach discussed in D-03 |
-| CTFd source project | https://github.com/CTFd/CTFd | Inspecting documented scoring behaviour; optional one option in D-01 |
+| CTFd | https://docs.ctfd.io/ | Feature baseline only; not integrated or deployed (D-01 accepted) |
+| CTFd source project | https://github.com/CTFd/CTFd | Historical reference for familiar competition features; not copied and not a dependency (D-01, D-03 accepted) |
 
 Hack The Box, TryHackMe and CTFzone are named in the project brief as experience references. No technical claim in this documentation depends on their implementation.
 
@@ -120,7 +120,7 @@ The Celery and Redis documentation approve no specific security control; any use
 |---|---|
 | Argon2id minimum parameters `m=19456` (19 MiB), `t=2`, `p=1` | OWASP Password Storage Cheat Sheet |
 | DRF throttling is not a security defence against brute force or denial of service, and its own cache operations are non-atomic | DRF throttling documentation; OWASP DRF Cheat Sheet |
-| Session cookies should be `HttpOnly`, `Secure` and set with an appropriate `SameSite` value | OWASP Session Management Cheat Sheet; Django settings reference |
+| Session cookies should be `HttpOnly`, `Secure` and set with an appropriate `SameSite` value (`SameSite=Lax`, D-02 accepted) | OWASP Session Management Cheat Sheet; Django settings reference |
 | Cookie-authenticated state-changing requests need CSRF protection | Django CSRF documentation |
 | Row locks (`SELECT FOR UPDATE`) or conditional updates are needed when a check and a write must be atomic | PostgreSQL transaction isolation documentation; Django transactions and `select_for_update()` documentation |
 | Database unique constraints enforce one solve per competitor and challenge and one check-in per ticket | PostgreSQL constraints documentation |

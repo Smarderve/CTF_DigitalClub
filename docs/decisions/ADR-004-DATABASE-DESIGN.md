@@ -4,9 +4,9 @@
 |---|---|
 | ADR number | 004 |
 | Title | Database design strategy |
-| Status | **Accepted** for PostgreSQL as the single authoritative datastore (confirmed); **Proposed** for the detailed logical design |
+| Status | **Accepted** — PostgreSQL as the single authoritative datastore (confirmed) and the detailed logical design (approved as the baseline) |
 | Date | 2026-12-15 |
-| Decision owner | Project owner for PostgreSQL (confirmed); technical design proposed |
+| Decision owner | Project owner |
 | Related | [Database architecture](../database/DATABASE_ARCHITECTURE.md), [Entity relationships](../database/ENTITY_RELATIONSHIPS.md), [Data dictionary](../database/DATA_DICTIONARY.md), [Data integrity rules](../database/DATA_INTEGRITY_RULES.md) |
 
 ---
@@ -69,9 +69,9 @@ Adopt the **logical design in [docs/database/](../database/DATABASE_ARCHITECTURE
 - **UUID primary keys on every table:** no benefit for most tables; opaque public references cover enumeration-sensitive resources.
 - **Relying on `SERIALIZABLE` isolation only:** more retries and abort handling for no extra guarantee beyond the targeted locks and constraints.
 
-## Approval required
+## Approval status
 
-PostgreSQL is confirmed. The detailed logical design in [docs/database/](../database/DATABASE_ARCHITECTURE.md) is a **proposed** technical design; confirm at implementation start if any structural change is needed. Open data decisions remain D-05 (fields and documents), D-07 (expiry), D-10 (permission model), D-12 (attachment retention), D-13 (public display).
+PostgreSQL and the detailed logical design in [docs/database/](../database/DATABASE_ARCHITECTURE.md) are **accepted** as the baseline. The data decisions that shaped it are accepted: D-05 (reduced fields and conditional documents), D-07 (72-hour expiry and slot release), D-10 (permission codes and role bundles), D-12 (attachment removal at `ARCHIVED`), D-13 (public-listing opt-out) and D-15 (retention periods). Any structural change found during implementation must update this ADR and the database documents together.
 
 ---
 

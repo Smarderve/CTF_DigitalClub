@@ -41,7 +41,7 @@ Administrator rights are separate: staff membership plus zero or more assigned a
 | Event | View event information, schedule, rules and announcements |
 | Challenge catalogue | List categories and challenges that are **published and available** |
 | Challenge content | Read description, download attachments, view own unlocked hints |
-| Hints | Unlock hints according to the event rules (D-06) |
+| Hints | Access hints within the event's per-challenge access limits (free; no point deduction) (D-06) |
 | Submissions | Submit flags for own account only |
 | Own history | View own submissions, own solves, own score breakdown |
 | Leaderboard | View the leaderboard and public solve activity |
@@ -73,7 +73,7 @@ The guest experience is designed as a complete spectator product. It is not a st
 | Event | View public event information, schedule, rules and announcements |
 | Challenge catalogue | View challenge **name, category, difficulty**, and point value where the event marks it public |
 | Challenge statistics | View solve counts and solve activity per challenge |
-| Solve activity | View who solved a challenge, where public display is enabled (D-13) |
+| Solve activity | View public solve activity (display name and university only); subject to scoreboard freeze (D-13, D-14) |
 | First blood | View first-blood holders |
 | Leaderboard | View rankings, scores and solved counts |
 | Own profile | View own registration status, edit own display name and password |
@@ -98,56 +98,62 @@ A guest who calls a protected endpoint directly with a valid session must receiv
 
 Administrative capability is **decomposed**. The platform must not treat "administrator" as unlimited access.
 
-### 5.1 Proposed administrative permission set
+### 5.1 Administrative permission set (accepted, D-10)
 
-This list is a proposal. The final role-to-permission mapping is open (D-10).
+These 20 permission codes are the enforcement unit. Authorisation checks a specific code, never "is an administrator".
 
 | Permission | Grants |
 |---|---|
-| `event.configure` | Create and edit events, schedule, rules, scoring mode, visibility |
+| `event.configure` | Create and edit events, schedule, rules, scoring mode, visibility, freeze setting |
 | `event.transition` | Move an event between states (open, start, freeze, close, publish) |
 | `university.manage` | Create and edit universities |
 | `allocation.manage` | Set competitor and guest quotas per university |
-| `registration.review` | Read submitted registrations and identity documents |
+| `registration.review` | Read submitted registrations and identity documents; record verification |
 | `registration.decide` | Approve or reject registrations |
-| `participant.manage` | Suspend, deactivate, or reinstate participant accounts |
+| `participant.manage` | Suspend, deactivate, force-activate or reinstate participant accounts |
 | `challenge.manage` | Create, edit, publish, unpublish, retire challenges and categories |
-| `challenge.file` | Upload, replace and delete challenge attachments |
+| `challenge.file` | Upload, replace and remove challenge attachments |
 | `challenge.flag` | Set or rotate challenge flags |
-| `hint.manage` | Create, unlock and price hints |
+| `hint.manage` | Create, configure access limits and release hints (free hints) |
 | `scoring.configure` | Set scoring mode, dynamic parameters, per-challenge values |
 | `scoring.adjust` | Post a ledger correction with a reason |
 | `submission.monitor` | Read submission logs and abuse signals |
 | `leaderboard.manage` | Recalculate standings, hide or restore a competitor, publish final results |
 | `announcement.publish` | Create and publish announcements |
-| `ticket.manage` | Issue, revoke and reissue tickets |
+| `ticket.manage` | Revoke and reissue tickets |
 | `checkin.perform` | Validate tickets at the venue and record attendance |
-| `audit.read` | Read the audit log |
-| `admin.manage` | Assign administrative permissions to staff |
+| `audit.read` | Read the audit log (restricted to Super Administrator and Auditor) |
+| `admin.manage` | Grant or revoke administrative roles or permissions (Super Administrator only) |
 
-### 5.2 Proposed roles (starting point, not approved)
+### 5.2 Role bundles (accepted, D-10)
 
-> **Naming note:** earlier documents used slightly different role names (five roles in [ADMINISTRATION.md](../modules/ADMINISTRATION.md) §6 vs the eight below). The canonical proposed bundle list, mapped to these names, is in [ADR-010](../decisions/ADR-010-ADMIN-PERMISSIONS.md). The permission codes are the same in every document. D-10 decides the final names.
+Permission codes are the enforcement unit; roles are named bundles. An administrator may hold more than one bundle. Only holders of `admin.manage` (Super Administrators) may grant or revoke roles or permissions.
 
-| Role | Typical permissions |
+| Role bundle | Permission codes |
 |---|---|
-| Event Owner | All permissions for one event |
-| Event Administrator | `event.configure`, `event.transition`, `challenge.*`, `scoring.*`, `announcement.publish` |
-| Registration Verifier | `registration.review` (read only) |
+| Super Administrator | `admin.manage`, `audit.read`, `event.configure`, `event.transition`, `university.manage`, `allocation.manage`, `participant.manage`, `announcement.publish`, `leaderboard.manage`, `ticket.manage` |
+| Competition Manager | `event.configure`, `event.transition`, `university.manage`, `allocation.manage`, `announcement.publish`, `submission.monitor`, `leaderboard.manage` |
+| Registration Verifier | `registration.review` |
 | Registration Approver | `registration.review`, `registration.decide` |
-| Challenge Author | `challenge.manage`, `challenge.file`, `challenge.flag`, `hint.manage` |
-| Scorekeeper | `scoring.adjust`, `leaderboard.manage`, `submission.monitor` |
-| Venue Operator | `checkin.perform` only |
-| Auditor | `audit.read` only |
+| Challenge Manager | `challenge.manage`, `challenge.file`, `hint.manage` |
+| Scoring Administrator | `scoring.configure`, `scoring.adjust`, `submission.monitor`, `leaderboard.manage` |
+| Venue Check-in Operator | `checkin.perform` |
+| Auditor | `audit.read` |
+
+`challenge.flag` is not included in any bundle; a Super Administrator grants it individually where flag custody is assigned. Sensitive permissions are never granted merely because a user is an administrator.
 
 ### 5.3 Administrator rules
 
-1. **Separation of duties.** A verifier who reads identity documents should not also be able to approve silently without an audit record. A scorekeeper who adjusts scores cannot delete the ledger entry.
-2. **No self-service privilege escalation.** No user can grant themselves a permission.
-3. **Scoped by event.** Permissions apply to specific events where the model supports it.
-4. **Audited.** Every privileged action writes an audit entry with actor, action, target, before and after values, timestamp and request context.
-5. **Flag access is separate.** Being a challenge author does not automatically grant `challenge.flag`; flag access is its own permission.
-6. **Revocable.** Removing a permission takes effect on the next request, not at the next login.
+1. **Separation of duties.** Verification (`registration.review`) and approval (`registration.decide`) are separate roles; a scorer cannot delete ledger entries; large or post-publication adjustments need a second approver.
+2. **No self-service privilege escalation.** No user can grant themselves a permission; only Super Administrators grant or revoke roles or permissions.
+3. **No self-approval.** An administrator cannot approve or decide their own registration, adjust their own score, or approve their own adjustment request.
+4. **Scoped by event.** Permissions apply to specific events where the model supports it.
+5. **Audited.** Every privileged action writes an audit entry with actor, action, target, before and after values, timestamp and request context. Score adjustments require a reason and an audit record.
+6. **Audit log restricted.** `audit.read` is held only by Super Administrator and Auditor.
+7. **Sensitive score adjustments.** A second authorised approval is required for adjustments exceeding 10% of the current leader's score, and for any adjustment made after results are published. The requester cannot approve their own request.
+8. **Flag access is separate.** Being an administrator or Challenge Manager does not grant `challenge.flag`.
+9. **MFA mandatory.** Every administrator account requires MFA before privileged actions (D-02, D-10).
+10. **Revocable.** Removing a permission takes effect on the next request, not at the next login.
 
 ## 6. Permission matrix
 
@@ -206,7 +212,11 @@ See [ACCESS_CONTROL.md](../security/ACCESS_CONTROL.md) for the implementation ru
 | A guest requests an attachment by guessed URL | Denied. Attachment identifiers are not public and the endpoint checks role. |
 | An administrator without `challenge.flag` opens a challenge | The flag value is not returned by the read endpoint for that role. |
 
-## Open decisions
+## Accepted decisions affecting this document
 
-- **D-10** — exact administrator roles and permission boundaries.
-- **D-13** — public display rules for competitor names and profile data.
+- **D-02** — server-side sessions with CSRF; MFA mandatory for every administrator.
+- **D-10** — 20 permission codes, eight role bundles, grant/revoke restricted to Super Administrators, `audit.read` restricted, two-person approval for sensitive score adjustments.
+- **D-13** — public leaderboard display: display name and university, with genuine public-listing opt-out.
+- **D-14** — optional scoreboard freeze hides the live leaderboard and live solve feed from competitors and guests.
+
+No open decision applies to this document. See [DECISION_REGISTER.md](../planning/DECISION_REGISTER.md).

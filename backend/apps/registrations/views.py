@@ -132,6 +132,13 @@ class OnboardingReplayView(SecureAPIView):
         return Response(participant.set_onboarding_state(request.user, completed=False))
 
 
+class CompetitionWorkspaceView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request, slug: str):
+        return Response(participant.workspace_payload(request.user, slug))
+
+
 class PublicCompetitionView(SecureAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]

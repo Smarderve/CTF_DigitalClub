@@ -9,7 +9,8 @@ class SubmissionListCreateView(SecureAPIView):
     permission_classes = [IsAuthenticated, SessionAccount]
 
     def get(self, request):
-        history = services.my_submission_history(request.user)
+        event_slug = request.query_params.get("event")
+        history = services.my_submission_history(request.user, event_slug=event_slug)
         return Response({"results": [services.submission_payload(item) for item in history], "count": len(history)})
 
     def post(self, request):

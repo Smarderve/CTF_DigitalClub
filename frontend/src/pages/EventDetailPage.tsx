@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { api, fieldErrors } from "../api/client";
 import type {
   EventAvailability,
@@ -24,6 +24,7 @@ import {
 
 export default function EventDetailPage() {
   const { slug = "" } = useParams();
+  const location = useLocation();
   const { session } = useAuth();
   const [event, setEvent] = useState<EventPublic | null>(null);
   const [options, setOptions] = useState<EventRegistrationOptions | null>(null);
@@ -104,6 +105,8 @@ export default function EventDetailPage() {
     }
   }
 
+  const myRegistration = mine[0] ?? null;
+
   return (
     <>
       <TopBar />
@@ -135,17 +138,21 @@ export default function EventDetailPage() {
           <>
             <section className="event-detail-hero">
               <div className="event-detail-copy">
-                <p className="eyebrow">
-                  <Link to="/events">Events</Link> / {event.slug}
+                <p className="breadcrumb">
+                  <Link to="/events">← All competitions</Link>
                 </p>
                 <div className="title-row">
                   <h1>{event.name}</h1>
                   <span className={statusClass(event.state)}>{eventStateLabels[event.state] ?? event.state}</span>
                 </div>
                 <p className="lead lead-lg">
-                  {event.registration_open
-                    ? "Registration is open now. Create your account, choose Challenger or Guest, and reserve your place."
-                    : event.registration_message || "Registration is not open right now."}
+                  {myRegistration
+                    ? myRegistration.status === "APPROVED"
+                      ? "Your registration is approved. Enter your competition workspace to view released challenges, submit flags and follow the scoreboard."
+                      : "Your application is in the approval workflow. Track its status here or in your workspace."
+                    : event.registration_open
+                      ? "Registration is open now. Join the competition as a Challenger or Guest. Challengers solve challenges and submit flags; Guests follow the event."
+                      : event.registration_message || "Registration is not open right now."}
                 </p>
                 <div className="event-detail-meta">
                   <span className="meta-chip">{formatEventDate(event.starts_at, event.timezone)}</span>
@@ -155,28 +162,43 @@ export default function EventDetailPage() {
                   <span className="meta-chip">Individual competition</span>
                 </div>
                 <div className="actions">
-                  {event.registration_open ? (
-                    <Link className="button button-lg" to={`/register?event=${encodeURIComponent(event.slug)}`}>
-                      Register for this event <span aria-hidden="true">→</span>
+                  {session && myRegistration ? (
+                    <Link className="button button-lg" to={`/events/${event.slug}/workspace`}>
+                      {myRegistration.status === "APPROVED" ? "Enter competition workspace" : "View registration status"}{" "}
+                      <span aria-hidden="true">→</span>
                     </Link>
                   ) : session ? (
-                    <Link className="button button-lg" to="/events">
-                      Back to events
+                    event.registration_open ? (
+                      <a className="button button-lg" href="#apply-section">
+                        Join Competition <span aria-hidden="true">→</span>
+                      </a>
+                    ) : (
+                      <Link className="button button-lg" to="/events">
+                        Back to competitions
+                      </Link>
+                    )
+                  ) : event.registration_open ? (
+                    <Link className="button button-lg" to={`/register?event=${encodeURIComponent(event.slug)}`}>
+                      Join Competition <span aria-hidden="true">→</span>
                     </Link>
                   ) : (
-                    <Link className="button button-lg" to="/login">
-                      Sign in
+                    <Link className="button button-lg" to="/events">
+                      Browse competitions
                     </Link>
                   )}
                   {!session && (
-                    <Link className="button button-secondary button-lg" to="/events">
-                      Browse events
+                    <Link className="button button-secondary button-lg" to="/login" state={{ from: location.pathname }}>
+                      Sign in to join
+                    </Link>
+                  )}
+                  {session && myRegistration && (
+                    <Link className="button button-secondary button-lg" to="/applications">
+                      All applications
                     </Link>
                   )}
                 </div>
               </div>
               <aside className="event-summary-card">
-                <p className="eyebrow">At a glance</p>
                 <dl>
                   <div>
                     <dt>Event date</dt>
@@ -216,8 +238,7 @@ export default function EventDetailPage() {
 
             <div className="event-detail-grid">
               <section className="content-section" aria-labelledby="event-info-heading">
-                <p className="eyebrow">The competition</p>
-                <h2 id="event-info-heading">Event details</h2>
+                <h2 id="event-info-heading">About this competition</h2>
                 {event.description ? (
                   <p className="prose prose-lg">{event.description}</p>
                 ) : (
@@ -231,9 +252,8 @@ export default function EventDetailPage() {
                 )}
               </section>
 
-              <section className="content-section" aria-labelledby="apply-heading">
-                <p className="eyebrow">Take part</p>
-                <h2 id="apply-heading">Apply</h2>
+              <section className="content-section" id="apply-section" aria-labelledby="apply-heading">
+                <h2 id="apply-heading">Join Competition</h2>
                 {session && availability ? (
                   <>
                     <dl className="details details-compact">
@@ -264,33 +284,33 @@ export default function EventDetailPage() {
                         Your account is pending registration approval. Follow your application status on your dashboard.
                       </p>
                     )}
-                    <form className="stack-form" onSubmit={handleApply}>
-                      <button
-                        className="button"
-                        type="submit"
-                        disabled={!availability.can_apply || applying || session.user.account_status !== "ACTIVE"}
-                      >
-                        {applying ? "Submitting application…" : "Apply to this event"}
-                      </button>
-                    </form>
+                    {myRegistration ? (
+                      <div className="actions">
+                        <Link className="button" to={`/events/${event.slug}/workspace`}>
+                          {myRegistration.status === "APPROVED" ? "Enter workspace" : "Monitor application status"}
+                        </Link>
+                      </div>
+                    ) : (
+                      <form className="stack-form" onSubmit={handleApply}>
+                        <button
+                          className="button"
+                          type="submit"
+                          disabled={!availability.can_apply || applying || session.user.account_status !== "ACTIVE"}
+                        >
+                          {applying ? "Submitting application…" : "Join Competition"}
+                        </button>
+                      </form>
+                    )}
                   </>
                 ) : (
                   <>
                     <p className="muted">
-                      Create an account to register. Choose your college, upload your student ID and select Challenger
-                      or Guest.
+                      {event.registration_open
+                        ? "Registration is open. Use Join Competition above to create your account."
+                        : event.registration_message || "Registration is not open right now."}
                     </p>
-                    {event.registration_open ? (
-                      <Link className="button" to={`/register?event=${encodeURIComponent(event.slug)}`}>
-                        Register for this event
-                      </Link>
-                    ) : (
-                      <Link className="button button-secondary" to="/events">
-                        View other events
-                      </Link>
-                    )}
                     <p className="hint">
-                      Already registered? <Link to="/login">Sign in</Link>.
+                      Already registered? <Link to="/login" state={{ from: location.pathname }}>Sign in</Link>.
                     </p>
                   </>
                 )}
@@ -300,10 +320,7 @@ export default function EventDetailPage() {
             {options && options.universities.length > 0 && (
               <section className="content-section" aria-labelledby="institutions-heading">
                 <div className="section-intro">
-                  <div>
-                    <p className="eyebrow">Institutions and places</p>
-                    <h2 id="institutions-heading">Participating institutions</h2>
-                  </div>
+                  <h2 id="institutions-heading">Participating institutions</h2>
                   <p className="muted">Remaining places update as applications reserve slots.</p>
                 </div>
                 <div className="institution-grid">
@@ -336,11 +353,8 @@ export default function EventDetailPage() {
             {session && (
               <section className="content-section" aria-labelledby="event-applications-heading">
                 <div className="section-intro">
-                  <div>
-                    <p className="eyebrow">Your account</p>
-                    <h2 id="event-applications-heading">Your applications for this event</h2>
-                  </div>
-                  <Link className="text-link" to="/applications">View all applications <span aria-hidden="true">→</span></Link>
+                  <h2 id="event-applications-heading">Your applications</h2>
+                  <Link className="text-link" to="/applications">All applications</Link>
                 </div>
                 {mine.length === 0 ? (
                   <p className="muted">You have not applied to this event.</p>

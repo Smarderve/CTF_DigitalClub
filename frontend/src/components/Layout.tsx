@@ -33,11 +33,11 @@ function MenuIcon({ open }: { open: boolean }) {
 
 function primaryLinks(session: ReturnType<typeof useAuth>["session"]) {
   if (!session) {
-    return [{ to: "/events", label: "Events" }];
+    return [{ to: "/events", label: "Competitions" }];
   }
   const links: Array<{ to: string; label: string; end?: boolean }> = [
     { to: "/", label: "Dashboard", end: true },
-    { to: "/events", label: "Events" },
+    { to: "/events", label: "Competitions" },
     { to: "/competition", label: "Challenges" },
     { to: "/ticket", label: "Ticket" },
     { to: "/applications", label: "Applications" },
@@ -139,12 +139,6 @@ export function TopBar() {
 export function SiteFooter() {
   return (
     <footer className="dc-footer">
-      <div className="dc-footer-lines" aria-hidden="true">
-        <svg viewBox="0 0 1440 120" preserveAspectRatio="none" fill="none">
-          <path d="M0 84C180 48 342 114 560 110C780 106 900 44 1120 54C1250 60 1360 80 1440 100" stroke="rgb(var(--brand-green))" strokeOpacity="0.45" strokeWidth="1.25" />
-          <path d="M0 84C180 48 342 114 560 110C780 106 900 44 1120 54C1250 60 1360 80 1440 100" stroke="rgb(var(--brand-blue))" strokeOpacity="0.5" strokeWidth="1.25" />
-        </svg>
-      </div>
       <div className="dc-footer-inner">
         <div className="dc-footer-top">
           <div className="dc-footer-brand">
@@ -157,57 +151,42 @@ export function SiteFooter() {
                 className="dc-footer-logo"
               />
             </Link>
-            <p>
-              KIUT Cyber Competition is the cybersecurity competition platform of KIUT Digital Club.
-              It brings students from participating institutions together to practise, compete and learn.
-            </p>
+            <p>Cybersecurity competition platform of KIUT Digital Club.</p>
           </div>
-          <div className="dc-footer-callout">
-            <p className="dc-footer-label">KIUT Cyber Competition 2027</p>
-            <h2>Ready to test your skills?</h2>
-            <p>Registration is open to students from the six participating institutions. Reserve your place early.</p>
-            <div className="dc-footer-actions">
-              <Link className="button" to="/register">Register for the competition</Link>
-              <Link className="dc-footer-arrow-link" to="/events">Explore the event <span aria-hidden="true">→</span></Link>
+          <div className="dc-footer-columns">
+            <nav aria-label="Competition">
+              <p className="dc-footer-col-title">Competition</p>
+              <Link to="/events">Competitions</Link>
+              <Link to="/register">Register</Link>
+              <Link to="/login">Sign in</Link>
+            </nav>
+            <nav aria-label="Participants">
+              <p className="dc-footer-col-title">Participants</p>
+              <Link to="/">Dashboard</Link>
+              <Link to="/applications">Applications</Link>
+              <Link to="/notifications">Notifications</Link>
+              <Link to="/ticket">Ticket</Link>
+            </nav>
+            <nav aria-label="Organisers">
+              <p className="dc-footer-col-title">Organisers</p>
+              <Link to="/admin">Admin</Link>
+              <Link to="/checkin">Check-in</Link>
+            </nav>
+            <div className="dc-footer-contact">
+              <p className="dc-footer-col-title">Contact</p>
+              <ul>
+                <li><a href="mailto:digitalclub@kiut.ac.tz">digitalclub@kiut.ac.tz</a></li>
+                <li><a href="tel:+255716153399">+255 716 153 399</a></li>
+                <li>KIUT Campus, Gongo la Mboto</li>
+                <li>Dar es Salaam, Tanzania</li>
+              </ul>
             </div>
           </div>
         </div>
 
-        <div className="dc-footer-columns">
-          <nav aria-label="Competition">
-            <p className="dc-footer-col-title">Competition</p>
-            <Link to="/events">Events</Link>
-            <Link to="/events/kiut-cyber-competition">Event details</Link>
-            <Link to="/register">Register</Link>
-            <Link to="/login">Sign in</Link>
-          </nav>
-          <nav aria-label="Participants">
-            <p className="dc-footer-col-title">Participants</p>
-            <Link to="/">Dashboard</Link>
-            <Link to="/applications">My applications</Link>
-            <Link to="/notifications">Notifications</Link>
-            <Link to="/ticket">My ticket</Link>
-          </nav>
-          <nav aria-label="Organisers">
-            <p className="dc-footer-col-title">Organisers</p>
-            <Link to="/admin">Admin area</Link>
-            <Link to="/checkin">Check-in desk</Link>
-            <Link to="/denied">Access help</Link>
-          </nav>
-          <div className="dc-footer-contact">
-            <p className="dc-footer-col-title">Contact</p>
-            <ul>
-              <li><a href="mailto:digitalclub@kiut.ac.tz">digitalclub@kiut.ac.tz</a></li>
-              <li><a href="tel:+255716153399">+255 716 153 399</a></li>
-              <li>KIUT Campus, Gongo la Mboto</li>
-              <li>Dar es Salaam, Tanzania</li>
-            </ul>
-          </div>
-        </div>
-
         <div className="dc-footer-base">
-          <p>© 2026 KIUT Digital Club — Cyber CTF. All rights reserved.</p>
-          <p>Student technology community · Kampala International University in Tanzania</p>
+          <p>© 2026 KIUT Digital Club</p>
+          <p>Kampala International University in Tanzania</p>
         </div>
       </div>
     </footer>
@@ -301,7 +280,6 @@ export function AuthErrorScreen({ message, onRetry }: { message: string; onRetry
   return (
     <div className="center-state" role="alert">
       <BrandMark />
-      <p className="eyebrow error-text">Authentication service unavailable</p>
       <h1 className="state-title">We could not check your session</h1>
       <p>{message}</p>
       <button type="button" className="button" onClick={onRetry}>
@@ -314,8 +292,7 @@ export function AuthErrorScreen({ message, onRetry }: { message: string; onRetry
 export function AccessDenied({ message }: { message?: string }) {
   return (
     <section className="state-panel" role="alert">
-      <p className="eyebrow error-text">403 · Access denied</p>
-      <h1>You do not have access to this area</h1>
+      <h1>Access denied</h1>
       <p>
         {message ??
           "This page needs a permission that your account does not hold. If you think this is a mistake, contact the competition organisers."}

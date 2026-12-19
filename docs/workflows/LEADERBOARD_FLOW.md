@@ -2,7 +2,7 @@
 
 How standings are produced, kept consistent with the ledger, frozen and published. Rules live in [LEADERBOARD.md](../modules/LEADERBOARD.md); this document is the flow view.
 
-**Status:** proposed design. Tie-break is D-04; transport is D-08; public display fields are D-13.
+**Status:** approved design. Applied decisions: D-04 (tie-break), D-08 (polling), D-13 (public display and opt-out), D-14 (freeze).
 
 ---
 
@@ -43,7 +43,7 @@ Rule: the ledger is the authority. If the projection disagrees with the ledger, 
 ```mermaid
 sequenceDiagram
     participant SC as scoring
-    participant OWNER as caller: submissions / adjustment workflow / challenges
+    participant OWNER as caller: submissions / administration adjustment workflow
     participant LB as leaderboard
     participant DB as PostgreSQL
     Note over OWNER: inside the scoring transaction (owner = submissions for a solve)
@@ -66,22 +66,23 @@ sequenceDiagram
 
 ```text
 order by total_score DESC,
-         <tie-break field from D-04> ASC,
-         user_id ASC            -- final deterministic fallback, not a ranking rule
-rank = position in that order (shared rank only if D-04 chooses it)
+         solved_count DESC,
+         last_scoring_at ASC        -- time the competitor reached their final total (D-04)
+rank = position in that order   -- deterministic; never by database row order
 ```
 
 | Input | Source |
 |---|---|
 | `total_score` | Sum of `score_ledger_entries.points_delta` for the user and event |
 | `solved_count` | Count of `solves` for the user and event (not fully reversed) |
-| `last_solve_at` | Maximum `solved_at`; candidate tie-break field (D-04) |
-| `display_name`, `university` | Registration/profile snapshot, public per D-13 |
-| Excluded competitors | `leaderboard_exclusions` with `lifted_at IS NULL` are omitted from public standings, kept in the ledger |
+| `last_scoring_at` | Time of the last scoring event that produced the current total (D-04 tie-break) |
+| `display_name`, `university` | Profile/registration snapshot, public unless the competitor opted out (D-13) |
+| Public-listing opt-out | Competitors with the opt-out preference are omitted from **public** standings and from public ranks; internal standings include everyone; no gap or placeholder in public ranks (D-13) |
+| Administrative exclusions | `leaderboard_exclusions` with `lifted_at IS NULL` are omitted from public standings, kept in the ledger |
 
-The ranking function never trusts a client-provided order, score, rank or sort parameter. The public response rounds/paginates in server order.
+The ranking function never trusts a client-provided order, score, rank or sort parameter. The public response paginates in server order.
 
-**Tie-break status:** D-04 is open. The structure supports any field, but the sort key is configured only after approval. The proposed default is earlier `last_solve_at` wins, then `user_id` as a deterministic final fallback that is never presented as a rule.
+**Tie-break (D-04 accepted, 2026-12-15):** higher total points, then higher number of solves, then earlier time the competitor reached their final total score. No other tie-break without owner approval. The rule is published before the competition.
 
 ---
 
@@ -92,12 +93,12 @@ The ranking function never trusts a client-provided order, score, rank or sort p
 | `DRAFT`, `SCHEDULED` | Hidden or placeholder | Per configuration |
 | `REGISTRATION_OPEN`, `REGISTRATION_CLOSED` | Hidden or participant count only | No scores |
 | `ACTIVE` | Live standings | Refreshed on each scoring event |
-| `FROZEN` | Standings as of `freeze_at` | New solves recorded and scored, not shown until unfreeze/publication |
+| `FROZEN` (freeze enabled, D-14) | Hidden from competitors and guests (live leaderboard and live solve feed); administrators keep the live internal view | Submissions accepted and scored normally until the actual close; results become visible at publication |
 | `CLOSED` | Last public state + "verification in progress" | Corrections allowed |
 | `RESULTS_PUBLISHED` | Final snapshot from `results_snapshots` | Authoritative |
 | `ARCHIVED` | Same snapshot | Read-only |
 
-Freeze computation: the frozen view includes ledger entries and solves with timestamps at or before `freeze_at`. Data recorded during the freeze is never discarded; it appears when the freeze lifts or at results publication.
+Freeze semantics (D-14): optional per event, default OFF. When enabled, the live leaderboard and live solve feed are hidden from competitors and guests; administrators keep the live internal view; submissions continue to be accepted until the actual competition close; scoring and first-blood calculations continue normally; challenge metadata stays visible per normal permissions; published results include all solves recorded during the freeze. A freeze never stops scoring or silently rejects valid submissions.
 
 ---
 
@@ -112,9 +113,10 @@ flowchart TD
 ```
 
 - The feed reads from solves and first blood, not from the attempt log.
-- Public fields only: display name per D-13, challenge name and category, relative/absolute time, first-blood marker. No description, hint, flag, email or registration number.
+- Public fields only: display name and university (unless the competitor opted out, D-13), challenge name and category, solve order and relative time, first-blood marker. No description, hint, flag, email or registration number.
 - The feed is bounded and paginated; it is never a full history dump.
-- During `FROZEN`, the public feed stops showing new solves until unfreeze/publication, consistent with the frozen board (the data is kept).
+- An opted-out competitor does not appear in the public feed (D-13).
+- When freeze is enabled (D-14), the live solve feed is hidden from competitors and guests during `FROZEN`; administrators keep the live view. Data recorded during the freeze is kept and shown at publication.
 
 ---
 
@@ -157,12 +159,13 @@ sequenceDiagram
 | Field | Shown publicly | Source |
 |---|---|---|
 | Rank | Yes | Computed |
-| Display name | Per D-13 | Registration snapshot / profile |
-| University | Per D-13 | Registration |
+| Display name | Yes, unless opted out (D-13) | Registration snapshot / profile |
+| University | Yes, unless opted out (D-13) | Registration |
 | Score | Yes | Ledger sum |
 | Solved count | Yes | Solves |
-| Last solve time | Yes | Solves |
-| First-blood holder | Yes (per D-13) | FirstBlood |
+| Solve order / relative time | Yes | Solves |
+| First-blood holder | Yes, where relevant | FirstBlood |
+| Public rank | Yes; consecutive over publicly listed competitors only (D-13) | Computed |
 | Email, registration number, documents | **Never** | — |
 | Attempt history of others | **Never** | — |
 
@@ -174,9 +177,10 @@ The guest/payload contract test asserts the absence of private fields.
 
 | Topic | Design | Status |
 |---|---|---|
-| Transport | Polling through one `useLiveData` hook; interval 5–15 s during `ACTIVE`, slower otherwise; paused when tab hidden | Recommended; D-08 |
-| Cache | Optional short server cache (a few seconds) of the standings payload if measured load requires; invalidated or versioned on a scoring event | Optional; only if Redis is added |
-| SSE / WebSocket | Only if polling load becomes a real problem; the API response shape does not change | Future; D-08 |
+| Transport | Polling through one `useLiveData` hook: competitor updates ~5 s, guest updates ~10 s, hidden/inactive tab ~30 s with polling paused; backoff on failure | Accepted; D-08 |
+| Cache | Optional short server cache (a few seconds) of the standings payload if measured load requires; invalidated or versioned on a scoring event; never caches authorisation | Optional; only if measured need |
+| SSE | Only if measured load justifies it; the API response shape does not change | Future consideration; D-08 |
+| WebSockets | Not required and not introduced | Deferred |
 | Reload guarantee | A page reload always reproduces the same order and totals from the server | Required |
 
 No authorisation decision and no secret flag is ever cached.
@@ -201,8 +205,9 @@ No authorisation decision and no secret flag is ever cached.
 | Test | Group |
 |---|---|
 | Projection equals full ledger recomputation | LB / SI |
-| Tie-break deterministic; repeated rebuild identical | LB |
-| Frozen view hides post-freeze solves; data retained | LB |
+| Tie-break deterministic (points → solves → earlier time final total reached); repeated rebuild identical | LB |
+| Freeze enabled (D-14): live board and solve feed hidden from competitors and guests; admins see live; submissions and scoring continue; results visible at publication | LB |
+| Opted-out competitor absent from public board and feed; public ranks consecutive without gaps; internal standings include them | LB / GI |
 | Published snapshot immutable; new version on correction | LB |
 | Hidden competitor absent from public list, present in ledger | LB / AZ |
 | Guest payload has no private fields | LB / GI |

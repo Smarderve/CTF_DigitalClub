@@ -15,9 +15,9 @@ stateDiagram-v2
     [*] --> ISSUED: registration approved
     ISSUED --> VALID: attendee views it
     VALID --> CHECKED_IN: successful check-in at the venue
-    ISSUED --> REVOKED: administrator revokes (D-11)
-    VALID --> REVOKED: administrator revokes (D-11)
-    REVOKED --> ISSUED: reissued as a new ticket
+    ISSUED --> REVOKED: administrator revokes (ticket.manage)
+    VALID --> REVOKED: administrator revokes (ticket.manage)
+    REVOKED --> ISSUED: replacement ticket created with replacement_of_id
     CHECKED_IN --> [*]
     REVOKED --> [*]
 ```
@@ -90,15 +90,21 @@ The distinction matters: "invalid" and "already used" produce very different con
 
 The single-use guarantee is enforced by a partial unique index and a conditional update, not by a read-then-write in application code.
 
-## 6. Issuance
+## 6. Issuance and reissue (D-11 accepted)
 
 | Trigger | Behaviour |
 |---|---|
 | Registration approved | Ticket created in the same transaction as the approval; the notification email is sent after commit |
-| Registration rejected or cancelled | Existing ticket revoked |
-| Ticket revoked and reissued | A new reference is created; the old one stays recorded as `REVOKED` |
+| Registration rejected, cancelled or expired | Existing ticket revoked in the same transaction (D-07) |
+| Normal reissue (ticket not checked in) | Revoke-first replacement: validate authorisation (`ticket.manage`), revoke the old ticket, create the replacement with a new reference and `replacement_of_id`, commit atomically. Never reactivate an old QR token |
 
-One active ticket per attendee per event. Replacements are recorded with `replacement_of` so the history is intact.
+One active ticket per attendee per event, enforced by a partial unique index. Replacements are recorded with `replacement_of_id` so history is intact.
+
+### 6.1 Reissue and checked-in ticket correction (D-11 accepted)
+
+- **Normal reissue** is permitted only when the original ticket has **not** been checked in. Steps: (1) validate authorisation; (2) revoke the old ticket; (3) create the replacement ticket with `replacement_of_id`; (4) commit atomically. The old QR token is never reactivated.
+- A ticket in state `CHECKED_IN` **cannot** use the normal reissue workflow.
+- **Correction after check-in** requires: explicit Super Administrator authorization; a mandatory reason; a second authorised administrator's approval (the requester cannot approve their own request); full audit history; and preservation of the original check-in record. The correction does not erase the check-in history.
 
 ## 7. Operator experience
 
@@ -151,11 +157,13 @@ This is why tickets belong to the `registrations` application: the validity rule
 | Check-in attempted during `REGISTRATION_OPEN` | Refused unless an explicit check-in window is open |
 | Event is closed but the venue still needs the record | The check-in window is configuration, not tied only to `ACTIVE` |
 
-## Open decisions
+## Accepted decision
 
-| ID | Topic |
-|---|---|
-| D-11 | Revocation and replacement policy: who may revoke, whether replacement invalidates a used ticket, whether a lost ticket can be reissued after check-in |
+| ID | Topic | Status |
+|---|---|---|
+| D-11 | Revoke-first replacement with `replacement_of_id`; normal reissue only for a ticket not checked in; checked-in ticket correction requires Super Administrator authorization, mandatory reason, second authorised administrator approval, full audit and preserved check-in record | Accepted |
+
+No open decision applies to this module.
 
 ## Related documents
 

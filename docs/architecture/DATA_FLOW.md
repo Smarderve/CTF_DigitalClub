@@ -2,7 +2,7 @@
 
 How data moves through the system: who owns it, how it is classified, and which component decides each question. This document is the map; the detailed step-by-step flows are in [docs/workflows/](../workflows/).
 
-**Status:** proposed design. Nothing is implemented.
+**Status:** approved design reflecting decisions D-01 to D-15 (accepted 2026-12-15). Nothing is implemented.
 
 ---
 
@@ -31,7 +31,7 @@ Legend: ✓ allowed · ✗ refused · (P) public fields only · (L) limited by o
 | Challenge points | ✗ | (P) | ✓ | ✓ |
 | Challenge description | ✗ | ✗ | ✓ | ✓ (with `challenge.manage`) |
 | Challenge attachments | ✗ | ✗ | ✓ (when open) | ✓ (with `challenge.file`) |
-| Hints | ✗ | ✗ | ✓ (per unlock rule) | ✓ (with `hint.manage`) |
+| Hints | ✗ | ✗ | ✓ (free, within per-challenge limit, D-06) | ✓ (with `hint.manage`) |
 | Expected flag | ✗ | ✗ | ✗ | ✗ (not in any read response; flag config endpoints return metadata only) |
 | Flag submission | ✗ | ✗ | ✓ (own account) | ✗ (unless also an approved competitor) |
 | Own submissions / solves / score | ✗ | ✗ | ✓ | ✓ (own only) |
@@ -66,7 +66,7 @@ flowchart LR
         PRIV[(Private files<br/>challenge attachments,<br/>identity documents)]
     end
 
-    FE -->|HTTPS JSON + cookie or token| AUTHZ
+    FE -->|HTTPS JSON + session cookie + CSRF token| AUTHZ
     AUTHZ --> SVC
     SVC -->|read/write in transactions| PG
     SVC -->|store and serve with checks| PRIV
@@ -78,7 +78,7 @@ flowchart LR
 
 | Question | Decided by | Never decided by |
 |---|---|---|
-| Who is the user? | Session / token in `accounts` | Request body fields |
+| Who is the user? | Server-side session in `accounts` | Request body fields |
 | What role for this event? | `registrations.role_for_event()` | Client state, hidden UI |
 | May this admin perform this action? | `AdministratorPermission` row checked per request | Role name in the client |
 | Is the event accepting submissions? | `events.accepts_submissions()` (state + server time) | Frontend countdown |
@@ -259,9 +259,9 @@ Detailed flow: [TICKET_AND_CHECKIN_FLOW.md](../workflows/TICKET_AND_CHECKIN_FLOW
 | Data | Created by | Updated by | Retention / end of life |
 |---|---|---|---|
 | Account credentials | Registration / admin invite | Password change, state change | Kept while account exists; deactivated accounts keep history |
-| Registration data and documents | Applicant submit | Admin verify/decide; applicant cancel | Kept as competition record; document retention per [DATA_PROTECTION.md](../security/DATA_PROTECTION.md) |
+| Registration data and documents | Applicant submit | Admin verify/decide; applicant cancel | Registration identity data kept until event end + 1 year then anonymized where possible; identity documents deleted at event end + 14 days unless a dispute is open (D-15, [DATA_PROTECTION.md](../security/DATA_PROTECTION.md)) |
 | University allocations | Admin | Admin | Per event; historical after archival |
-| Challenge content | Admin | Admin (audited) | Archived with event; attachments per D-12 |
+| Challenge content | Admin | Admin (audited) | Archived with event; original attachments removed from active storage at `ARCHIVED` (D-12) |
 | Submissions (attempts) | Competitor | none (append) | Event + review window; privacy decision documented |
 | Solves, ledger, first blood | System in transaction | never (append only) | Permanent competition record |
 | Leaderboard projection | System | Rebuilt any time | Disposable derived data |
@@ -277,7 +277,7 @@ Detailed flow: [TICKET_AND_CHECKIN_FLOW.md](../workflows/TICKET_AND_CHECKIN_FLOW
 |---|---|
 | Expected flag values | Separate table, no read serialiser for any role, excluded from logs/errors/audit |
 | Password hashes | Never serialised; only the password hasher reads them |
-| Session ids / tokens | `HttpOnly` cookie or hashed token record; never in JSON or logs |
+| Session identifiers | `HttpOnly` server-side session cookie; never in JSON, logs or JavaScript-readable storage |
 | Recovery/verification tokens | Hashed at rest; plaintext only in the delivered email |
 | Document contents | Streamed only to `registration.review`; download audited |
 | Internal database ids | Not used as public identifiers where an opaque reference exists (tickets, logs) |

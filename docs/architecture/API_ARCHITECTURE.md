@@ -2,7 +2,7 @@
 
 The API is the contract between the React frontend and the Django backend. This document defines its organisation, conventions and per-area rules.
 
-**Every endpoint in this document is proposed.** Endpoint paths may change. What must not change without an approved decision: versioning under `/api/v1/`, server-side authorisation on every protected endpoint, role-specific output, and the rule that the client never supplies scoring or identity fields.
+**Status:** approved baseline reflecting decisions D-01 to D-15 (accepted 2026-12-15). Endpoint paths may change during implementation. What must not change without an approved decision: versioning under `/api/v1/`, server-side authorisation on every protected endpoint, role-specific output, and the rule that the client never supplies scoring or identity fields.
 
 ---
 
@@ -15,8 +15,8 @@ The API is the contract between the React frontend and the Django backend. This 
 | Naming | Plural nouns, kebab-case segments: `/challenges/`, `/registration-decisions/` |
 | Methods | `GET` read, `POST` create/action, `PATCH` partial update, `PUT` full replace, `DELETE` remove |
 | Versioning | URL path versioning. Breaking changes require a new major prefix. |
-| Authentication | Session cookie (preferred, D-02) or token, sent on every protected request |
-| CSRF | Required on state-changing requests when cookie authentication is used |
+| Authentication | Django server-side session cookie on every protected request (D-02 accepted). No JWT or header token authentication |
+| CSRF | Required on every state-changing request (`POST`/`PATCH`/`PUT`/`DELETE`) |
 | Pagination | Cursor or page-number pagination with explicit page size caps on all list endpoints |
 | Filtering | Explicit allow-listed query parameters only |
 | Timestamps | ISO 8601 UTC in responses; event timezone provided separately |
@@ -141,8 +141,8 @@ Two distinct consumer shapes:
 | `/challenges/{slug}` | GET | Competitor | Full challenge detail |
 | `/challenges/{slug}` | GET | Guest | Public detail only |
 | `/challenges/{slug}/attachments/{id}` | GET | Competitor | File download, permission checked, no public URL |
-| `/challenges/{slug}/hints` | GET | Competitor | Hints and unlock state |
-| `/challenges/{slug}/hints/{id}/unlock` | POST | Competitor | Unlock per event rules (D-06) |
+| `/challenges/{slug}/hints` | GET | Competitor | Hints and access state |
+| `/challenges/{slug}/hints/{id}/access` | POST | Competitor | Access a free hint within the per-challenge limit (D-06) |
 | `/challenges/{slug}/stats` | GET | Any | Solve count, first blood, solve timeline |
 
 Rules:
@@ -259,11 +259,13 @@ DRF throttling is a first layer. The cache-backed throttle is not atomic, so con
 
 | Topic | Reference |
 |---|---|
-| Cookie vs token authentication and its effect on the client | D-02 |
-| Real-time transport for leaderboard and activity | D-08 |
+| Session cookie authentication and CSRF | Resolved — D-02 accepted |
+| Update transport for leaderboard and activity | Resolved — D-08 accepted: polling only (~5 s competitor, ~10 s guest, ~30 s hidden tab, backoff, cache); endpoints stay independent so SSE can be added later if measured need exists |
+| Public visibility of competitor names and university on the leaderboard | Resolved — D-13 accepted: display name and university, genuine opt-out, consecutive public ranks |
+| Scoreboard freeze effect on public endpoints | Resolved — D-14 accepted: default OFF; hides live leaderboard and live solve feed from competitors and guests; submissions continue |
 | Whether an idempotency key is required for submissions | Implementation detail, confirm before coding |
-| Public visibility of competitor names on the leaderboard | D-13 |
 | Exact pagination style | Implementation detail |
+| Registration of a person without a university | Open owner decision D-16 |
 
 ## Related documents
 

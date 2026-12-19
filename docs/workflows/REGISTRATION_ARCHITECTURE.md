@@ -2,7 +2,7 @@
 
 The end-to-end registration workflow: competitor and guest registration, slot reservation under concurrency, review and decisions, and the edge cases around capacity. State definitions are in [REGISTRATION_AND_VERIFICATION.md](../modules/REGISTRATION_AND_VERIFICATION.md) and capacity arithmetic in [UNIVERSITY_ALLOCATIONS.md](../modules/UNIVERSITY_ALLOCATIONS.md).
 
-**Status:** proposed design. Open policies: D-05 (fields), D-07 (cancellation, release, expiry).
+**Status:** approved design. Applied decisions: D-05 (reduced fields; document only when the event requires it) and D-07 (72-hour review window, automatic expiry, release rules, 48-hour audited extension).
 
 ---
 
@@ -21,7 +21,7 @@ flowchart LR
 | Actor | Action | Permission |
 |---|---|---|
 | Applicant | Submit registration | Anonymous (event in `REGISTRATION_OPEN`) |
-| Applicant | Cancel own registration | Owner, before approval / per D-07 |
+| Applicant | Cancel own registration | Owner; release rules per D-07 |
 | Reviewer | Read applications and documents, record verification | `registration.review` |
 | Approver | Approve or reject | `registration.decide` |
 | Administrator | Edit allocations | `allocation.manage` |
@@ -49,7 +49,7 @@ sequenceDiagram
         UNI-->>REG: reserved
         REG->>ACC: create account PENDING_VERIFICATION (if email new)
         ACC->>DB: INSERT user
-        REG->>DB: INSERT registration (SLOT_RESERVED, then queued UNDER_REVIEW)
+        REG->>DB: INSERT registration (SLOT_RESERVED, then queued UNDER_REVIEW; review deadline = now + 72 hours)
         REG->>DB: COMMIT
         REG-->>API: created
         API-->>A: 201 { status, next_step: "verify_email" }
@@ -193,22 +193,25 @@ Why this works:
 
 | Case | Required behaviour | Status |
 |---|---|---|
-| Registration rejected | Status `REJECTED`; slot released in the same transaction; ticket revoked if any; applicant notified with reason; audit entry | Confirmed |
-| Registration cancelled | Owner cancels per D-07; slot released atomically; ticket revoked; audit entry | Release rule pending D-07 |
-| Temporary reservation expires | Status `EXPIRED`; slot released; applicant notified; only if D-07 defines an expiry window | Pending D-07 (proposed 72h) |
-| Administrator changes an allocation mid-flow | Serialised on the allocation row. Raising a limit is allowed and audited. Lowering below reserved is refused unless forced with reason; no automatic eviction | Confirmed behaviour of the rule; exact override policy proposed |
-| Administrator approves after capacity has changed | Capacity cannot have decreased below reserved without an eviction, so approval of an existing `SLOT_RESERVED`/`UNDER_REVIEW` application does not need a new seat. If the reservation lapsed (`EXPIRED`), the decision endpoint re-checks and returns `409 NOT_IN_REVIEW`; the applicant must re-apply if capacity exists | Recommended |
-| Applicant's reservation lapsed during review | Reviewer sees the lapsed state before deciding; decision endpoint refuses with `409` | Recommended |
+| Registration rejected | Status `REJECTED`; slot released in the same transaction; ticket revoked if any; applicant notified with reason; audit entry | Accepted (D-07) |
+| Registration cancelled before approval | Owner cancels; slot released immediately and atomically; audit entry | Accepted (D-07) |
+| Approved registration cancelled before the event starts | Slot released in the same transaction; ticket revoked | Accepted (D-07) |
+| Approved registration cancelled after the event starts | Ticket revoked; slot not reallocated during play; no score removed | Accepted (D-07) |
+| Stale reservation (72-hour window) | Status `EXPIRED`; expiry job releases the slot atomically, revokes any ticket and notifies the applicant | Accepted (D-07) |
+| Administrator extension | Explicitly authorised, reason-recorded, audited, bounded to 48 hours for exceptional verification delays | Accepted (D-07) |
+| Administrator changes an allocation mid-flow | Serialised on the allocation row. Raising a limit is allowed and audited. Lowering below reserved is refused unless forced with reason; no automatic eviction | Confirmed behaviour of the rule |
+| Administrator approves after capacity has changed | Capacity cannot have decreased below reserved without an eviction, so approval of an existing `SLOT_RESERVED`/`UNDER_REVIEW` application does not need a new seat. If the reservation lapsed (`EXPIRED`), the decision endpoint re-checks and returns `409 NOT_IN_REVIEW`; the applicant may re-apply while registration is open, subject to capacity | Confirmed |
+| Applicant's reservation lapsed during review | Reviewer sees the lapsed state before deciding; decision endpoint refuses with `409`; only an extension granted before expiry prevents lapse | Confirmed |
 | Two approvals of the same registration | Row lock: one wins, the other gets `409 ALREADY_DECIDED` | Confirmed |
 | University deactivated with reservations | Refused by the service | Confirmed |
-| Applicant has competitor registration rejected, then wants guest | Allowed per D-07 as a new registration if capacity exists and the owner allows re-application | Pending D-07 |
-| Event moves to `REGISTRATION_CLOSED` | New submissions refused; review of existing applications continues | Confirmed |
+| Applicant has competitor registration rejected, then wants guest | Allowed as a new registration while registration is open and capacity exists (reapplication is allowed per D-07) | Accepted (D-07) |
+| Event moves to `REGISTRATION_CLOSED` | New submissions refused; review of existing applications continues; reapplication is not possible while closed | Confirmed |
 | Email delivery fails | Registration stays; notification retried or admin resends | Confirmed |
+| Person without a university | Not defined — open decision D-16; do not assume a path | **Open (D-16)** |
 
 **What is not decided (do not assume):**
 
-- D-05: exact field list, whether documents are required, allowed document types and retention.
-- D-07: whether cancellation is allowed after approval, exact release timing, expiry window, re-application after rejection or expiry, who may cancel.
+- D-16: how a person without a university registers. D-05 and D-07 are accepted.
 
 ---
 
@@ -231,6 +234,9 @@ Holding statuses: `SLOT_RESERVED`, `UNDER_REVIEW`, `APPROVED`. Released statuses
 | Test | Group |
 |---|---|
 | Two concurrent submissions for last seat → one 201, one capacity flow | RQ |
+| 72-hour expiry job releases `SLOT_RESERVED`/`UNDER_REVIEW` atomically, revokes ticket, notifies applicant | RQ |
+| 48-hour extension is audited, requires a reason, and is bounded | RQ / AZ |
+| Cancellation after approval before start releases slot; after start does not reallocate | RQ |
 | Guest capacity unlimited never blocks | RQ |
 | Limit reduction below reserved refused / forced with audit | RQ |
 | Duplicate registration for the same event refused | RQ |

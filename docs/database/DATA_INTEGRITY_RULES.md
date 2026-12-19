@@ -2,7 +2,7 @@
 
 Every integrity rule that must hold, where it is enforced, and how it is tested. A rule marked **DB** is a database constraint; **TX** is a transactional service rule; **SVC** is a service-level guard; **POLICY** is an operational rule that cannot be expressed in the schema.
 
-**Status:** proposed design. No schema exists. Rule IDs (`INT-xx`) are referenced by tests and by the implementation phases.
+**Status:** approved logical design reflecting decisions D-01 to D-15 (accepted 2026-12-15). No schema exists. Rule IDs (`INT-xx`) are referenced by tests and by the implementation phases.
 
 ---
 
@@ -83,8 +83,8 @@ A rule with more than one enforcement layer is listed with all layers. **DB is t
 | INT-34 | Flag values never appear in any read response, log, audit entry or change log | SVC + serializer absence + scrubbing + contract tests | `challenges`, `audit` | Grep/tests assert no flag field in responses; redaction test on change logs |
 | INT-35 | A challenge's availability window is ordered | DB CHECK `available_until IS NULL OR available_from IS NULL OR available_until > available_from` | `challenges` | Invalid window rejected |
 | INT-36 | Publication status is one of `DRAFT`, `PUBLISHED`, `ARCHIVED` | DB CHECK | `challenges` | Invalid value rejected |
-| INT-37 | One hint unlock per `(hint, user)` | DB unique | `hint_unlocks` | Duplicate unlock rejected / idempotent response |
-| INT-38 | A cost hint unlock creates exactly one `HINT` ledger entry | TX | `challenges.unlock_hint` + `scoring` | Unlock + ledger entry together; no entry on failure |
+| INT-37 | One hint access per `(hint, user)` | DB unique | `hint_unlocks` | Duplicate access rejected / idempotent response |
+| INT-38 | A hint access creates **no** `HINT` ledger entry in the first release (free hints, D-06); the per-challenge limit (`challenges.hint_access_limit`) counts access rows for the competitor and challenge | SVC + TX + count check | `challenges.access_hint` + `scoring` | Access succeeds with no ledger row; access past the limit is refused; guest refused |
 
 ---
 
@@ -160,6 +160,13 @@ A rule with more than one enforcement layer is listed with all layers. **DB is t
 | INT-76 | A published/archived challenge cannot be deleted | SVC | `challenges` |
 | INT-77 | Sessions expire and are purged | framework | session store |
 | INT-78 | Database restore does not silently resurrect revoked tickets or consumed check-ins without a documented decision | POLICY | operations ([DATA_PROTECTION.md](../security/DATA_PROTECTION.md)) |
+| INT-79 | A score adjustment exceeding 10% of the current leader's score, or made after results publication, requires a second authorised approver (`second_approver_id`) who is not the requester | SVC | `scoring.adjust_score` | Request without second approval refused; self-approval refused |
+| INT-80 | Stale `SLOT_RESERVED` and `UNDER_REVIEW` registrations expire at `review_expires_at` (default submitted_at + 72 hours) and release their reserved slot atomically | Scheduled job + TX | `release_stale_reservations` | Expired application releases the slot once; capacity available again |
+| INT-81 | An administrator extension of a review deadline is bounded to 48 hours, requires a reason, is audited and is allowed only once per registration | SVC + audit | `registrations.extend_review` | Longer or second extension refused; audit entry has reason |
+| INT-82 | When an event reaches `ARCHIVED`, original challenge attachment files are removed from active storage and no publicly accessible copy remains (D-12) | SVC + storage job | `challenges.archive_event` | Archived event returns no attachment bytes; storage object absent |
+| INT-83 | A competitor who opted out of public listing is absent from the public leaderboard and public solve feed, keeps score and internal ranking, and public ranks are consecutive over listed competitors only (D-13) | SVC | `leaderboard` | Opted-out user absent publicly; `internal_rank` unchanged; no rank gaps |
+| INT-84 | Scoreboard freeze hides the live leaderboard and live solve feed from competitors and guests only; submissions remain accepted and scoring continues (D-14) | SVC | `leaderboard`, `submissions` | Submission during scoreboard freeze is processed normally; public read is hidden; admin live view available |
+| INT-85 | Retention deletions follow D-15: identity documents event end + 14 days unless a dispute is open; submission attempts and check-in records event end + 90 days; truncated IP/security logs 30 days; registration identity data anonymized at event end + 1 year | Scheduled job + audit | `data_retention` | Deletion/anonymization job runs and is audited; open dispute suspends the affected deletion |
 
 ---
 

@@ -2,7 +2,7 @@
 
 Where trust stops. Each boundary names what is inside, what is outside, what may cross, and which control enforces the crossing. [SYSTEM_ARCHITECTURE.md](../architecture/SYSTEM_ARCHITECTURE.md) §3 lists the boundaries at summary level; this document defines them precisely for design and review.
 
-**Status:** proposed design. Controls are **designed**, not verified. Verification happens in the implementation and tests ([SECURITY_TESTING.md](SECURITY_TESTING.md)).
+**Status:** approved design. Controls are **designed**, not verified. Verification happens in the implementation and tests ([SECURITY_TESTING.md](SECURITY_TESTING.md)). Accepted decisions D-01 to D-15 apply; live challenge boundaries B8–B9 are deferred because the first release is static-only (D-09).
 
 ---
 
@@ -132,9 +132,9 @@ flowchart TB
 | Outside | Deliberately vulnerable targets |
 | Controls (designed for the future integration) | Separate network segment with no route to platform data; no platform credentials or secrets in the target; per-instance isolation where required; provisioning through a narrow internal API if automated; lifecycle and resource limits; per-instance flags stored platform-side |
 | Forbidden | Running a live target on the application host; one flat network shared by all targets and the platform; trusting a target's self-reported solve without platform flag validation |
-| Status | Not implemented; gated by D-09. LC tests apply only when live targets exist |
+| Status | Not implemented and not deployed in the first release (D-09 accepted: static only). LC tests apply only when live targets exist after a separate design, threat model and security review |
 
-### B9 — Competitor browser to live target (future)
+### B9 — Competitor browser to live target (deferred, D-09)
 
 | Aspect | Rule |
 |---|---|
@@ -147,7 +147,7 @@ flowchart TB
 |---|---|
 | Inside | `/api/v1/admin/*` endpoints and the administrative UI |
 | Outside | All non-administrator users and the internet |
-| Controls | Explicit permission code per endpoint; MFA; scoped grants; self-action prohibitions; audit on every privileged action; rate limits; confirmation + mandatory reason for destructive/fairness-affecting actions; no raw record editing; framework admin restricted and not the product surface |
+| Controls | Explicit permission code per endpoint; eight role bundles with sensitive codes granted separately; MFA mandatory for every administrator; only Super Administrators grant/revoke roles; `audit.read` restricted to Super Administrator and Auditor; two-person approval for adjustments over 10% of the current leader's score and after publication; self-action prohibitions; audit on every privileged action; rate limits; confirmation + mandatory reason for destructive/fairness-affecting actions; no raw record editing; framework admin restricted and not the product surface |
 | Forbidden | `is_staff` as a universal permission; hiding a UI control as the control; an admin endpoint without an explicit permission class |
 
 ### B11 — Logs, backups and exports

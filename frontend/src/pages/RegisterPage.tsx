@@ -328,7 +328,6 @@ export default function RegisterPage() {
         intro="Your place is reserved while the organisers verify your college ID. Sign in to follow your application status."
       >
         <div className="form-panel" aria-live="polite">
-          <p className="eyebrow success-text">Registration complete</p>
           <h2>Welcome, {success.category === "GUEST" ? "guest" : "challenger"}.</h2>
           <p>
             Your account <strong>{success.username}</strong> was created. Your application is{" "}
@@ -354,15 +353,8 @@ export default function RegisterPage() {
   return (
           <AuthLayout
         wide
-        title="Register for the competition."
-        intro="Create your account and tell us about your college. Then choose how you want to take part. Your place is reserved while the organisers verify your college ID."
-        aside={
-          <ul className="aside-list">
-            <li>Your username is your public competition identity.</li>
-            <li>Challenger and Guest positions are separate for each college.</li>
-            <li>Your college ID is stored privately and seen only by authorised verification staff.</li>
-          </ul>
-        }
+        title="Register"
+        intro="Create your account, add your college details and choose Challenger or Guest."
       >
         <form className="form-panel form-panel-wide" onSubmit={stage === 1 ? handleNext : handleSubmit} noValidate>
         <div className="form-head form-head-compact">
@@ -650,7 +642,6 @@ export default function RegisterPage() {
         {stage === 2 && selectedCollege && (
           <>
             <div className="selection-summary">
-              <p className="eyebrow">Your selected college</p>
               <h3>{selectedCollege.university.short_name}</h3>
               <p className="muted">{selectedCollege.university.name}</p>
               <p className="hint">
@@ -717,56 +708,9 @@ export default function RegisterPage() {
               </div>
             )}
 
-            {!bothFull && options?.event.registration_open && (
-              <div className="table-wrap">
-                <table className="data-table position-table">
-                  <thead>
-                    <tr>
-                      <th>Participation</th>
-                      <th>Remaining positions</th>
-                      <th>Availability</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>Challenger</td>
-                      <td>
-                        {selectedCollege.challenger.unlimited
-                          ? "Unlimited"
-                          : `${selectedCollege.challenger.remaining ?? 0} positions remaining`}
-                      </td>
-                      <td>
-                        <span
-                          className={
-                            selectedCollege.challenger.available ? "status-dot available" : "status-dot full"
-                          }
-                        >
-                          {selectedCollege.challenger.available ? "Available" : "Fully Booked"}
-                        </span>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>Guest</td>
-                      <td>
-                        {selectedCollege.guest.unlimited
-                          ? "Unlimited"
-                          : `${selectedCollege.guest.remaining ?? 0} positions remaining`}
-                      </td>
-                      <td>
-                        <span className={selectedCollege.guest.available ? "status-dot available" : "status-dot full"}>
-                          {selectedCollege.guest.available ? "Available" : "Fully Booked"}
-                        </span>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            )}
-
             {bothFull && (
               <div className="capacity-message" role="alert">
-                <p className="eyebrow error-text">No Positions Available</p>
-                <h3>There are currently no remaining positions for your college.</h3>
+                <h3>No positions available for your college</h3>
                 <p>
                   Please contact KIUT Digital Club leadership to enquire about additional allocation.
                 </p>

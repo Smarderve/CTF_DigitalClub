@@ -2,7 +2,7 @@
 
 The dependency rules and the dependency graph of the ten Django applications. The graph is acyclic. The rules are enforceable with an import linter in the implementation phase.
 
-**Status:** proposed design, reviewed in Task 03. The circular edges found in the Task 02 draft have been removed (see [ARCHITECTURE_REVIEW.md](../planning/ARCHITECTURE_REVIEW.md) F-01, F-02, F-03). No code exists.
+**Status:** approved design reflecting decisions D-01 to D-15 (accepted 2026-12-15), reviewed in Task 03. The circular edges found in the Task 02 draft have been removed (see [ARCHITECTURE_REVIEW.md](../planning/ARCHITECTURE_REVIEW.md) F-01, F-02, F-03). No code exists.
 
 ---
 
@@ -93,7 +93,7 @@ Reading the graph:
 - `scoring` is a lower-level domain: it needs `events` (state check for adjustments) and `audit`, and **nothing else**. It receives challenge scoring data as a value object.
 - `leaderboard` sits above `scoring`: it reads the ledger and solves through `scoring` selectors.
 - `submissions` is the orchestrator of the competition write path: it calls the rule owners (`challenges.match_flag`, `scoring.record_valid_solve`, `leaderboard.refresh_entry`) in one transaction.
-- `challenges` calls `scoring` only for an approved hint cost, and then `leaderboard.refresh_entry` in the same transaction.
+- `challenges` does **not** call `scoring` in the first release: hints are free and create no ledger entry (D-06). The hint-cost path is disabled.
 - `administration` is a top-level composition layer; no domain module imports it.
 
 ### 2.1 Why the projection refresh is not a dependency of `scoring`
@@ -104,7 +104,7 @@ The Task 02 draft had `scoring.record_valid_solve()` call `leaderboard.refresh_e
 |---|---|---|
 | Valid flag submission | `submissions` | `challenges.match_flag()` → `scoring.record_valid_solve()` → `leaderboard.refresh_entry(user, event)` → record attempt |
 | Score adjustment | `administration` adjustment workflow (after `scoring.adjust_score` permission checks) | `scoring.adjust_score()` → `leaderboard.refresh_entry(user, event)` |
-| Hint cost (only if D-06 approves cost hints) | `challenges.unlock_hint` | `scoring.post_hint_cost()` → `leaderboard.refresh_entry(user, event)` |
+| Hint access (first release) | `challenges.access_hint` | No ledger and no leaderboard call: free hints create no `HINT` entry (D-06) |
 
 `scoring` never imports `leaderboard`. `leaderboard.refresh_entry()` accepts an open transaction and must not commit. Every ledger-changing path listed above is the complete list; a new ledger mutation requires adding its caller to this table and to [DATA_INTEGRITY_RULES.md](../database/DATA_INTEGRITY_RULES.md).
 
@@ -120,7 +120,7 @@ The Task 02 draft had `scoring.record_valid_solve()` call `leaderboard.refresh_e
 | `events` | `audit` |
 | `universities` | `audit` |
 | `registrations` | `accounts`, `events`, `universities`, `audit` |
-| `challenges` | `events`, `scoring` (hint cost only, if approved), `leaderboard` (refresh after hint cost), `audit` |
+| `challenges` | `events`, `audit` (hint-cost path to `scoring`/`leaderboard` is disabled in the first release, D-06) |
 | `submissions` | `accounts`, `registrations`, `events`, `challenges`, `scoring`, `leaderboard`, `audit` |
 | `scoring` | `events`, `audit` |
 | `leaderboard` | `scoring`, `events`, `registrations`, `audit` |
@@ -136,7 +136,7 @@ The Task 02 draft had `scoring.record_valid_solve()` call `leaderboard.refresh_e
 | `submissions` writing `ScoreLedgerEntry` or `Solve` | Scoring owns all point movement and the solve record | `scoring.record_valid_solve()` |
 | `scoring` importing `challenges` | Circular: challenges call scoring for hint cost | Pass `ChallengeScoringInfo` (base points, minimum, mode, strategy key, params, solve count) and `challenge_id` as arguments |
 | `scoring` importing `leaderboard` | Circular: leaderboard reads scoring | Caller calls `leaderboard.refresh_entry()` in the same transaction |
-| `challenges` writing `Solve` or `ScoreLedgerEntry` | Challenge access does not award points | `scoring.post_hint_cost()` and `leaderboard.refresh_entry()` |
+| `challenges` writing `Solve` or `ScoreLedgerEntry` | Challenge access does not award points, and free hints create no ledger entry (D-06) | `scoring.record_valid_solve()` and `scoring.adjust_score()` own all point movement |
 | `leaderboard` writing `ScoreLedgerEntry` or `Solve` | Projection is read-only over scoring | `scoring` services |
 | `events` importing `registrations` to ask "is this user approved?" | Event module does not own roles | consumer calls `registrations.role_for_event()` |
 | `accounts` importing `registrations` | Identity is independent of event registration | `registrations` calls `accounts` services |

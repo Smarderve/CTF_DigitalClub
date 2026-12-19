@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError, fieldErrors } from "../api/client";
-import type { DashboardData } from "../api/types";
+import type { ChallengeItem, DashboardData, SubmissionHistoryItem } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { FieldError, PageShell, TopBar } from "../components/Layout";
 import OnboardingTour, { type TourStep } from "../components/OnboardingTour";
 import { PASSWORD_HINT, validatePasswordClient } from "../passwordValidation";
 import {
+  difficultyLabels,
   errorMessage,
+  eventStateLabels,
   formatDateTime,
+  formatEventDate,
+  labelFor,
   registrationStatusLabels,
   statusClass,
+  submissionResultLabels,
   verificationStatusLabels,
 } from "../format";
 
@@ -21,7 +26,6 @@ const challengerSteps: TourStep[] = [
   { target: "activity", title: "Activity", body: "Your solve history will appear here after you submit correct flags." },
   { target: "announcements", title: "Announcements", body: "Important updates from the organisers appear here and in Notifications." },
   { target: "ticket", title: "Competition ticket", body: "Your ticket becomes available after your registration is approved." },
-  { target: "certificates", title: "Certificates", body: "Certificates become available after the event is completed." },
   { target: "settings", title: "Account and privacy", body: "Review your profile, choose your public listing preference and change your password here." },
   { target: "help", title: "Help and onboarding", body: "Replay this tour or read quick help whenever you need it. You can use this guide at any time." },
 ];
@@ -89,6 +93,125 @@ function LeaderboardTable({ data }: { data: DashboardData }) {
               <td>{row.university.short_name}</td>
               <td>{row.points}</td>
               <td>{row.solves}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CompetitionsSection({ data }: { data: DashboardData }) {
+  const competitions = data.competitions ?? [];
+  return (
+    <section className="section-block dashboard-competitions" aria-labelledby="dashboard-competitions-heading">
+      <div className="section-head">
+        <div>
+          <p className="eyebrow">Your competitions</p>
+          <h2 id="dashboard-competitions-heading">Joined competitions</h2>
+        </div>
+        <Link to="/events">Discover competitions</Link>
+      </div>
+      {competitions.length === 0 ? (
+        <div className="empty-state">
+          You have not joined a competition yet. <Link to="/events">Browse competitions</Link> and select Join Competition.
+        </div>
+      ) : (
+        <div className="dashboard-competition-grid">
+          {competitions.map((item) => (
+            <article key={item.registration.id} className="panel dashboard-competition-card">
+              <div className="panel-head">
+                <div>
+                  <h3>{item.event.name}</h3>
+                  <p className="muted">{formatEventDate(item.event.starts_at, item.event.timezone)}</p>
+                </div>
+                <span className={statusClass(item.event.state)}>
+                  {eventStateLabels[item.event.state] ?? item.event.state}
+                </span>
+              </div>
+              <dl className="details details-compact">
+                <div>
+                  <dt>Application</dt>
+                  <dd>
+                    <span className={statusClass(item.registration.status)}>
+                      {registrationStatusLabels[item.registration.status] ?? item.registration.status}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Participation</dt>
+                  <dd>{item.registration.audience === "GUEST" ? "Guest" : "Challenger"}</dd>
+                </div>
+                <div>
+                  <dt>Workspace</dt>
+                  <dd>{item.approved ? "Unlocked" : "Locked until approval"}</dd>
+                </div>
+              </dl>
+              <div className="actions">
+                <Link className="button button-secondary button-small" to={item.workspace_url}>
+                  {item.approved ? "Open workspace" : "View status"}
+                </Link>
+                <Link className="button button-secondary button-small" to={`/events/${item.event.slug}`}>
+                  Event details
+                </Link>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ChallengeProgress({ items }: { items: ChallengeItem[] }) {
+  if (items.length === 0) return null;
+  const solved = items.filter((item) => item.solved).length;
+  return (
+    <>
+      <p className="muted">
+        {solved} of {items.length} released challenge{items.length === 1 ? "" : "s"} solved.
+      </p>
+      <div className="challenge-list dashboard-challenge-list">
+        {items.map((item) => (
+          <div key={item.id} className="challenge-row dashboard-challenge-row">
+            <strong>{item.title}</strong>
+            <span className="challenge-meta">
+              <span>{item.category}</span>
+              <span>· {labelFor(difficultyLabels, item.difficulty)}</span>
+              <span>· {item.current_points ?? 0} pts</span>
+              {item.solved && <span className="badge badge-success">Solved</span>}
+            </span>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function SolveHistory({ history }: { history: SubmissionHistoryItem[] }) {
+  if (history.length === 0) {
+    return <p className="muted">No solves yet. Your submitted flags and solve history will appear here during play.</p>;
+  }
+  return (
+    <div className="table-wrap">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>Challenge</th>
+            <th>Result</th>
+            <th className="num">Points</th>
+            <th>Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {history.map((item) => (
+            <tr key={item.id}>
+              <td>{item.challenge.title}</td>
+              <td>
+                <span className={statusClass(item.result)}>{labelFor(submissionResultLabels, item.result)}</span>
+              </td>
+              <td className="num">{item.points_awarded}</td>
+              <td>{formatDateTime(item.created_at)}</td>
             </tr>
           ))}
         </tbody>
@@ -263,6 +386,8 @@ export default function DashboardPage() {
   const roleLabel = data.role === "GUEST" ? "Guest" : "Challenger";
   const steps = data.role === "GUEST" ? guestSteps : challengerSteps;
   const registration = data.registration;
+  const workspaceLink = data.event ? `/events/${data.event.slug}/workspace` : "/competition";
+  const myStanding = data.leaderboard.results.find((row) => row.username === data.username) ?? null;
 
   return (
     <>
@@ -302,7 +427,15 @@ export default function DashboardPage() {
             </p>
           )}
           {data.role === "CHALLENGER" && data.countdown_target && <Countdown target={data.countdown_target} />}
+          {data.role === "CHALLENGER" && myStanding && (
+            <p className="muted">
+              Public standing: #{myStanding.rank} · {myStanding.points} points · {myStanding.solves} solve
+              {myStanding.solves === 1 ? "" : "s"}
+            </p>
+          )}
         </section>
+
+        <CompetitionsSection data={data} />
 
         {data.role === "CHALLENGER" ? (
           <div className="landing-grid dashboard-grid">
@@ -313,7 +446,7 @@ export default function DashboardPage() {
                   <span className={data.challenges?.available ? "status-dot available" : "status-dot"}>
                     {data.challenges?.available ? "Available" : "Not yet available"}
                   </span>
-                  <Link to="/competition">Open competition area</Link>
+                  <Link to={`${workspaceLink}?tab=challenges`}>Open competition workspace</Link>
                 </div>
               </div>
               <p className="muted">{data.challenges?.message}</p>
@@ -323,6 +456,7 @@ export default function DashboardPage() {
               {data.challenges?.available && (data.challenges.items.length === 0) && (
                 <p className="hint">No challenges are published yet. Check again when the organisers release them.</p>
               )}
+              {data.challenges?.available && <ChallengeProgress items={data.challenges.items} />}
             </section>
 
             <section className="section-block" data-tour="leaderboard" aria-labelledby="dashboard-leaderboard-heading">
@@ -336,9 +470,7 @@ export default function DashboardPage() {
               <div className="section-head">
                 <h2 id="activity-heading">Solve history</h2>
               </div>
-              {(data.solve_history ?? []).length === 0 ? (
-                <p className="muted">No solves yet. Your submitted flags and solve history will appear here during play.</p>
-              ) : null}
+              <SolveHistory history={data.solve_history ?? []} />
             </section>
 
             <section className="section-block" data-tour="announcements" aria-labelledby="announcements-heading">
@@ -357,12 +489,6 @@ export default function DashboardPage() {
               <p className="muted">{data.ticket.message}</p>
             </section>
 
-            <section className="section-block" data-tour="certificates" aria-labelledby="certificates-heading">
-              <div className="section-head">
-                <h2 id="certificates-heading">Certificates</h2>
-              </div>
-              <p className="muted">{data.certificate?.message}</p>
-            </section>
           </div>
         ) : (
           <div className="landing-grid dashboard-grid">
@@ -428,7 +554,7 @@ export default function DashboardPage() {
             <section className="section-block" data-tour="announcements" aria-labelledby="guest-announcements-heading">
               <div className="section-head">
                 <h2 id="guest-announcements-heading">Public announcements</h2>
-                <div className="row-actions"><Link to="/competition">Challenge metadata</Link><Link to="/notifications">All notifications</Link></div>
+                <div className="row-actions"><Link to={`${workspaceLink}?tab=challenges`}>Challenge metadata</Link><Link to="/notifications">All notifications</Link></div>
               </div>
               <Announcements data={data} />
             </section>

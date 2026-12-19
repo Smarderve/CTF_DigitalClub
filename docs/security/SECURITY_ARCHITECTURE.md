@@ -21,7 +21,7 @@ The platform is security-sensitive: it holds participant accounts, identity docu
 | Control | Where it is enforced | Document |
 |---|---|---|
 | Password hashing (Argon2id) | Django password hashers | [AUTHENTICATION.md](../modules/AUTHENTICATION.md) |
-| Session or token authentication | DRF authentication + Django sessions | [AUTHENTICATION.md](../modules/AUTHENTICATION.md), D-02 |
+| Session authentication | DRF `SessionAuthentication` + Django server-side sessions; `HttpOnly`, `Secure`, `SameSite=Lax`; rotation on login/privilege change; idle/absolute expiry; CSRF on every state change (D-02 accepted) | [AUTHENTICATION.md](../modules/AUTHENTICATION.md) |
 | CSRF | Django CSRF middleware + SPA token handling | [AUTHENTICATION.md](../modules/AUTHENTICATION.md) §5 |
 | Login brute-force resistance | Account + IP counters in the database, proxy limits | [AUTHENTICATION.md](../modules/AUTHENTICATION.md) §7 |
 | Function-level authorisation | DRF permission classes per view | [ACCESS_CONTROL.md](ACCESS_CONTROL.md) |
@@ -62,7 +62,7 @@ flowchart TB
     TGT -.must not reach.-> DB
 ```
 
-The live challenge environment is the sharpest edge: a deliberately vulnerable target that can reach the API, the database or another competitor's instance would turn the competition into a breach.
+The live challenge environment is the sharpest edge: a deliberately vulnerable target that can reach the API, the database or another competitor's instance would turn the competition into a breach. **Live challenges are not deployed in the first release (D-09 accepted: static only).** Any future live target must satisfy the isolation boundary in ADR-009 and pass a separate threat model and security review.
 
 ## 4. Authentication security summary
 
@@ -74,7 +74,7 @@ The live challenge environment is the sharpest edge: a deliberately vulnerable t
 | Session rotation | On login |
 | Session invalidation | On logout, password change, suspension |
 | Recovery | Single-use, hashed, expiring token; uniform responses |
-| Administrator MFA | Required |
+| Administrator MFA | Mandatory for every administrator account (D-02, D-10) |
 | Enumeration | Identical responses for unknown accounts |
 | Lockout | Temporary and self-expiring; never a permanent lock during an event |
 
@@ -166,7 +166,7 @@ A competition result that cannot be recovered is a security failure for the orga
 
 | Risk | Status |
 |---|---|
-| Challenges are intentionally vulnerable | Accepted; isolation is the control, and live targets are not yet implemented (D-09) |
+| Challenges are intentionally vulnerable | Static only in the first release (D-09); live targets are deferred and must meet the ADR-009 isolation boundary |
 | Flag brute force on a short flag | Mitigated by rate limits and monitoring, not eliminated |
 | A shared ticket QR can be photographed | Accepted; single use plus optional identity check at the door |
 | A compromised administrator session is powerful | Limited by permission separation, MFA, rate limits and audit |

@@ -1,6 +1,6 @@
 # Data Dictionary — KIUT Cyber CTF
 
-Logical field definitions for every entity. A **logical design**: no Django models exist, and exact Django field classes are chosen at implementation time.
+Logical field definitions for every entity. A **logical design**: no Django models exist, and exact Django field classes are chosen at implementation time. The fields below reflect decisions D-01 to D-15 (accepted 2026-12-15).
 
 **How to read this document**
 
@@ -36,8 +36,8 @@ Canonical state values are in [docs/README.md](../README.md) consistency checkli
 |---|---|---|---|---|---|---|
 | `user_id` | bigint | N | PK, FK users | 1:1 | Internal | System |
 | `full_name` | text | N | — | Length 1–150; trimmed | Personal | User (audited when registration exists) |
-| `display_name` | text | Y | — | Length 1–60; default = full name; public per D-13 | Personal | User |
-| `phone` | text | Y | — | Optional; only if the event requires on-site contact | Personal | User |
+| `display_name` | text | Y | — | Length 1–60; default = full name; public unless the competitor opted out (D-13) | Personal | User |
+| `leaderboard_opt_out` | boolean | N | — | Default false; true excludes the competitor from the public leaderboard and public solve feed only; score and internal standing unchanged (D-13) | Internal | User |
 | `preferred_language` | text | Y | — | Short code | Internal | User |
 | `updated_at` | timestamptz | N | — | — | Internal | System |
 
@@ -77,7 +77,7 @@ Canonical state values are in [docs/README.md](../README.md) consistency checkli
 | `outcome` | text | N | CHECK in (`SUCCESS`, `BAD_CREDENTIALS`, `LOCKED`, `INACTIVE`, `MFA_FAILED`) | — | Internal | System |
 | `created_at` | timestamptz | N | — | — | Internal | System |
 
-Retention: short (for example 30 days), or purge after the event review. Never stores the attempted password.
+Retention: 30 days for truncated IP/security logs (D-15). Never stores the attempted password.
 
 ---
 
@@ -98,10 +98,11 @@ Retention: short (for example 30 days), or purge after the event review. Never s
 | `ends_at` | timestamptz | Y | — | Required before `ACTIVE` | Public | Admin |
 | `actual_started_at` | timestamptz | Y | — | Recorded on transition to `ACTIVE` | Public | System |
 | `closed_at` | timestamptz | Y | — | Definitive late-submission boundary | Public | System |
-| `freeze_at` | timestamptz | Y | — | NULL = no freeze | Public | Admin |
+| `freeze_at` | timestamptz | Y | — | NULL = no event-state freeze; event state `FROZEN` is separate from scoreboard freeze (D-14) | Public | Admin |
 | `checkin_opens_at` / `checkin_closes_at` | timestamptz | Y | CHECK ordered | Optional explicit window | Internal | Admin |
-| `scoring_mode_default` | text | N | CHECK in (`FIXED`, `DYNAMIC`) | Default `FIXED` until D-03 | Public | Admin |
-| `visibility` | jsonb | N | Validated keys | Public display flags (D-13) | Public | Admin |
+| `scoring_mode_default` | text | N | CHECK in (`FIXED`, `DYNAMIC`) | Default `FIXED`; only `fixed` and `logarithmic_decay` strategies enabled (D-03) | Public | Admin |
+| `scoreboard_freeze_enabled` | boolean | N | — | Default false; when true hides live leaderboard and live solve feed from competitors and guests while submissions and scoring continue (D-14) | Public | Admin |
+| `visibility` | jsonb | N | Validated keys | Public display flags (D-13: display name and university; genuine opt-out) | Public | Admin |
 | `rules_text` | text | Y | — | Rendered as text/Markdown | Public | Admin |
 | `settings` | jsonb | N | Validated keys | Event configuration (required fields, document upload, etc.) | Internal | Admin |
 | `created_at` / `updated_at` | timestamptz | N | — | — | Internal | System |
@@ -169,16 +170,15 @@ Constants `5`, `10` and "unlimited" exist only in the event creation template an
 | `display_name_snapshot` | text | Y | — | Public display name per D-13 | Personal | System |
 | `registration_number` | text | Y | UK `(event_id, university_id, registration_number_normalized)` where audience = competitor | Required for competitors; trimmed | Confidential | System (from submitted form) |
 | `registration_number_normalized` | text | Y | Part of the unique index | Upper-case, whitespace stripped | Confidential | System |
-| `college_or_department` | text | Y | — | Required if event config requires (D-05) | Personal | System |
-| `year_or_programme` | text | Y | — | D-05 | Personal | System |
-| `student_id_details` | text | Y | — | D-05; free text capped | Confidential | System |
-| `extra_fields` | jsonb | Y | Validated against event field config | Only allow-listed keys stored | Personal | System |
+| `extra_fields` | jsonb | Y | Validated against event field config | Only allow-listed keys stored; college/faculty, department, year of study, academic programme and phone are not accepted by default (D-05) | Personal | System |
+| `review_expires_at` | timestamptz | Y | — | Default submitted_at + 72 hours; set for `SLOT_RESERVED` and `UNDER_REVIEW`; expiry releases the slot (D-07) | Internal | System |
+| `review_extension_reason` | text | Y | Required when extended | One bounded 48-hour audited extension for exceptional verification delays (D-07) | Internal | System |
 | `submitted_at` | timestamptz | Y | — | Server time | Internal | System |
 | `decided_at` | timestamptz | Y | — | Server time | Internal | System |
 | `decided_by_id` | bigint | Y | FK users | Cannot be the applicant | Internal | System |
 | `decision_reason` | text | Y | Required on reject | Shown to applicant | Personal | System |
 | `cancelled_at` | timestamptz | Y | — | — | Internal | System |
-| `expired_at` | timestamptz | Y | — | Set only per D-07 | Internal | System |
+| `expired_at` | timestamptz | Y | — | Set by the automatic expiry job when `review_expires_at` passes; the slot is released (D-07) | Internal | System |
 | `created_at` / `updated_at` | timestamptz | N | — | — | Internal | System |
 
 ### 4.2 `registration_documents` (registrations)
@@ -194,6 +194,8 @@ Constants `5`, `10` and "unlimited" exist only in the event creation template an
 | `size_bytes` | integer | N | CHECK > 0 and ≤ configured cap | Per-kind limit | Internal | System |
 | `sha256` | text | N | — | Integrity check | Internal | System |
 | `uploaded_at` | timestamptz | N | — | — | Internal | System |
+| `retained_until` | timestamptz | Y | — | Event end + 14 days; deletion suspended while a dispute is open (D-15) | Internal | System |
+| `deleted_at` | timestamptz | Y | — | Set when the file is deleted and the deletion is audited (D-15) | Internal | System |
 
 ### 4.3 `registration_verifications` (registrations)
 
@@ -223,7 +225,8 @@ Constants `5`, `10` and "unlimited" exist only in the event creation template an
 | `revoked_at` | timestamptz | Y | — | — | Internal | System |
 | `revoked_by_id` | bigint | Y | FK users | — | Internal | System |
 | `revoke_reason` | text | Y | — | Reason category + note | Confidential | System |
-| `replacement_of_id` | bigint | Y | FK tickets | Links a reissued ticket to the old one | Internal | System |
+| `replacement_of_id` | bigint | Y | FK tickets | Links a reissued ticket to the old one; old ticket is revoked first, never reactivated (D-11) | Internal | System |
+| `checkin_correction_of_id` | bigint | Y | FK check_ins | Reserved for a Super Administrator–authorised correction after check-in; the original check-in record is preserved (D-11) | Internal | System |
 
 ### 4.5 `check_ins` (registrations)
 
@@ -263,12 +266,13 @@ Constants `5`, `10` and "unlimited" exist only in the event creation template an
 | `slug` | text | N | Part of unique | Lower-case slug | Public | Admin before first solve |
 | `description` | text | N | — | Length cap; rendered safely | **Competitor-only** (not in guest serialiser) | Admin (audited) |
 | `difficulty` | text | N | CHECK in configured scale | Default scale `EASY`, `MEDIUM`, `HARD`, `INSANE` or event-defined | Public | Admin |
-| `delivery_type` | text | N | CHECK in (`STATIC`, `LIVE`) | Default `STATIC` | Public | Admin |
-| `live_config` | jsonb | Y | Validated keys; required if `delivery_type = LIVE` | Connection template and future provisioning reference only | Competitor-only | Admin |
+| `delivery_type` | text | N | CHECK in (`STATIC`) in the first release | Default `STATIC`; `LIVE` is not enabled in the first release (D-09) | Public | Admin |
+| `live_config` | jsonb | Y | Reserved; must be NULL in the first release | Future interactive challenges only (D-09) | Competitor-only | Admin |
 | `scoring_mode` | text | N | CHECK in (`FIXED`, `DYNAMIC`) | Default `FIXED` | Public | Admin (`scoring.configure`) |
 | `base_points` | integer | N | CHECK > 0 | — | Public | Admin |
 | `minimum_points` | integer | Y | CHECK ≥ 0 and ≤ base_points | Required if `scoring_mode = DYNAMIC` | Public | Admin |
-| `publication_status` | text | N | CHECK in (`DRAFT`, `PUBLISHED`, `ARCHIVED`) | Default `DRAFT` | Public | Admin |
+| `publication_status` | text | N | CHECK in (`DRAFT`, `PUBLISHED`, `ARCHIVED`) | Default `DRAFT`; on `ARCHIVED`, original attachments are removed from active storage (D-12) | Public | Admin |
+| `hint_access_limit` | integer | Y | CHECK ≥ 0 | NULL = no per-challenge hint limit; optional per-challenge hint access limit (D-06) | Public | Admin (`hint.manage`) |
 | `available` | boolean | N | — | Default false; publish guard requires a flag | Public | Admin |
 | `available_from` / `available_until` | timestamptz | Y | CHECK ordered | Optional window | Public | Admin |
 | `solve_count` | integer | N | CHECK ≥ 0 | Derived cache of `solves`; rebuildable | Public | System |
@@ -296,9 +300,9 @@ Constants `5`, `10` and "unlimited" exist only in the event creation template an
 | `id` | bigint | N | PK | — | Internal | System |
 | `challenge_id` | bigint | N | FK challenges, IX | — | Internal | System |
 | `order` | integer | N | UK `(challenge_id, order)` | ≥ 0 | Public (existence) | Admin (`hint.manage`) |
-| `text` | text | N | — | Length cap | **Competitor-only after unlock** | Admin |
-| `unlock_rule` | text | N | CHECK in (`FREE`, `MANUAL`, `COST`) | Policy is D-06 | Competitor-only | Admin |
-| `cost_points` | integer | Y | CHECK > 0 when rule = `COST` | D-06 | Competitor-only | Admin |
+| `text` | text | N | — | Length cap | **Competitor-only after access** | Admin |
+| `unlock_rule` | text | N | CHECK in (`FREE`) in the first release | Hints are free; paid/point-deducted rules are not enabled (D-06) | Competitor-only | Admin |
+| `cost_points` | integer | Y | Must be NULL in the first release | Reserved for a future paid-hint extension; not used (D-06) | Competitor-only | Admin |
 | `visible_after_first_blood` | boolean | N | — | Default false | Internal | Admin |
 
 ### 5.5 `hint_unlocks` (challenges)
@@ -306,11 +310,13 @@ Constants `5`, `10` and "unlimited" exist only in the event creation template an
 | Field | Type | Null | Key / constraint | Validation | Sensitivity | Editable |
 |---|---|---|---|---|---|---|
 | `id` | bigint | N | PK | — | Internal | System |
-| `hint_id` | bigint | N | FK challenge_hints, UK `(hint_id, user_id)` | One unlock per competitor per hint | Internal | System |
+| `hint_id` | bigint | N | FK challenge_hints, UK `(hint_id, user_id)` | One access record per competitor per hint; guests refused (D-06) | Internal | System |
 | `user_id` | bigint | N | FK users | Approved competitor for the event | Internal | System |
-| `unlocked_at` | timestamptz | N | — | — | Internal | System |
-| `actor_id` | bigint | Y | FK users | Administrator for manual unlock, else NULL | Internal | System |
-| `ledger_entry_id` | bigint | Y | FK score_ledger_entries | Set when `COST` applies | Internal | System |
+| `unlocked_at` | timestamptz | N | — | Time of access | Internal | System |
+| `actor_id` | bigint | Y | FK users | Administrator for administrative release, else NULL | Internal | System |
+| `ledger_entry_id` | bigint | Y | FK score_ledger_entries | Always NULL in the first release: free hints create no ledger entry (D-06); reserved for a future cost path | Internal | System |
+
+Table name `hint_unlocks` is kept for continuity; it stores hint access records. The per-challenge access limit (`challenges.hint_access_limit`) counts rows for the competitor and challenge.
 
 ### 5.6 `challenge_flags` (challenges)
 
@@ -363,9 +369,10 @@ No read serialiser exists for this table for any role. The admin API returns onl
 | `id` | bigint | N | PK | — | Internal | System |
 | `event_id` | bigint | N | FK events, UK `(event_id, challenge_id)` allowing NULL challenge | — | Internal | System |
 | `challenge_id` | bigint | Y | FK challenges | NULL = event default | Internal | System |
-| `strategy_key` | text | N | CHECK in registered strategy keys (`fixed`, `linear_decay`, `logarithmic_decay`, `exponential_decay`, ...) | Synchronous with the code registry | Public (policy) | Admin (`scoring.configure`) |
-| `params` | jsonb | N | Validated by the strategy | Strategy-specific: `initial_points`, `minimum_points`, `decay`, etc. | Public (policy) | Admin |
-| `retroactive` | boolean | N | — | Default false; true only if D-03 approves | Internal | Admin |
+| `strategy_key` | text | N | CHECK in (`fixed`, `logarithmic_decay`) in the first release | Only fixed and logarithmic decay are enabled (D-03); other strategies are not registered | Public (policy) | Admin (`scoring.configure`) |
+| `params` | jsonb | N | Validated by the strategy | For `logarithmic_decay`: `initial_points`, `minimum_points`, `decay_span` (integer ≥ 1); for `fixed`: `initial_points` only | Public (policy) | Admin |
+| `rule_version` | text | N | — | Stored in each award's `scoring_context`; later changes do not rewrite historical awards (D-03) | Public (policy) | Admin |
+| `retroactive` | boolean | N | — | Always false; exceptional retroactive revaluation creates a separate `RULE_REVALUATION` ledger entry (D-03) | Internal | Admin |
 | `updated_by_id` | bigint | Y | FK users | — | Internal | System |
 | `updated_at` | timestamptz | N | — | — | Internal | System |
 
@@ -389,13 +396,13 @@ No read serialiser exists for this table for any role. The admin API returns onl
 | `event_id` | bigint | N | FK events, IX `(event_id, user_id, created_at)`, `(event_id, challenge_id)` | — | Internal | System |
 | `user_id` | bigint | N | FK users | — | Confidential | System |
 | `challenge_id` | bigint | Y | FK challenges | NULL for event-level adjustments or bonuses | Internal | System |
-| `entry_type` | text | N | CHECK in (`SOLVE`, `ADJUSTMENT`, `PENALTY`, `BONUS`, `REVERSAL`) | — | Confidential | Immutable |
+| `entry_type` | text | N | CHECK in (`SOLVE`, `ADJUSTMENT`, `PENALTY`, `BONUS`, `REVERSAL`, `RULE_REVALUATION`) | `RULE_REVALUATION` is only for exceptional, separately audited retroactive revaluation (D-03) | Confidential | Immutable |
 | `points_delta` | integer | N | CHECK <> 0 | Positive or negative | Confidential | Immutable |
-| `cause` | text | N | CHECK in (`SOLVE`, `ADMIN_CORRECTION`, `RULE_REVALUATION`, `HINT`, `FIRST_BLOOD_BONUS`) | — | Confidential | Immutable |
+| `cause` | text | N | CHECK in (`SOLVE`, `ADMIN_CORRECTION`, `RULE_REVALUATION`, `FIRST_BLOOD_BONUS`) | `HINT` cause is not used in the first release (free hints, D-06) | Confidential | Immutable |
 | `reason` | text | Y | CHECK non-empty when `cause = ADMIN_CORRECTION` | Mandatory for administrative entries; stored verbatim | Confidential | Immutable |
 | `actor_id` | bigint | Y | FK users | NULL for system entries | Internal | Immutable |
 | `previous_entry_id` | bigint | Y | FK score_ledger_entries | Set for corrections; forms a chain | Internal | Immutable |
-| `scoring_context` | jsonb | N | Validated keys | Snapshot of mode, value before, solve count, formula parameters | Internal | Immutable |
+| `scoring_context` | jsonb | N | Validated keys | Snapshot of scoring mode, rule version, `solve_count_before`, `initial_points`, `minimum_points`, `decay_span`, computed value and rounding (D-03) | Internal | Immutable |
 | `created_at` | timestamptz | N | — | Server clock | Confidential | Immutable |
 
 ### 6.5 `first_bloods` (scoring)
@@ -418,7 +425,7 @@ No read serialiser exists for this table for any role. The admin API returns onl
 |---|---|---|---|---|---|---|
 | `id` | bigint | N | PK | — | Internal | System |
 | `ledger_entry_id` | bigint | N | FK score_ledger_entries, UK | 1:1 with an adjustment-type ledger entry | Internal | System |
-| `second_approver_id` | bigint | Y | FK users | Required when above threshold; cannot be the actor | Internal | System |
+| `second_approver_id` | bigint | Y | FK users | Required when the adjustment exceeds 10% of the current leader's score or is made after results are published; cannot be the requester (D-10) | Internal | System |
 | `approval_note` | text | Y | — | — | Internal | System |
 | `created_at` | timestamptz | N | — | — | Internal | System |
 
@@ -435,11 +442,13 @@ No read serialiser exists for this table for any role. The admin API returns onl
 | `user_id` | bigint | N | FK users | — | Internal | System |
 | `total_score` | integer | N | CHECK ≥ 0 | Sum of ledger entries | Confidential (public via rank API per D-13) | System (rebuildable) |
 | `solved_count` | integer | N | CHECK ≥ 0 | Count of solves | Confidential (public) | System (rebuildable) |
-| `last_solve_at` | timestamptz | Y | — | Latest solve; tie-break input | Confidential (public) | System (rebuildable) |
-| `rank` | integer | Y | CHECK ≥ 1 | Computed deterministically; NULL if hidden | Confidential (public) | System (rebuildable) |
+| `last_solve_at` | timestamptz | Y | — | Latest solve (latest activity); not the tie-break input | Confidential (public) | System (rebuildable) |
+| `final_total_at` | timestamptz | Y | — | Earlier time at which the competitor reached their final total score; third tie-break key (D-04) | Confidential (public) | System (rebuildable) |
+| `internal_rank` | integer | Y | CHECK ≥ 1 | Rank over all competitors including those who opted out of public listing (D-13) | Internal | System (rebuildable) |
+| `public_rank` | integer | Y | CHECK ≥ 1 | Consecutive rank over publicly listed competitors only; NULL when opted out or excluded; no gaps or placeholders (D-13) | Confidential (public) | System (rebuildable) |
 | `computed_at` | timestamptz | N | — | — | Internal | System |
 
-Index: `(event_id, total_score DESC, last_solve_at ASC)` for standings; the tie-break field is updated when D-04 is confirmed.
+Index: `(event_id, total_score DESC, solved_count DESC, final_total_at ASC)` for standings (D-04: higher total points, higher number of solves, earlier time at which the competitor reached their final total score).
 
 ### 7.2 `leaderboard_exclusions` (leaderboard)
 
@@ -448,8 +457,9 @@ Index: `(event_id, total_score DESC, last_solve_at ASC)` for standings; the tie-
 | `id` | bigint | N | PK | — | Internal | System |
 | `event_id` | bigint | N | FK events, partial UK `(event_id, user_id)` where `lifted_at IS NULL` | One active exclusion per pair | Internal | System |
 | `user_id` | bigint | N | FK users | — | Internal | System |
-| `reason` | text | N | — | Mandatory | Confidential | System |
-| `created_by_id` | bigint | N | FK users | `leaderboard.manage` | Internal | System |
+| `source` | text | N | CHECK in (`ADMIN`, `COMPETITOR_OPT_OUT`) | `ADMIN` = administrative hide/visibility action; `COMPETITOR_OPT_OUT` = public listing opt-out recorded for audit (D-13); the preference lives in `user_profiles.leaderboard_opt_out` | Internal | System |
+| `reason` | text | N | — | Mandatory for `ADMIN`; not required for `COMPETITOR_OPT_OUT` | Confidential | System |
+| `created_by_id` | bigint | Y | FK users | `leaderboard.manage` for `ADMIN`; NULL for `COMPETITOR_OPT_OUT` | Internal | System |
 | `created_at` | timestamptz | N | — | — | Internal | System |
 | `lifted_at` | timestamptz | Y | — | NULL while active | Internal | System |
 | `lifted_by_id` | bigint | Y | FK users | — | Internal | System |

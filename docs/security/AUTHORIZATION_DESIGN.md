@@ -2,7 +2,7 @@
 
 How the backend decides what an authenticated actor may do. The permission matrix is canonical in [USER_ROLES_AND_PERMISSIONS.md](../product/USER_ROLES_AND_PERMISSIONS.md); the enforcement rules are in [ACCESS_CONTROL.md](ACCESS_CONTROL.md). This document gives the technical design for the Django/DRF implementation.
 
-**Status:** proposed design. The permission codes and roles are a proposal (D-10). Nothing is implemented.
+**Status:** approved design. Permission codes and the eight role bundles are accepted as **D-10** (2026-12-15). Nothing is implemented.
 
 ---
 
@@ -146,30 +146,32 @@ Contract tests assert the presence or absence of keys for each role.
 | Bootstrap | One initial system superuser created by a management command outside the normal API path; its actions are still audited |
 | Revocation | Set `revoked_at`; effective on the next request |
 
-### 7.2 Proposed role bundles (not approved — D-10)
+### 7.2 Role bundles (accepted — D-10)
 
-| Proposed role | Permission codes | Notes |
+| Role bundle | Permission codes | Notes |
 |---|---|---|
-| Super administrator | `admin.manage`, `event.configure`, `event.transition`, `university.manage`, `allocation.manage`, `participant.manage`, `announcement.publish`, `leaderboard.manage`, `audit.read` (+ read of others as needed) | Does not bypass self-action prohibitions; does not automatically read flag values unless given `challenge.flag`. The owner should keep this role small |
-| Competition manager | `event.configure`, `event.transition`, `university.manage`, `allocation.manage`, `announcement.publish`, `submission.monitor`, `leaderboard.manage` | Runs the event; no score adjustment unless also granted |
-| Registration verifier | `registration.review` | Read-only review; cannot decide |
-| Registration approver | `registration.review`, `registration.decide` | May be the same person for small events |
-| Challenge manager / author | `challenge.manage`, `challenge.file`, `hint.manage` (plus `challenge.flag` only if the owner separates flag custody) | Publishes content; flag permission is separate |
-| Scoring administrator | `scoring.configure`, `scoring.adjust`, `leaderboard.manage`, `submission.monitor` | Can correct scores; cannot edit history; two-person threshold proposed |
-| Venue check-in operator | `checkin.perform` | Minimal; check-in screen only |
+| Super Administrator | `admin.manage`, `audit.read`, `event.configure`, `event.transition`, `university.manage`, `allocation.manage`, `participant.manage`, `announcement.publish`, `leaderboard.manage`, `ticket.manage` | Only holder of `admin.manage`; does not inherit `challenge.flag` or `scoring.adjust`; self-action prohibitions apply |
+| Competition Manager | `event.configure`, `event.transition`, `university.manage`, `allocation.manage`, `announcement.publish`, `submission.monitor`, `leaderboard.manage` | Runs the event; no score adjustment unless separately granted |
+| Registration Verifier | `registration.review` | Read-only review; cannot decide |
+| Registration Approver | `registration.review`, `registration.decide` | Approves/rejects; verification and approval are separate responsibilities |
+| Challenge Manager | `challenge.manage`, `challenge.file`, `hint.manage` | Publishes content and manages free hints; `challenge.flag` is separate and not in any bundle |
+| Scoring Administrator | `scoring.configure`, `scoring.adjust`, `submission.monitor`, `leaderboard.manage` | Can correct scores; cannot edit history; second approval required above 10% of the current leader's score and after publication |
+| Venue Check-in Operator | `checkin.perform` | Minimal; check-in screen only |
 | Auditor | `audit.read` | Read/export only |
 
-This consolidates the role examples in the project brief (super administrator, competition manager, registration verifier, challenge manager, scoring administrator, venue check-in operator) with the roles listed in [USER_ROLES_AND_PERMISSIONS.md](../product/USER_ROLES_AND_PERMISSIONS.md) §5.2. The two lists differ in naming, not in permissions; D-10 decides the final names and mapping. See [ADR-010](../decisions/ADR-010-ADMIN-PERMISSIONS.md).
+An administrator may hold more than one bundle. `challenge.flag` is granted individually by a Super Administrator where flag custody is assigned. See [ADR-010](../decisions/ADR-010-ADMIN-PERMISSIONS.md) and [USER_ROLES_AND_PERMISSIONS.md](../product/USER_ROLES_AND_PERMISSIONS.md) §5.2.
 
 ### 7.3 Administrator rules
 
 1. No role bypasses **self-action prohibitions**: no deciding own registration, adjusting own score or granting own permission.
-2. A user cannot grant themselves a permission, even with `admin.manage`.
-3. Two-person rule for score corrections above a configured threshold (proposed; confirm with D-10).
-4. Flag access is separate from challenge management.
-5. Every permission grant/revoke is audited with actor, target, code and reason.
-6. Revocation takes effect at the next request; security-critical revocation can invalidate the target's sessions.
-7. An administrator who is also a competitor may compete as a competitor; administrative powers do not let them submit for others or alter their own score.
+2. Only Super Administrators (`admin.manage`) may grant or revoke roles or permissions; a user cannot grant themselves a permission.
+3. A second authorised approval is required for score adjustments exceeding 10% of the current leader's score and for any adjustment made after results are published; the requester cannot approve their own request.
+4. `audit.read` is restricted to Super Administrator and Auditor.
+5. Flag access (`challenge.flag`) is separate from challenge management and is not granted merely by being an administrator.
+6. MFA is mandatory for every administrator account.
+7. Every permission grant/revoke is audited with actor, target, code and reason.
+8. Revocation takes effect at the next request; security-critical revocation can invalidate the target's sessions.
+9. An administrator who is also a competitor may compete as a competitor; administrative powers do not let them submit for others or alter their own score.
 
 ---
 
@@ -215,6 +217,9 @@ Fail closed: if the permission lookup errors (for example the permission table i
 | Competitor submits with `user_id` of B | `400 UNEXPECTED_FIELD`, no solve |
 | Admin without code → each `/admin/*` endpoint | `403` |
 | Admin with `registration.review` → decision endpoint | `403` |
+| Admin without `audit.read` (including most roles) → audit endpoints | `403` |
+| Adjustments over 10% of the current leader's score or after publication without second approval | `403`/`409 APPROVAL_REQUIRED` |
+| Requester approving own adjustment | `403 SELF_ACTION` |
 | Admin deciding own registration | `403 SELF_ACTION` |
 | Admin adjusting own score | `403 SELF_ACTION` |
 | Admin self-grant | `403 SELF_GRANT` |

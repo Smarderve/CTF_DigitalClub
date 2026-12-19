@@ -98,18 +98,18 @@ flowchart TB
 - Purpose: person-level data used for the event.
 - Key fields: user (1:1), full name, display name, contact number (optional), preferred language.
 - Constraints: one profile per user.
-- Notes: display name is what the leaderboard uses, subject to D-13.
+- Notes: display name defaults to full name and is shown on the public leaderboard with university, unless the competitor opted out (D-13 accepted). Opt-out excludes the competitor from public listing only; score and internal rank are unchanged. Phone is not collected (D-05).
 
 **AdministratorPermission**
 - Purpose: assignment of an administrative permission to a user, optionally scoped to an event.
 - Key fields: user, permission code, event (nullable = global), granted by, granted at, revoked at.
 - Constraints: unique (user, permission code, event) for active grants.
-- Notes: the permission set is listed in [USER_ROLES_AND_PERMISSIONS.md](../product/USER_ROLES_AND_PERMISSIONS.md) §5.1. Final roles are D-10.
+- Notes: the permission codes and eight role bundles are accepted (D-10) in [USER_ROLES_AND_PERMISSIONS.md](../product/USER_ROLES_AND_PERMISSIONS.md) §5.1–§5.2. Permission codes are the enforcement unit; only Super Administrators grant or revoke roles.
 
 ### 3.2 Event and allocation
 
 **Event**
-- Key fields: name, slug, state, timezone, registration opens/closes, starts/ends, scoreboard freeze time (nullable), scoring mode, visibility settings, rules text.
+- Key fields: name, slug, state, timezone, registration opens/closes, starts/ends, event-state freeze time (nullable), scoreboard freeze flag (D-14: optional, default OFF), scoring mode, visibility settings, rules text.
 - Constraints: end after start; registration close not after start; state in the allow-listed state set.
 - Notes: holds configuration, not results.
 
@@ -154,18 +154,18 @@ flowchart TB
 - Notes: categories belong to an event unless a shared catalogue is later approved.
 
 **Challenge**
-- Key fields: event, category, name, slug, description, difficulty (`EASY`/`MEDIUM`/`HARD`/`INSANE` or an event-defined scale), delivery type (`STATIC`/`LIVE`), scoring mode (`FIXED`/`DYNAMIC`), base points, minimum points (dynamic), solve count cache, availability flag, available_from, available_until, publication status, created by, created at, updated at.
+- Key fields: event, category, name, slug, description, difficulty (`EASY`/`MEDIUM`/`HARD`/`INSANE` or an event-defined scale), delivery type (`STATIC` only in the first release, D-09), scoring mode (`FIXED`/`DYNAMIC`; `fixed` and `logarithmic_decay` enabled, D-03), initial/base points, minimum points and decay span (dynamic), hint access limit (optional, D-06), solve count cache, availability flag, available_from, available_until, publication status, created by, created at, updated at.
 - Constraints: unique (event, slug); base points `> 0`; minimum points `<=` base points; available window ordered.
 - Notes: `solve_count` is derived and may be recalculated from `Solve`. It is cached for listing performance.
 
 **ChallengeAttachment**
 - Key fields: challenge, storage key, original filename, content type, size, checksum, uploaded by, uploaded at, public flag (always private for competitors).
 - Constraints: checksum recorded for integrity; size within the configured limit.
-- Notes: the storage key is generated. The client filename is metadata only. See the attachment retention question, D-12.
+- Notes: the storage key is generated. The client filename is metadata only. Original attachments are available to eligible competitors only while the event is `ACTIVE` or `FROZEN`, and removed from active storage when the event reaches `ARCHIVED` (D-12 accepted).
 
 **ChallengeHint**
-- Key fields: challenge, order, text, unlock rule (`FREE`, `MANUAL`, `COST`), cost points (nullable), visible after first blood (optional).
-- Notes: the hint policy is D-06. The schema must support all three rules without a migration.
+- Key fields: challenge, order, text, unlock rule (`FREE` only in the first release), cost points (nullable, must be NULL in the first release), visible after first blood (optional).
+- Notes: hints are free with optional per-challenge access limits (D-06 accepted). Guests cannot access hints. No `HINT` ledger entry is created in the first release; the nullable cost field keeps the model extensible for future paid hints without enabling them.
 
 **ChallengeFlag**
 - Purpose: the expected answer(s) and matching configuration, isolated from the challenge row.
@@ -177,7 +177,7 @@ flowchart TB
 - Purpose: the attempt log.
 - Key fields: event, challenge, user, submitted flag (truncated or hashed per policy), outcome (`CORRECT`, `INCORRECT`, `DUPLICATE`, `REJECTED_STATE`, `REJECTED_NOT_ELIGIBLE`, `RATE_LIMITED`), submitted at, source IP (hashed or truncated per policy), request id.
 - Constraints: none on uniqueness — every attempt is recorded.
-- Notes: attempt history supports abuse analysis and competitor support. Retention is a privacy decision.
+- Notes: attempt history supports abuse analysis and competitor support. Submission attempts are retained until event end + 90 days (D-15 accepted).
 
 **Solve**
 - Purpose: the authoritative record that a competitor solved a challenge.
@@ -253,7 +253,7 @@ stateDiagram-v2
     SLOT_RESERVED --> UNDER_REVIEW: queued for review
     UNDER_REVIEW --> APPROVED: administrator approves
     UNDER_REVIEW --> REJECTED: administrator rejects
-    SLOT_RESERVED --> EXPIRED: review window passes (D-07)
+    SLOT_RESERVED --> EXPIRED: 72-hour review window passes (D-07, release_stale_reservations)
     UNDER_REVIEW --> CANCELLED: applicant cancels
     APPROVED --> CANCELLED: applicant cancels after approval
     REJECTED --> [*]

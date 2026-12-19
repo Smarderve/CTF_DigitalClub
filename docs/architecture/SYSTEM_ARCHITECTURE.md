@@ -1,6 +1,6 @@
 # System Architecture — KIUT Cyber CTF
 
-**Status:** proposed architecture. It follows the confirmed technology direction (React + TypeScript, Django + DRF, PostgreSQL, modular monolith) and the confirmed principle that the backend is authoritative. Nothing here is implemented.
+**Status:** approved architecture reflecting decisions D-01 to D-15 (accepted 2026-12-15): one custom Django CTF engine (D-01), server-side sessions (D-02), polling for the first release (D-08), static challenges only in the first release (D-09). Nothing here is implemented.
 
 ---
 
@@ -84,7 +84,7 @@ flowchart TB
 | B1 — Browser to API | Django backend | Every browser | Everything from the client is untrusted. Identity comes from the session, never from the payload. |
 | B2 — API to database | Application | PostgreSQL | The application owns all writes. Direct client access to the database is impossible by design. |
 | B3 — Public files vs private files | Permission-checked delivery | Public static assets | Challenge attachments and identity documents are **never** in the public serve path. |
-| B4 — Platform to live challenge environments | Core platform | Vulnerable targets | Live challenges are hostile by definition. They must not reach the database, the session store or the private file store. |
+| B4 — Platform to live challenge environments | Core platform | Vulnerable targets | Live challenges are excluded from the first release (D-09). Any future live target must not reach the database, the session store or the private file store, and must use separate hosts, no shared credentials, network restrictions and a separate security review. |
 | B5 — Administrator UI to backend | Backend | Admin browser | Administrative endpoints check permissions on the server; the UI only hides controls. |
 
 ## 4. Request path
@@ -147,7 +147,7 @@ Constraints if adopted: Redis must never hold the only copy of competition data.
 | Bulk email (approval notifications, reminders) | Do not block a request on SMTP | Only when email volume or latency makes it necessary |
 | Result exports (CSV) | Long request avoided | Possibly at results time |
 | Leaderboard snapshots | Scheduled recomputation | Only if recomputation becomes expensive |
-| Live challenge provisioning | Provisioning takes time | Future, tied to D-09 |
+| Live challenge provisioning | Provisioning takes time | Not in the first release (D-09: static only); future work |
 
 Constraints if adopted: worker tasks must be idempotent, and any task that changes competition data must use the same service functions and transactions as the API. A background task must never bypass authorisation rules — it acts as the system, and must record its own audit entries.
 
@@ -155,14 +155,14 @@ Constraints if adopted: worker tasks must be idempotent, and any task that chang
 
 | Concern | Approach | Document |
 |---|---|---|
-| Authentication | Session cookie preferred; token alternative; Argon2id | [AUTHENTICATION.md](../modules/AUTHENTICATION.md), D-02 |
+| Authentication | Django server-side session cookie with CSRF (D-02); MFA mandatory for all administrators; Argon2id | [AUTHENTICATION.md](../modules/AUTHENTICATION.md), [AUTHENTICATION_DESIGN.md](../security/AUTHENTICATION_DESIGN.md) |
 | Authorisation | Function-level + object-level, on every protected endpoint | [ACCESS_CONTROL.md](../security/ACCESS_CONTROL.md) |
 | Competition state | Central state machine consulted by services | [COMPETITION_LIFECYCLE.md](../product/COMPETITION_LIFECYCLE.md) |
 | Time | UTC in the database; server time is authoritative for deadlines | [COMPETITION_LIFECYCLE.md](../product/COMPETITION_LIFECYCLE.md) |
 | Audit | Append-only log written by services, never by the client | [ADMINISTRATION.md](../modules/ADMINISTRATION.md) |
 | Consistency under load | Database transactions with row locks where counters collide | [DATABASE_DESIGN.md](DATABASE_DESIGN.md) |
 | Errors | Uniform error envelope, no internal detail | [API_ARCHITECTURE.md](API_ARCHITECTURE.md) |
-| Live updates | Polling first; SSE or WebSocket later if justified | D-08 |
+| Live updates | Polling only in the first release (D-08): ~5 s competitor, ~10 s guest, ~30 s hidden tab, backoff and cache; SSE later only on measured need; WebSockets not required | [FRONTEND_DESIGN.md](FRONTEND_DESIGN.md) |
 
 ## 8. Why these boundaries
 

@@ -2,7 +2,7 @@
 
 Entity relationship diagrams and cardinality rules for the logical database. The diagrams are split into four logical groups so each stays readable. Table ownership follows [DATABASE_ARCHITECTURE.md](DATABASE_ARCHITECTURE.md) §3.
 
-**Status:** proposed logical design. No schema exists.
+**Status:** approved logical design reflecting decisions D-01 to D-15 (accepted 2026-12-15). No schema exists.
 
 ---
 
@@ -98,7 +98,7 @@ erDiagram
         bigint user_id PK_FK
         text full_name
         text display_name
-        text phone
+        boolean leaderboard_opt_out "D-13"
     }
     ADMINISTRATOR_PERMISSIONS {
         bigint id PK
@@ -186,8 +186,8 @@ erDiagram
     CHALLENGES ||--o{ CHALLENGE_HINTS : "offers"
     CHALLENGES ||--o{ CHALLENGE_FLAGS : "validates"
     CHALLENGES ||--o{ CHALLENGE_CHANGE_LOGS : "records"
-    CHALLENGE_HINTS ||--o{ HINT_UNLOCKS : "unlocked as"
-    USERS ||--o{ HINT_UNLOCKS : "unlocks"
+    CHALLENGE_HINTS ||--o{ HINT_UNLOCKS : "accessed as"
+    USERS ||--o{ HINT_UNLOCKS : "accesses"
 
     USERS ||--o{ SUBMISSIONS : "attempts"
     CHALLENGES ||--o{ SUBMISSIONS : "receives"
@@ -378,7 +378,7 @@ Accounts are never deleted, so `RESTRICT` does not block account deactivation. `
 | User → registration | Only the owner (own status) and staff with `registration.review` |
 | Registration → documents | Never public; staff with `registration.review` |
 | Challenge → flags | Never, to any role |
-| Challenge → hints / attachments | Competitor only, when the challenge is open |
+| Challenge → hints / attachments | Competitor only, when the challenge is open; guests and unauthenticated visitors never (D-06, D-12). Original attachments are available only while the event is `ACTIVE` or `FROZEN` and are removed from active storage at `ARCHIVED` (D-12) |
 | Challenge → solves | Solve count and (where public) solver display names; no private user data |
 | User → submissions / solves / ledger | The owner, and staff with the permission; never another competitor |
 | Ticket → reference | The owner (via the own-ticket endpoint); operators validate by reference |

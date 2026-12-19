@@ -2,7 +2,7 @@
 
 The system boundaries, the external and internal integration points, their contracts and their failure behaviour. This document covers everything the platform talks to other than its own database.
 
-**Status:** proposed design. Nothing is integrated or implemented yet. Hosting and deployment topology is explicitly out of scope ([SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md) §9).
+**Status:** approved design reflecting decisions D-01 to D-15 (accepted 2026-12-15). Nothing is integrated or implemented yet. Hosting and deployment topology is explicitly out of scope ([SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md) §9).
 
 ---
 
@@ -16,8 +16,8 @@ The system boundaries, the external and internal integration points, their contr
 | I4 | Django → email delivery (SMTP or provider API) | outbound | Verification, decisions, recovery, reminders | Required (provider not chosen) |
 | I5 | Django ↔ Redis | bidirectional | Optional cache, shared counters | Not required initially |
 | I6 | Django ↔ Celery worker | enqueue | Optional background jobs | Not required initially |
-| I7 | Django ↔ live challenge targets | outbound + admin | Live challenges | Future, blocked by D-09 |
-| I8 | Django ↔ CTFd | — | Alternative to the custom engine | Rejected in the recommendation; pending D-01 |
+| I7 | Django ↔ live challenge targets | outbound + admin | Live challenges | Not in the first release (D-09 accepted: static only); future work under the isolation rules in §8 |
+| I8 | Django ↔ CTFd | — | External CTF engine | Rejected — D-01 accepted: custom Django CTF engine is the single source of truth; no CTFd integration or synchronisation |
 | I9 | KIUT Digital Club website | none | — | Forbidden: independence requirement |
 
 ---
@@ -29,7 +29,7 @@ The system boundaries, the external and internal integration points, their contr
 | Aspect | Rule |
 |---|---|
 | Protocol | HTTPS only outside local development |
-| Authentication | Session cookie preferred (D-02) or token; CSRF on state-changing requests for cookie auth |
+| Authentication | Django server-side session cookie with `HttpOnly`, `Secure`, `SameSite=Lax`; CSRF on every state-changing request (D-02 accepted). No JWT or header token authentication |
 | CORS | Exact frontend origin allow-list; no wildcard with credentials |
 | Format | JSON; multipart only for uploads |
 | Versioning | URL path major version; additive changes stay in `v1` |
@@ -59,7 +59,7 @@ Two file kinds with different sensitivity share one storage abstraction.
 
 | Kind | Prefix / bucket | Who may read | Delivery |
 |---|---|---|---|
-| Challenge attachments | private challenge prefix | Approved competitors when the challenge is open; staff with `challenge.file` | Authenticated API streaming, `Content-Disposition: attachment`, no-store cache |
+| Challenge attachments | private challenge prefix | Approved competitors while the event is `ACTIVE` or `FROZEN` and the challenge is open; staff with `challenge.file`; never guests or unauthenticated visitors | Authenticated API streaming, `Content-Disposition: attachment`, no-store cache; removed from active storage at event `ARCHIVED` (D-12) |
 | Identity documents | private document prefix, separate from challenge files | Staff with `registration.review` | Authenticated API streaming to an authorised viewer; each access audited |
 
 | Aspect | Rule |
@@ -67,7 +67,7 @@ Two file kinds with different sensitivity share one storage abstraction.
 | Interface | A small storage adapter in the backend; the application never depends on a provider-specific SDK outside that adapter |
 | Upload validation | Content type from bytes, extension allow-list, size cap per kind; generated storage key |
 | Public files | Event logos and static app assets only; never challenge content or documents |
-| Deletion | Through an audited service; retention per D-12 and [DATA_PROTECTION.md](../security/DATA_PROTECTION.md) |
+| Deletion | Through an audited service; retention per D-12 (attachments removed at event `ARCHIVED`) and D-15 (identity documents event end + 14 days unless a dispute is open; backups expire under the documented backup-retention cycle and deletion is re-applied after restore) ([DATA_PROTECTION.md](../security/DATA_PROTECTION.md)) |
 | Failure behaviour | If storage is unavailable, downloads return an error; uploads fail without creating a database record pointing to a missing file |
 
 The concrete storage backend (local private directory in development, object storage in production) is an implementation decision and is not fixed by this document. See [ADR-008](../decisions/ADR-008-FILE-STORAGE.md).
@@ -118,7 +118,7 @@ Workers use the same Django settings, services and database. A task must not byp
 
 ## 8. I7 — Live challenge targets (future)
 
-**Status:** integration point only. Blocked by D-09 ([DECISION_REGISTER.md](../planning/DECISION_REGISTER.md)).
+**Status:** deferred. Live challenge targets are not deployed in the first release (D-09 accepted: static challenges only). The requirements below apply to any future approved live deployment.
 
 The platform must not expose its own infrastructure to vulnerable challenge execution. This section defines the **security boundary and application-side contract** for a future integration. It does not design a hosting or provisioning system.
 
@@ -163,22 +163,22 @@ flowchart LR
 
 ### 8.3 Application-side model hooks
 
-The challenge model already supports `delivery_type = LIVE` and can store connection metadata (for example a connection-info template). Nothing else should be built until D-09 is confirmed. When it is, a dedicated provisioner module (inside or beside `challenges`) owns the integration; the rest of the platform only sees "challenge is open, here is connection info".
+Live challenges are excluded from the first release (D-09 accepted: static challenges only). The challenge record keeps `delivery_type = STATIC` in the first release; `LIVE` and `live_config` are reserved and must remain unused. If a future live deployment is approved, a dedicated provisioner module (inside or beside `challenges`) must own the integration after a separate design, threat model and security review; the rest of the platform only sees "challenge is open, here is connection info".
 
 **Do not** run vulnerable challenge code on the application host, attach a live target to the same database, or accept a target's self-reported solve without the platform validating the flag.
 
 ---
 
-## 9. I8 — CTFd (rejected for the recommendation, pending D-01)
+## 9. I8 — CTFd (rejected — D-01 accepted)
 
-The analysis is in [ADR-002](../decisions/ADR-002-CTF-ENGINE.md). If the owner later chooses a CTFd integration, these are the facts that constrain it:
+The analysis is in [ADR-002](../decisions/ADR-002-CTF-ENGINE.md). D-01 accepts a custom Django CTF engine as the single source of truth; there is no CTFd integration or synchronisation dependency. The historical constraints below are kept only as the record of why integration was rejected:
 
 - CTFd is a Flask application. Its plugin interface is Python code loaded into the CTFd process (`load(app)`), and the official documentation states the plugin interface is under development and can change.
 - CTFd webhooks are only available in certain hosted tiers and CTFd Enterprise; they are not a general self-hosted integration path.
 - CTFd keeps its own user table, scoring tables and challenge model. A Django platform would need a second identity mapping, and either SSO or a shared secret to trust CTFd solves.
 - Any integration would create two sources of truth for scores, or require the Django platform to accept CTFd's solve events as authoritative — which conflicts with the confirmed principle that this platform's backend is authoritative.
 
-If integration is ever approved, the minimum contract would be: Django owns registration, quotas, tickets, guests and audit; CTFd's API or a plugin bridge emits solve events with a signed identity mapping; the platform records its own ledger from those events; CTFd's scoreboard is hidden from competitors. This is documented only to show the cost; it is not a plan.
+This historical analysis is kept to show the cost of the rejected option; it is not a plan. Any CTFd-like integration would conflict with the accepted D-01 decision (one identity model, one authoritative data model, one transaction covering solve, ledger and first blood).
 
 ---
 

@@ -40,10 +40,10 @@ export default function EventsPage() {
       <TopBar />
       <PageShell>
         <section className="page-hero">
-          <p className="eyebrow">Events</p>
-          <h1>Published events.</h1>
+          <h1>Competitions</h1>
           <p className="lead lead-lg">
-            Open an event to check availability, apply, and follow the review status of your application.
+            Review rules, eligibility, dates and participation types. Select Join Competition to apply as a Challenger
+            or Guest.
           </p>
         </section>
 
@@ -107,16 +107,15 @@ export default function EventsPage() {
                       <dt>Registration</dt>
                       <dd>{event.registration_open ? "Open now" : event.registration_message || "Not open"}</dd>
                     </div>
+                    <div>
+                      <dt>Participation</dt>
+                      <dd>Individual · Challenger or Guest</dd>
+                    </div>
                   </dl>
                   <div className="actions">
                     <Link className="button" to={`/events/${event.slug}`}>
-                      View event
+                      {event.registration_open ? "Join Competition" : "View competition"}
                     </Link>
-                    {event.registration_open && (
-                      <Link className="button button-secondary" to={`/register?event=${encodeURIComponent(event.slug)}`}>
-                        Register
-                      </Link>
-                    )}
                   </div>
                 </div>
               </article>

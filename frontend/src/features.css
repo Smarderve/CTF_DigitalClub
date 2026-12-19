@@ -373,3 +373,170 @@
     width: auto !important;
   }
 }
+
+/* Competition workspace and CTF dashboard patterns. */
+.workspace-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(260px, 0.8fr);
+  gap: 24px;
+  align-items: start;
+  padding: 28px;
+  margin-bottom: 20px;
+  border: 1px solid rgb(var(--line));
+  border-radius: var(--radius);
+  background: rgb(var(--surface));
+  box-shadow: var(--shadow-soft, 0 12px 32px rgb(15 23 42 / 0.06));
+}
+.workspace-hero-copy .title-row {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.workspace-access-card {
+  padding: 18px;
+  border: 1px solid rgb(var(--line));
+  border-radius: var(--radius);
+  background: rgb(var(--surface-2));
+}
+.workspace-access-card h2 {
+  margin: 6px 0 12px;
+  font-size: 1.15rem;
+}
+.workspace-access-card .actions {
+  margin-top: 14px;
+}
+.workspace-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px;
+  margin: 0 0 22px;
+  border: 1px solid rgb(var(--line));
+  border-radius: var(--radius);
+  background: rgb(var(--surface));
+}
+.workspace-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius) - 4px);
+  background: transparent;
+  color: rgb(var(--ink-600));
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.workspace-tab:hover {
+  color: rgb(var(--ink-900));
+  background: rgb(var(--surface-2));
+}
+.workspace-tab.active {
+  color: rgb(var(--ink-900));
+  background: rgb(var(--brand-green-soft));
+  border-color: rgb(var(--brand-green) / 0.45);
+}
+.workspace-tab:focus-visible {
+  outline: 2px solid rgb(var(--focus-ring));
+  outline-offset: 2px;
+}
+.workspace-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgb(var(--surface));
+  color: rgb(var(--ink-700));
+  font-size: 0.74rem;
+}
+.workspace-panel .section-block {
+  margin-bottom: 20px;
+}
+.workspace-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+.workspace-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid rgb(var(--line));
+  border-radius: var(--radius);
+  background: rgb(var(--surface-2));
+}
+.workspace-stat strong {
+  font-size: 1.35rem;
+  line-height: 1.1;
+  color: rgb(var(--ink-900));
+}
+.workspace-stat span {
+  font-size: 0.78rem;
+  color: rgb(var(--ink-500));
+}
+.workspace-locked-panel {
+  max-width: none;
+  padding: 24px;
+  margin-top: 12px;
+  border: 1px dashed rgb(var(--line-strong));
+  border-radius: var(--radius);
+  background: rgb(var(--surface-2));
+}
+.workspace-locked-panel h3 {
+  margin: 4px 0 8px;
+}
+.workspace-panel .challenge-workspace {
+  margin-top: 16px;
+}
+.dashboard-competitions {
+  margin-top: 8px;
+}
+.dashboard-competition-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+.dashboard-competition-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dashboard-competition-card .details {
+  margin: 0;
+}
+.dashboard-challenge-list {
+  margin-top: 12px;
+}
+.dashboard-challenge-row {
+  cursor: default;
+}
+.dashboard-challenge-row:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+@media (max-width: 860px) {
+  .workspace-hero {
+    grid-template-columns: 1fr;
+    padding: 20px;
+  }
+}
+
+@media (max-width: 560px) {
+  .workspace-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .workspace-tab {
+    flex: 0 0 auto;
+  }
+  .workspace-stat-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

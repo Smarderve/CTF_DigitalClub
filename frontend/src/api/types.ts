@@ -401,6 +401,25 @@ export interface AnnouncementItem {
   read: boolean;
 }
 
+export interface DashboardCompetition {
+  event: EventPublic;
+  registration: {
+    id: number;
+    status: RegistrationStatus;
+    audience: "COMPETITOR" | "GUEST";
+    verification_status: VerificationStatus;
+    submitted_at: string | null;
+    review_deadline_at: string | null;
+    decision_reason: string;
+    can_cancel: boolean;
+  };
+  approved: boolean;
+  competition_status: "UPCOMING" | "ACTIVE" | "COMPLETED" | "NOT_STARTED";
+  competition_active: boolean;
+  countdown_target: string | null;
+  workspace_url: string;
+}
+
 export interface DashboardData {
   role: "CHALLENGER" | "GUEST";
   username: string;
@@ -419,18 +438,54 @@ export interface DashboardData {
     decision_reason: string;
     can_cancel: boolean;
   } | null;
+  competitions?: DashboardCompetition[];
   approved: boolean;
   competition_status: "UPCOMING" | "ACTIVE" | "COMPLETED" | "NOT_STARTED";
   competition_active: boolean;
   countdown_target: string | null;
-  leaderboard: { results: DashboardLeaderboardEntry[]; count: number };
+  leaderboard: { results: DashboardLeaderboardEntry[]; count: number; frozen?: boolean };
   announcements: AnnouncementItem[];
   onboarding: { role: "CHALLENGER" | "GUEST"; completed: boolean; completed_at: string | null };
   ticket: { available: boolean; message: string };
   dashboard_message: string;
-  challenges?: { available: boolean; message: string; items: unknown[] };
-  solve_history?: unknown[];
+  challenges?: { available: boolean; message: string; items: ChallengeItem[] };
+  solve_history?: SubmissionHistoryItem[];
   certificate?: { available: boolean; message: string };
+}
+
+export interface WorkspaceChallengeMetadata {
+  id: number;
+  title: string;
+  category: string;
+  difficulty: string;
+}
+
+export interface CompetitionWorkspace {
+  event: EventPublic;
+  role: "CHALLENGER" | "GUEST";
+  username: string;
+  workspace_access: boolean;
+  workspace_message: string;
+  registration: DashboardData["registration"];
+  approved: boolean;
+  competition_status: "UPCOMING" | "ACTIVE" | "COMPLETED" | "NOT_STARTED";
+  competition_active: boolean;
+  countdown_target: string | null;
+  challenges: {
+    available: boolean;
+    message: string;
+    items: ChallengeItem[];
+    metadata: WorkspaceChallengeMetadata[];
+    released_count: number;
+  };
+  progress: { released_challenges: number; solved_challenges: number; total_score: number } | null;
+  leaderboard: { results: DashboardLeaderboardEntry[]; count: number; frozen: boolean };
+  activity: unknown[];
+  first_bloods: unknown[];
+  my_standing: DashboardLeaderboardEntry | null;
+  submission_history: SubmissionHistoryItem[];
+  announcements: AnnouncementItem[];
+  stats: { approved_participants: number; listed_participants: number };
 }
 
 export interface PublicCompetition {

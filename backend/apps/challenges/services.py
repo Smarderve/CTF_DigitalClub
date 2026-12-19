@@ -535,22 +535,22 @@ def update_hint(actor, hint_id: int, data: dict, *, request=None) -> Hint:
     return hint
 
 
-def _approved_challenger(user):
+def _approved_challenger(user, event: Event | None = None):
     if user.account_category == User.AccountCategory.GUEST:
         raise ApiError("FORBIDDEN", "Guests cannot access challenge content.", 403)
-    registration = (
-        user.event_registrations.select_related("event")
-        .filter(status=RegistrationStatus.APPROVED)
-        .order_by("-submitted_at", "-id")
-        .first()
-    )
+    queryset = user.event_registrations.select_related("event").filter(status=RegistrationStatus.APPROVED)
+    if event is not None:
+        queryset = queryset.filter(event=event)
+    registration = queryset.order_by("-submitted_at", "-id").first()
     if registration is None or user.account_status != User.AccountStatus.ACTIVE:
+        if event is not None:
+            raise ApiError("FORBIDDEN", "Your registration must be approved for this competition before you can access challenges.", 403)
         raise ApiError("FORBIDDEN", "Your registration must be approved before you can access challenges.", 403)
     return registration
 
 
-def released_challenges_for_user(user):
-    registration = _approved_challenger(user)
+def released_challenges_for_user(user, event: Event | None = None):
+    registration = _approved_challenger(user, event=event)
     event = registration.event
     if event.state not in (Event.State.ACTIVE, Event.State.FROZEN):
         raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
@@ -574,23 +574,24 @@ def models_q_release(now):
 
 
 def get_released_challenge(user, challenge_id: int):
-    registration, _ = None, None
-    registration = _approved_challenger(user)
+    # Check the base role/approval state first so unauthorised users cannot probe challenge ids.
+    base_registration = _approved_challenger(user)
+    candidate = Challenge.objects.select_related("event").filter(pk=challenge_id).first()
+    if candidate is None:
+        raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+    if candidate.event_id == base_registration.event_id:
+        registration = base_registration
+    else:
+        registration = _approved_challenger(user, event=candidate.event)
     event = registration.event
     if event.state not in (Event.State.ACTIVE, Event.State.FROZEN):
         raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
-    challenge = (
-        Challenge.objects.filter(
-            pk=challenge_id,
-            event=event,
-            state=Challenge.State.PUBLISHED,
-        )
-        .filter(models_q_release(timezone.now()))
-        .first()
-    )
-    if challenge is None:
+    if (
+        candidate.state != Challenge.State.PUBLISHED
+        or not candidate.is_released
+    ):
         raise ApiError("NOT_FOUND", "Challenge not found.", 404)
-    return registration, challenge
+    return registration, candidate
 
 
 @transaction.atomic

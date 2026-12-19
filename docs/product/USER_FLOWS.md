@@ -9,8 +9,8 @@ End-to-end flows with diagrams. Business rules live in the module documents; thi
 ```mermaid
 flowchart TD
     A[Visitor opens registration] --> B{Choose audience}
-    B -->|Competitor| C[Fill competitor form:<br/>name, email, university,<br/>registration number, student ID,<br/>document if required]
-    B -->|Guest| D[Fill guest form:<br/>name, email, university,<br/>student details if required]
+    B -->|Competitor| C[Fill competitor form:<br/>full name, email, password, university,<br/>student ID / registration number, consent;<br/>document only if the event requires it]
+    B -->|Guest| D[Fill guest form:<br/>full name, email, password,<br/>university, consent]
     C --> E[Server checks competitor capacity<br/>for the chosen university]
     E -->|Capacity available| F[Atomic slot reservation<br/>status = SLOT_RESERVED]
     E -->|Full| G{Guest capacity<br/>available?}
@@ -37,7 +37,7 @@ flowchart TD
 - Review happens on a queue ordered by submission time, unless an administrator filters the queue.
 - Approval issues the ticket. The account becomes `ACTIVE` when the applicant verifies the email (or an administrator force-activates with an audit entry); approval does not bypass email verification. Rejection releases the reservation.
 - The applicant can log in and see the status at each step, but cannot use participant features until approval.
-- Cancellation and expiry of stale reservations are open (D-07).
+- Cancellation and expiry follow D-07: the default review window is 72 hours; stale `SLOT_RESERVED`/`UNDER_REVIEW` reservations expire automatically and release the slot; cancellation before approval or rejection releases immediately; approved cancellation before the event starts releases the slot and revokes the ticket; cancellation after the event starts revokes the ticket without reallocating the slot; reapplication is allowed while registration remains open, subject to capacity; an administrator extension is audited and bounded to 48 hours.
 
 Related: [REGISTRATION_AND_VERIFICATION.md](../modules/REGISTRATION_AND_VERIFICATION.md), [UNIVERSITY_ALLOCATIONS.md](../modules/UNIVERSITY_ALLOCATIONS.md).
 
@@ -61,7 +61,7 @@ sequenceDiagram
     end
 ```
 
-The session cookie is the preferred approach but is **not approved** (D-02). With token authentication the flow differs only in how the credential is returned and attached.
+D-02 is accepted: authentication uses Django server-side sessions with `HttpOnly`, `Secure`, `SameSite=Lax` (or stricter) cookies and CSRF protection on every state-changing request. No JWT is used. Every administrator login also requires MFA.
 
 ## 3. Competitor solve flow
 
@@ -79,12 +79,13 @@ sequenceDiagram
     SPA->>API: POST /api/v1/submissions {challenge_id, flag}
     API->>API: authenticate, check state and eligibility
     API->>DB: BEGIN
-    API->>DB: lock challenge row
+    API->>DB: optional lock challenge row
     API->>API: compare flag server-side
     alt correct and not already solved
         API->>DB: insert Solve (unique constraint)
-        API->>DB: insert ScoreLedgerEntry
+        API->>DB: insert ScoreLedgerEntry with frozen points and scoring context
         API->>DB: assign first blood if first
+        API->>DB: refresh leaderboard projection
         API->>DB: insert Submission (CORRECT)
         API->>DB: COMMIT
         API-->>SPA: 201 accepted, points, new total
@@ -169,7 +170,7 @@ flowchart TD
     B --> C[Select the entry and the correction type]
     C --> D[Enter correction value and reason]
     D --> E{Requires approval?}
-    E -->|Yes, above threshold| F[Second administrator approves]
+    E -->|Yes: over 10% of leader's score, or after publication| F[Second authorised administrator approves]
     E -->|No| G[Post ledger correction]
     F --> G
     G --> H[New ledger entry appended:<br/>actor, reason, previous, new, timestamp]

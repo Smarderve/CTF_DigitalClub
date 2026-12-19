@@ -4,9 +4,9 @@
 |---|---|
 | ADR number | 008 |
 | Title | File storage and secure delivery for challenge attachments and identity documents |
-| Status | **Proposed** — secure file delivery is a confirmed requirement; the storage backend choice is a technical design decision |
+| Status | **Accepted** — secure file delivery is a confirmed requirement; retention approved as D-12 (attachments) and D-15 (documents); document fields approved as D-05; storage backend chosen at implementation |
 | Date | 2026-12-15 |
-| Decision owner | Technical design; project owner confirms the retention policy (D-12) and document fields (D-05) |
+| Decision owner | Project owner for D-05/D-12/D-15; storage backend is a technical design decision |
 | Related | [Integration architecture](../architecture/INTEGRATION_ARCHITECTURE.md) §4, [Challenge access flow](../workflows/CHALLENGE_ACCESS_FLOW.md), [Data protection](../security/DATA_PROTECTION.md) |
 
 ---
@@ -39,7 +39,7 @@ Adopt a **small storage adapter** in the backend with two private namespaces:
 3. **Upload validation.** Detect content type from the file bytes (not only extension or client header); extension allow-list per file kind; size cap per file kind and per request; compute and store SHA-256; malware scanning where available; treat challenge files as hostile content.
 4. **Delivery through an authenticated endpoint.** `GET /api/v1/challenges/{slug}/attachments/{id}` re-checks role, registration approval, event state and challenge availability, then streams the file with `Content-Disposition: attachment` and `Cache-Control: no-store`. Identity documents are streamed only to `registration.review` and every access is audited.
 5. **No public CDN or public media path** for either kind. If a signed link is ever used (for example for large challenge files), it is issued only after the same authorisation check, with a short expiry, and the object remains private.
-6. **Deletion and retention** go through audited services. Challenge attachment retention and post-event access follow D-12; document retention follows [DATA_PROTECTION.md](../security/DATA_PROTECTION.md).
+6. **Deletion and retention** go through audited services. Challenge attachment retention follows D-12: eligible competitors only while the event is `ACTIVE` or `FROZEN`; on `ARCHIVED` the original attachments are removed from active storage and backups expire under the documented backup-retention cycle; no publicly accessible copies remain; any public educational release is a separate sanitized export that excludes flags, secrets, credentials, sensitive infrastructure details, live-target details and other confidential information. Document retention follows D-15 in [DATA_PROTECTION.md](../security/DATA_PROTECTION.md) (identity documents 14 days after the event unless a dispute is open; access and deletion audited).
 7. **Backup and restore** include the private storage; a database record must never point at a missing object (write the object first, then the record; delete the object only after the record is removed/updated).
 
 The adapter isolates the backend from the provider: local private disk in development, S3-compatible private storage in production. Hosting topology is not decided here.
@@ -73,12 +73,11 @@ The adapter isolates the backend from the provider: local private disk in develo
 - Database blobs for challenge files (D): bloats PostgreSQL and backups, poor streaming.
 - External sharing links (E): breaks the security boundary and retention control.
 
-## Approval required
+## Approval status
 
-- Secure delivery and private storage are requirements; no owner approval is needed for the design direction.
+- Secure delivery and private storage are requirements.
+- D-12 (attachment retention and post-event access), D-15 (document retention) and D-05 (document requirement and reduced fields) are **accepted**.
 - The storage backend (local private disk vs object storage) is chosen at implementation and deployment planning; it does not change the API contract.
-- **D-12** must be confirmed for attachment retention and post-event access.
-- **D-05** must be confirmed for document requirements and retention.
 
 ---
 

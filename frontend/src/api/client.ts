@@ -5,6 +5,7 @@ import type {
   AuditEntry,
   ChallengeItem,
   ChallengeListResponse,
+  CompetitionWorkspace,
   DashboardData,
   EventRegistrationOptions,
   PublicCompetition,
@@ -256,6 +257,8 @@ export const api = {
 
   // Participant dashboard, onboarding and public competition identity
   getDashboard: () => request<DashboardData>("/dashboard/"),
+  getCompetitionWorkspace: (slug: string) =>
+    request<CompetitionWorkspace>(`/events/${encodeURIComponent(slug)}/workspace/`),
   completeOnboarding: () =>
     request<{ role: string; completed: boolean; completed_at: string | null }>("/onboarding/complete/", {
       method: "POST",
@@ -375,7 +378,10 @@ export const api = {
     }),
 
   // Competition challenges, hints and submissions
-  getChallenges: () => request<ChallengeListResponse>("/competition/challenges/"),
+  getChallenges: (eventSlug?: string) =>
+    request<ChallengeListResponse>(
+      "/competition/challenges/" + (eventSlug ? `?event=${encodeURIComponent(eventSlug)}` : ""),
+    ),
   getChallenge: (id: number) => request<ChallengeItem>(`/competition/challenges/${id}/`),
   unlockHint: (challengeId: number, hintId: number) =>
     request<ChallengeItem>(`/competition/challenges/${challengeId}/hints/${hintId}/`, {
@@ -387,8 +393,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ challenge_id: challengeId, flag }),
     }),
-  getSubmissionHistory: () =>
-    request<{ results: SubmissionHistoryItem[]; count: number }>("/competition/submissions/"),
+  getSubmissionHistory: (eventSlug?: string) =>
+    request<{ results: SubmissionHistoryItem[]; count: number }>(
+      "/competition/submissions/" + (eventSlug ? `?event=${encodeURIComponent(eventSlug)}` : ""),
+    ),
   getEventChallengeMetadata: (slug: string) =>
     request<{ event: { id: number; slug: string; name: string }; results: ChallengeItem[] }>(
       `/events/${encodeURIComponent(slug)}/challenges/`,

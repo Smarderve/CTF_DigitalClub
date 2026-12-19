@@ -68,18 +68,18 @@ afterEach(() => {
 });
 
 describe("PublicHomePage", () => {
-  it("shows the published event and links visitors to registration", async () => {
+  it("shows the published event and links visitors to Join Competition", async () => {
     vi.mocked(api.getEvents).mockResolvedValueOnce({ results: [event] } as never);
     vi.mocked(api.getUniversities).mockResolvedValueOnce({ results: [university] } as never);
 
     renderPage();
 
     expect(await screen.findByRole("heading", { name: "KIUT Cyber Competition" })).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: /Register now/ })[0]).toHaveAttribute(
+    expect(screen.getAllByRole("link", { name: /Join Competition/ })[0]).toHaveAttribute(
       "href",
-      "/register?event=kiut-cyber-competition",
+      "/events/kiut-cyber-competition",
     );
-    expect(screen.getByText("Kampala International University in Tanzania")).toBeInTheDocument();
+    expect(screen.getAllByText("Kampala International University in Tanzania")[0]).toBeInTheDocument();
   });
 
   it("shows the backend error with a working retry action when the event is unavailable", async () => {

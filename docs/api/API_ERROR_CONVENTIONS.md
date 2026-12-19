@@ -2,7 +2,7 @@
 
 The error contract shared by the backend and the frontend. Every endpoint follows it. The frontend switches on the stable `code`, never on the human `message`.
 
-**Status:** proposed. No endpoint is implemented.
+**Status:** approved baseline reflecting decisions D-01 to D-15 (accepted 2026-12-15). No endpoint is implemented.
 
 ---
 
@@ -38,7 +38,7 @@ All error responses have one JSON shape:
 |---|---|---|
 | `200` | Success, including a business-negative outcome that is not an error (for example `INCORRECT`, `ALREADY_CHECKED_IN`) | — |
 | `201` | Resource created | — |
-| `202` | Accepted for later processing (password reset request; optional pending approval) | — |
+| `202` | Accepted for later processing (password reset request; sensitive score adjustment awaiting a second approval) | — |
 | `204` | Success, no body | — |
 | `400` | Malformed or invalid input | `VALIDATION_ERROR`, `INVALID_INPUT`, `UNEXPECTED_FIELD` |
 | `401` | Not authenticated, session expired, wrong login credentials | `NOT_AUTHENTICATED`, `INVALID_CREDENTIALS`, `SESSION_EXPIRED` |
@@ -108,8 +108,9 @@ All error responses have one JSON shape:
 | `CHALLENGE_NOT_AVAILABLE` / `NOT_AVAILABLE` | 404 | Challenge unpublished, unavailable or outside window |
 | `NOT_FOUND` | 404 | Resource does not exist or is hidden |
 | `ALREADY_SOLVED` | 200/409 | Competitor already solved (used as a business outcome) |
-| `ALREADY_UNLOCKED` | 409 | Hint already unlocked |
-| `INSUFFICIENT_POINTS` | 409 | Hint cost exceeds current balance (if cost mode approved) |
+| `ALREADY_ACCESSED` | 409 | Hint already accessed |
+| `HINT_LIMIT_REACHED` | 409 | Per-challenge hint access limit reached (D-06; hints are free, no points deducted) |
+| `APPROVAL_REQUIRED` | 409 | Sensitive score adjustment needs a second authorised approval (D-10) |
 | `INVALID_INPUT` | 400 | Body shape invalid |
 | `UNEXPECTED_FIELD` | 400 | Unknown or forbidden field present (with `details.fields` listing field names only) |
 | `PUBLISH_GUARD_FAILED` | 422 | Challenge cannot be published | `details.blocking` |
@@ -126,7 +127,7 @@ All error responses have one JSON shape:
 | `TICKET_NOT_VALID` | 200 result | Check-in state (see the `result` field in the check-in response: `VALID`, `ALREADY_CHECKED_IN`, `REVOKED`, `NOT_APPROVED`, `NOT_FOUND`, `CHECKIN_CLOSED`) |
 | `ALREADY_CHECKED_IN` | 409 / 200 | Duplicate check-in attempt |
 | `TICKET_REVOKED` | 409 | Operation on a revoked ticket |
-| `REISSUE_NOT_ALLOWED` | 409 | Reissue refused by D-11 policy |
+| `REISSUE_NOT_ALLOWED` | 409 | Reissue refused by the D-11 revoke-first policy (for example a checked-in ticket on the normal path) |
 
 Check-in validation returns a structured **result**, not an error envelope, for completed validations (valid, already used, revoked, not found, not approved, closed). Transport failures (unauthenticated, no permission, rate limited) use the normal error envelope.
 

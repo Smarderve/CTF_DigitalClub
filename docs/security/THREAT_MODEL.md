@@ -4,7 +4,7 @@ Structured risk assessment: assets, actors, attack paths, impact, likelihood, ri
 
 **Status:** design-time threat model. Controls listed here are **designed**, not verified. A threat is mitigated only when the matching tests pass and manual review confirms the control. Risk ratings are estimates for prioritisation and are revised after review.
 
-**Ratings:** Likelihood `L` low / `M` medium / `H` high · Impact `L` / `M` / `H` · Risk = combined priority `Low` / `Medium` / `High` / `Critical`. **Status:** `Designed` (control specified), `To verify` (test/review required before release), `Blocked` (depends on D-09).
+**Ratings:** Likelihood `L` low / `M` medium / `H` high · Impact `L` / `M` / `H` · Risk = combined priority `Low` / `Medium` / `High` / `Critical`. **Status:** `Designed` (control specified), `To verify` (test/review required before release), `Deferred` (live challenges excluded from the first release by D-09; future work). Decisions D-01 to D-15 are accepted; the controls below reflect them.
 
 ---
 
@@ -102,7 +102,7 @@ Columns: **ID** · **Threat** · **Asset** · **Attack path** · **Impact** · *
 |---|---|---|---|---|---|---|---|---|
 | T31 | Overselling a university | A6 | Concurrent registrations | H | M | High | Atomic conditional reservation + check constraint; concurrency test | RQ |
 | T32 | Duplicate identity holding two seats | A6 | Two accounts, same registration number | M | M | Medium | Unique `(event, university, normalised registration number)` | RQ |
-| T33 | Seat exhaustion by fake applications | A6 | Many applications, no review | M | M | Medium | Expiry window (D-07), quick rejection path, rate limits, duplicate detection | RQ, fairness review |
+| T33 | Seat exhaustion by fake applications | A6 | Many applications, no review | M | M | Medium | 72-hour expiry window and automatic release (D-07), quick rejection path, rate limits, duplicate detection | RQ, fairness review |
 | T34 | Unapproved user competing | A5 | Registration `UNDER_REVIEW` | H | M | High | Eligibility check in submission service | AZ, FV |
 | T35 | Capacity counter drift | A6 | Bug or partial failure | M | L | Medium | Counter changed in same transaction; reconciliation check | RQ / consistency |
 | T36 | Document upload abuse | A4 | Oversized or malicious file | M | M | Medium | Type/size/content validation; private storage; controlled viewing; audit | FA |
@@ -122,8 +122,8 @@ Columns: **ID** · **Threat** · **Asset** · **Attack path** · **Impact** · *
 
 | ID | Threat | Asset | Attack path | Impact | L | Risk | Designed mitigation | Required tests |
 |---|---|---|---|---|---|---|---|---|
-| T43 | Live challenge reaches the database | A9, A1, A5 | Target shares the network | H | L | High (blocked) | Network isolation; no platform credentials in target; D-09 gate before deployment | LC (once live targets exist) |
-| T44 | Live challenge reaches another competitor | A9, A2 | Shared instance or flat network | H | L | High (blocked) | Per-competitor isolation where required; separate network; D-09 | LC |
+| T43 | Live challenge reaches the database | A9, A1, A5 | Target shares the network | H | L | High (deferred) | Live targets excluded from the first release (D-09); future deployment requires separate hosts, no shared credentials, no route to the database/internal services, resource/lifetime limits, separate threat model and security review | LC (once live targets exist) |
+| T44 | Live challenge reaches another competitor | A9, A2 | Shared instance or flat network | H | L | High (deferred) | Live targets excluded from the first release (D-09); future per-competitor isolation where required; separate network; validated link-out | LC |
 | T45 | Submission flood | A10 | Scripted traffic | M | M | Medium | Per-account and per-IP limits; proxy controls; attempt log | FV, AP |
 | T46 | Spectator load takes down API | A10 | Polling storm | M | M | Medium | Pagination, short cache if needed, polling interval, proxy limits | AP / load test |
 | T47 | Data loss during event | A5, A8 | No backup | H | L | High | PITR, pre-event export, tested restore | Operations check |
@@ -133,7 +133,7 @@ Columns: **ID** · **Threat** · **Asset** · **Attack path** · **Impact** · *
 
 | ID | Threat | Asset | Attack path | Impact | L | Risk | Designed mitigation | Required tests |
 |---|---|---|---|---|---|---|---|---|
-| T49 | Malicious administrator favours a competitor | A5, A8 | Unaudited score edit | H | L | High | Mandatory reasons; two-person threshold (proposed); append-only visible correction history; self-action prohibition | SI, AZ |
+| T49 | Malicious administrator favours a competitor | A5, A8 | Unaudited score edit | H | L | High | Mandatory reasons; second authorised approval for adjustments over 10% of the current leader's score and after publication (D-10); append-only visible correction history; self-action prohibition; `audit.read` restricted to Super Administrator and Auditor | SI, AZ |
 | T50 | Administrator reads documents out of scope | A4 | Broad access | M | L | Medium | `registration.review` only; document access audited | AZ, log review |
 | T51 | Audit log tampering | A8 | Direct database access | H | L | Medium | Append-only discipline; restricted DB access; DB privilege recommendation; exports | Review / DB privilege check |
 | T52 | Secrets committed | A3, A8 | Local settings file committed | H | L | High | Environment variables; review; secret scanning | AP / scanning |
@@ -161,7 +161,7 @@ Every High-risk threat must have automated test coverage before the first event.
 4. **Authentication/session:** T22, T23, T24, T25, T26, T27, T29 (AU tests).
 5. **Capacity and eligibility:** T31, T32, T34, T35, T36 (RQ, FA tests).
 6. **Tickets:** T37, T38, T39, T40, T41, T42 (TK tests).
-7. **Live isolation:** T43, T44 — only after D-09 is approved and live targets exist (LC tests).
+7. **Live isolation:** T43, T44 — deferred; live targets are excluded from the first release (D-09) and require a separate design, threat model and security review (LC tests apply only then).
 
 **Control status:** all controls above are `Designed` and `To verify` unless a matching test is recorded as passing in the implementation. None is claimed verified in this documentation task.
 
@@ -177,7 +177,7 @@ Every High-risk threat must have automated test coverage before the first event.
 | API4 Unrestricted Resource Consumption | T3, T36, T45, T46 |
 | API5 Broken Function Level Authorization | T17, T18, T19, T20 |
 | API6 Unrestricted Access to Sensitive Business Flows | T31, T33, T37, T38 |
-| API7 Server Side Request Forgery | no user-controlled server-side fetch is designed; live-target integration must not add one (verify with D-09) |
+| API7 Server Side Request Forgery | no user-controlled server-side fetch is designed; any future live-target integration must not add one (deferred, D-09) |
 | API8 Security Misconfiguration | T23, T52, T53 |
 | API9 Improper Inventory Management | T10, T12, T20, API versioning |
 | API10 Unsafe Consumption of APIs | optional integrations (email, future provisioner) must authenticate and validate responses |

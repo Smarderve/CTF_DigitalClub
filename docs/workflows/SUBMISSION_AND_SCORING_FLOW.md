@@ -2,7 +2,7 @@
 
 The most security-sensitive write path: from a submitted flag to a recorded solve, ledger entry, first blood and leaderboard update. Rules live in [SUBMISSION_AND_FLAG_VALIDATION.md](../modules/SUBMISSION_AND_FLAG_VALIDATION.md) and [SCORING_AND_FIRST_BLOOD.md](../modules/SCORING_AND_FIRST_BLOOD.md).
 
-**Status:** proposed design. Dynamic scoring formula is D-03; tie-break is D-04.
+**Status:** approved design. Applied decisions: D-03 (fixed + logarithmic dynamic scoring with frozen awards; formula in ADR-006), D-04 (tie-break), D-06 (free hints), D-10 (second approval for sensitive adjustments), D-14 (submissions continue during freeze).
 
 ---
 
@@ -138,30 +138,34 @@ Controls:
 
 ---
 
-## 5. Scoring strategy (pluggable)
+## 5. Scoring strategy (accepted, D-03)
 
 ```text
-ScoreStrategy.calculate(base_points, params, solve_count_before) -> int
+ScoreStrategy.calculate(config, solve_count_before) -> int
 
-fixed:               base_points
-linear_decay:        max(minimum, base - decay * solve_count_before)
-logarithmic_decay:   max(minimum, round(... CTFd-style ...))
-exponential_decay:   max(minimum, round(base * decay_rate ^ solve_count_before))
+fixed:             base_points
+logarithmic_decay: ln-based decay between initial_points and minimum_points (ADR-006)
 ```
 
-- `scoring.calculate_challenge_value()` selects the strategy from `ScoringRule.strategy_key` and validated parameters. The submission pipeline never contains a formula.
-- The chosen strategy and parameters are validated when configured and stored on `scoring_rules` (per event or per challenge override).
-- The value used is written into the ledger entry together with a `scoring_context` snapshot (mode, value, solve count before, parameters).
+- `scoring.calculate_challenge_value()` selects the strategy from `ScoringRule.strategy_key`. Only `fixed` and `logarithmic_decay` are enabled in the first release. The submission pipeline never contains a formula.
+- Dynamic formula: with `solve_count_before` valid solves before this solve and `decay_span` the number of solves at which the floor is reached:
+
+  ```text
+  if solve_count_before = 0: value = initial_points
+  elif solve_count_before >= decay_span: value = minimum_points
+  else: value = initial_points - (initial_points - minimum_points)
+                * ln(1 + solve_count_before) / ln(1 + decay_span)
+  awarded_points = max(minimum_points, min(initial_points, round_half_up(value)))
+  ```
+
+- Parameters are validated when configured (`initial_points > 0`, `0 <= minimum_points <= initial_points`, `decay_span >= 1`), stored on `scoring_rules` (per event or per challenge override), and evaluated with fixed-precision `Decimal` (28 digits) and half-up rounding.
+- The value used is written into the ledger entry together with a `scoring_context` snapshot (mode, `initial_points`, `minimum_points`, `decay_span`, `solve_count_before`, computed value, rule version).
 - Changing the formula affects **future** solves only. The ledger is append-only.
 
-### 5.1 Dynamic value and historical points
+### 5.1 Dynamic value and historical points (D-03 accepted)
 
-| Policy | Behaviour | Recommendation |
-|---|---|---|
-| **Freeze at solve time** | Each solver keeps the value computed when they solved. Totals never change retroactively | **Recommended default** |
-| Recompute at close | All solves move to a final value; totals change during the event | Only if the owner requires it; implemented as new `RULE_REVALUATION` ledger entries, never by editing rows |
-
-D-03 decides the formula and the retroactive question ([ADR-006](../decisions/ADR-006-DYNAMIC-SCORING.md)). The strategy interface supports both policies without changing the submission pipeline.
+- **Frozen awards:** each solver keeps the value computed when they solved. Future solves never change earlier awards; totals never change retroactively.
+- **Exceptional retroactive revaluation:** only as a separate, auditable `RULE_REVALUATION` ledger entry; never by editing rows and not the default.
 
 ---
 
@@ -188,7 +192,7 @@ sequenceDiagram
     API-->>A: 201
 ```
 
-Rules: history is never edited; a correction is a new ledger row; above the configured threshold a second approver is required (proposed); corrections after `RESULTS_PUBLISHED` require reopening the event; the competitor sees their corrected history.
+Rules: history is never edited; a correction is a new ledger row; a reason and an audit record are mandatory; a second authorised approval is required for adjustments exceeding 10% of the current leader's score and for any adjustment after `RESULTS_PUBLISHED` (the requester cannot approve their own request); corrections after publication require reopening the event; the competitor sees their corrected history.
 
 ---
 
@@ -197,7 +201,7 @@ Rules: history is never edited; a correction is a new ledger row; above the conf
 | State | Submission accepted? | Points recorded? | Public standings |
 |---|---|---|---|
 | `ACTIVE` | Yes | Yes | Live |
-| `FROZEN` | Yes | Yes | Frozen at `freeze_at` |
+| `FROZEN` (freeze enabled, D-14) | Yes, until the actual close | Yes | Hidden from competitors and guests; administrators see the live board |
 | `CLOSED` | No | No new awards; corrections allowed | Last state, verification notice |
 | `RESULTS_PUBLISHED` | No | No corrections without reopening | Final snapshot |
 

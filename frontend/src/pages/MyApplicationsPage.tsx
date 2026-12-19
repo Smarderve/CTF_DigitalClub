@@ -60,9 +60,8 @@ export default function MyApplicationsPage() {
       <TopBar />
       <PageShell>
         <section className="landing-head">
-          <p className="eyebrow">Registration applications</p>
-          <h1>My applications.</h1>
-          <p className="lead">Follow review deadlines and verification status here. Cancelled, rejected or expired applications do not block a new application while registration is open.</p>
+          <h1>My applications</h1>
+          <p className="lead">Follow review deadlines and verification status here. A cancelled, rejected or expired application does not block a new application while registration is open.</p>
         </section>
 
         {notice && (

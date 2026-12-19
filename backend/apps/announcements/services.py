@@ -178,6 +178,22 @@ def visible_announcements(event, user=None):
     if user is not None and user.is_authenticated:
         if user.is_administrator:
             return qs
-        role = "COMPETITORS" if user.account_category == "COMPETITOR" else "GUESTS"
+        registration = (
+            Registration.objects.filter(
+                event=event,
+                user=user,
+                status=RegistrationStatus.APPROVED,
+                user__account_status=User.AccountStatus.ACTIVE,
+            )
+            .order_by("-submitted_at", "-id")
+            .first()
+        )
+        if registration is None:
+            return qs.filter(audience=Announcement.Audience.PUBLIC)
+        role = (
+            Announcement.Audience.COMPETITORS
+            if registration.audience == Registration.Audience.COMPETITOR
+            else Announcement.Audience.GUESTS
+        )
         return qs.filter(audience__in=[Announcement.Audience.PUBLIC, role])
     return qs.filter(audience=Announcement.Audience.PUBLIC)

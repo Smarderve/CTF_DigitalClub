@@ -47,13 +47,13 @@ afterEach(() => {
 describe("Application routes", () => {
   it("renders the public home page at /", async () => {
     renderAt("/");
-    expect(await screen.findByRole("heading", { name: "KIUT Cyber Competition." })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "KIUT Cyber Competition" })).toBeInTheDocument();
   });
 
   it("renders the registration page at /register", async () => {
     renderAt("/register");
     expect(
-      await screen.findByRole("heading", { name: "Register for the competition." }),
+      await screen.findByRole("heading", { name: "Register" }),
     ).toBeInTheDocument();
   });
 
@@ -64,7 +64,7 @@ describe("Application routes", () => {
 
   it("renders the events page at /events", async () => {
     renderAt("/events");
-    expect(await screen.findByRole("heading", { name: "Published events." })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Competitions" })).toBeInTheDocument();
   });
 
   it("protects /admin and sends anonymous visitors to sign in", async () => {

@@ -21,16 +21,16 @@ from apps.submissions.models import Solve, Submission
 from common.exceptions import ApiError
 
 
-def _eligible_registration(user, *, require_active_event=True):
+def _eligible_registration(user, *, event=None, require_active_event=True):
     if user.account_category == User.AccountCategory.GUEST:
         raise ApiError("FORBIDDEN", "Guests cannot submit flags.", 403)
-    registration = (
-        user.event_registrations.select_related("event")
-        .filter(status=RegistrationStatus.APPROVED)
-        .order_by("-submitted_at", "-id")
-        .first()
-    )
+    queryset = user.event_registrations.select_related("event").filter(status=RegistrationStatus.APPROVED)
+    if event is not None:
+        queryset = queryset.filter(event=event)
+    registration = queryset.order_by("-submitted_at", "-id").first()
     if registration is None or user.account_status != User.AccountStatus.ACTIVE:
+        if event is not None:
+            raise ApiError("FORBIDDEN", "Your registration must be approved for this competition before you can submit flags.", 403)
         raise ApiError("FORBIDDEN", "Your registration must be approved before you can submit flags.", 403)
     if require_active_event and registration.event.state not in (Event.State.ACTIVE, Event.State.FROZEN):
         raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
@@ -69,9 +69,23 @@ def submission_payload(submission: Submission) -> dict:
 
 
 def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
-    registration = _eligible_registration(user)
-    event = registration.event
-    challenge = _find_challenge(registration, challenge_id)
+    candidate = None
+    try:
+        cid = int(challenge_id)
+    except (TypeError, ValueError):
+        cid = None
+    if cid is not None:
+        candidate = Challenge.objects.select_related("event").filter(pk=cid).first()
+    if candidate is not None:
+        # Select the approved registration for the challenge's own competition.
+        registration = _eligible_registration(user, event=candidate.event)
+        event = registration.event
+        challenge = _find_challenge(registration, challenge_id)
+    else:
+        # Preserve the existing error order for invalid/missing challenge ids.
+        registration = _eligible_registration(user)
+        event = registration.event
+        challenge = _find_challenge(registration, challenge_id)
     flag = flag if isinstance(flag, str) else ""
     if not flag.strip():
         raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"flag": ["Enter a flag."]}})
@@ -213,9 +227,13 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
         }
 
 
-def my_submission_history(user):
+def my_submission_history(user, *, event=None, event_slug=None):
+    queryset = Submission.objects.filter(user=user)
+    if event is not None:
+        queryset = queryset.filter(event=event)
+    if event_slug:
+        queryset = queryset.filter(event__slug=event_slug)
     return (
-        Submission.objects.filter(user=user)
-        .select_related("challenge")
+        queryset.select_related("challenge")
         .order_by("-created_at", "-id")[:200]
     )

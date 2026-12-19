@@ -129,7 +129,7 @@ Every attempt is recorded, including refusals.
 |---|---|
 | Challenge, user, event | Foreign keys |
 | Outcome | `CORRECT`, `INCORRECT`, `DUPLICATE`, `REJECTED_STATE`, `REJECTED_NOT_ELIGIBLE`, `RATE_LIMITED`, `MALFORMED` |
-| Submitted value | Truncated and/or hashed per the retention decision. Never store a correct flag in plaintext in the attempt log. |
+| Submitted value | Truncated and/or hashed. Never store a correct flag in plaintext in the attempt log. |
 | Timestamp | Server time |
 | Request id | For support correlation |
 | Source | IP truncated or hashed per the privacy decision |
@@ -139,7 +139,7 @@ Attempt history powers:
 - Abuse detection (one account trying hundreds of flags).
 - Fair-play review after the event.
 
-Retention of attempts is a privacy decision. The minimum is the event plus a review window.
+Retention of attempts: submission attempts are retained until event end + 90 days (D-15 accepted).
 
 ## 8. Rate limiting
 
@@ -174,6 +174,8 @@ DRF throttling is a first layer, not the complete answer: its cache is not atomi
 
 The response never includes: the expected flag, its length, its prefix, another competitor's data, or the number of other competitors who failed.
 
+Scoreboard freeze (D-14) does not change submission processing: submissions continue to be accepted until the actual competition close, scoring and first blood continue normally, and a freeze must not stop scoring or silently reject valid submissions. Only the public live leaderboard and live solve feed are hidden from competitors and guests while the freeze is enabled.
+
 ## 10. Guest and administrator behaviour
 
 | Role | Behaviour |
@@ -197,11 +199,11 @@ The response never includes: the expected flag, its length, its prefix, another 
 | Enumeration of challenge availability | `404` for unavailable challenges to competitors, absence from the list for guests |
 | Abuse of the attempt log to store payloads | Truncate and encode stored input; treat it as untrusted data |
 
-## Open decisions
+## Decision status
 
-| ID | Topic |
+| ID | Status |
 |---|---|
-| D-06 | Hint cost interaction with submission scoring |
+| D-06 | Resolved — hints are free in the first release; guests cannot access hints; per-challenge access limits are configurable; no `HINT` ledger entry and no hint deduction interacts with submission scoring (accepted 2026-12-15) |
 
 ## Related documents
 

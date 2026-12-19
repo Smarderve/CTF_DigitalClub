@@ -2,7 +2,7 @@
 
 Logical database design for PostgreSQL. It defines how data is organised, which application owns each table, which records are authoritative, and how concurrency and integrity are handled. [DATABASE_DESIGN.md](../architecture/DATABASE_DESIGN.md) is the conceptual overview; this folder is the implementation-level reference for the future schema.
 
-**Status:** proposed logical design. No Django models or migrations exist. Table names are logical names; physical Django model names may use singular form (for example `Challenge`). Field details are in [DATA_DICTIONARY.md](DATA_DICTIONARY.md), relationships in [ENTITY_RELATIONSHIPS.md](ENTITY_RELATIONSHIPS.md), constraints in [DATA_INTEGRITY_RULES.md](DATA_INTEGRITY_RULES.md).
+**Status:** approved logical design reflecting decisions D-01 to D-15 (accepted 2026-12-15). No Django models or migrations exist. Table names are logical names; physical Django model names may use singular form (for example `Challenge`). Field details are in [DATA_DICTIONARY.md](DATA_DICTIONARY.md), relationships in [ENTITY_RELATIONSHIPS.md](ENTITY_RELATIONSHIPS.md), constraints in [DATA_INTEGRITY_RULES.md](DATA_INTEGRITY_RULES.md).
 
 **Decision record:** [ADR-004 Database design](../decisions/ADR-004-DATABASE-DESIGN.md).
 
@@ -49,12 +49,12 @@ Logical database design for PostgreSQL. It defines how data is organised, which 
 | Table | Purpose |
 |---|---|
 | `users` | Authentication identity: email, password hash, account state, verification timestamp, last login |
-| `user_profiles` | Person data: full name, display name, contact phone (optional), preferred language |
+| `user_profiles` | Person data: full name, display name, preferred language, public leaderboard opt-out (D-13) |
 | `administrator_permissions` | Active and revoked administrative permission grants, optionally scoped to one event |
 | `account_tokens` | Email verification and password recovery tokens, stored hashed, single use, expiring |
 | `login_attempts` | Durable per-email-hash and per-IP-hash counters for brute-force limits and lockout |
 
-**Session data** uses Django's session table when database-backed sessions are selected (D-02). It is owned by the framework, not a domain module, and is never queried by domain code.
+**Session data** uses Django's server-side session table (D-02 accepted). It is owned by the framework, not a domain module, and is never queried by domain code.
 
 ### 3.2 Events — owned by `events`
 
@@ -93,8 +93,8 @@ Allocation change history is recorded in `audit_logs` (action `allocation.update
 | `challenge_categories` | Event categories: name, slug, order, active flag |
 | `challenges` | Challenge definition: category, name, slug, description, difficulty, delivery type, scoring mode, points configuration, publication and availability |
 | `challenge_attachments` | Private files linked to a challenge: storage key, metadata, checksum |
-| `challenge_hints` | Hint text and unlock rule (`FREE`, `MANUAL`, `COST`) |
-| `hint_unlocks` | Per competitor per hint unlock record, with timestamp and cost entry reference |
+| `challenge_hints` | Hint text; free access in the first release (`unlock_rule = FREE`; paid modes disabled, D-06) |
+| `hint_unlocks` | Per competitor per hint access record with timestamp; no ledger entry in the first release (D-06) |
 | `challenge_flags` | Expected answers and matching rule, isolated from the challenge row |
 | `challenge_change_logs` | Who changed what and when for fairness-relevant fields (points, flag configuration, availability, description) |
 
@@ -209,8 +209,12 @@ A user's role is per event: the same account may be a competitor in one event an
 |---|---|
 | Draft challenge, draft category without challenges | Hard delete allowed before first use |
 | Published or archived challenge | No delete; `ARCHIVED` status |
-| Attachment | Audited delete, refused if the challenge is available and it is the only deliverable; retention per D-12 |
-| Registration document | Deleted after the retention period defined in [DATA_PROTECTION.md](../security/DATA_PROTECTION.md), recorded in audit; registration record remains |
+| Attachment | Audited delete, refused if the challenge is available and it is the only deliverable; on event `ARCHIVED`, original attachments are removed from active storage (D-12) |
+| Registration document | Deleted at event end + 14 days unless a dispute is open (D-15), recorded in audit; deletion is suspended while a dispute is open; registration record remains |
+| Registration identity data | Anonymized at event end + 1 year where possible (D-15) |
+| Submission attempts and check-in records | Deleted at event end + 90 days (D-15) |
+| Audit logs | Retained at least event end + 1 year (D-15) |
+| Results and score ledger | Kept as official records; personal identifiers anonymized when no longer needed (D-15) |
 | Registration | Never deleted; status `CANCELLED`/`REJECTED`/`EXPIRED` |
 | User | Never deleted; `DEACTIVATED` keeps history. Personal data erasure requests handled as documented in DATA_PROTECTION.md, not by deleting the ledger |
 | Solve, ledger entry, first blood, audit log, check-in, results snapshot | Never deleted or updated |

@@ -2,7 +2,7 @@
 
 Detailed backend design for the Django + Django REST Framework modular monolith. It extends [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md) (layering, project layout, transaction rules) with the module-by-module contract: what each application owns, which services it exposes, what it must not control, and how the modules talk to each other.
 
-**Status:** proposed design. Nothing is implemented. Decisions that still need owner approval are marked `D-xx` and listed in the [decision register](../planning/DECISION_REGISTER.md). See [ADR-001](../decisions/ADR-001-BACKEND-ARCHITECTURE.md).
+**Status:** approved design reflecting decisions D-01 to D-15 (accepted 2026-12-15). Nothing is implemented. Remaining open owner decision: D-16 (registration without a university). See [ADR-001](../decisions/ADR-001-BACKEND-ARCHITECTURE.md).
 
 ---
 
@@ -83,7 +83,7 @@ Model field details are in the [data dictionary](../database/DATA_DICTIONARY.md)
 
 **Must not control:** registration status, event roles (those come from `registrations`), quotas, scoring.
 
-**Security notes:** Argon2id parameters per OWASP (m=19456, t=2, p=1 minimum). Session cookie flags and CSRF per D-02 ([AUTHENTICATION_DESIGN.md](../security/AUTHENTICATION_DESIGN.md)). Administrator second factor required before a privileged action. Reset tokens are random, hashed at rest, single-use and short-lived.
+**Security notes:** Argon2id parameters per OWASP (m=19456, t=2, p=1 minimum). Session cookie flags and CSRF per D-02 ([AUTHENTICATION_DESIGN.md](../security/AUTHENTICATION_DESIGN.md)). MFA is mandatory for every administrator account (D-02, D-10). Sessions are Django server-side sessions; rotation on login and privilege change; invalidation on logout, password change and suspension. Reset tokens are random, hashed at rest, single-use and short-lived.
 
 **Tests:** AU group in [SECURITY_TESTING.md](../security/SECURITY_TESTING.md): login, lockout, uniform failure, session rotation, logout invalidation, password change invalidation, reset single use, suspended account refusal, self-grant refusal.
 
@@ -158,19 +158,21 @@ Model field details are in the [data dictionary](../database/DATA_DICTIONARY.md)
 
 **Business rules**
 
-- One registration per `(event, user)`. A competitor registration requires a university, a university registration number and the event's required fields (field list is D-05).
+- One registration per `(event, user)`. Competitor fields (D-05 accepted): full name, email, password, university, student ID or registration number, consent. Guest fields: full name, email, password, university, consent. College/faculty, department, year of study, academic programme and phone are not collected. An identity document is requested only when the event specifically requires it. How a person without a university registers is open decision D-16.
 - One competitor registration number per `(event, university)`, enforced by a unique constraint on a normalised value.
 - On submit: validate fields → call `universities.reserve_slot()` inside the transaction → create the registration in `SLOT_RESERVED` (then `UNDER_REVIEW` when queued). If competitor capacity is full, the service returns a typed outcome so the API can offer guest registration; if guest capacity is also full, it returns the contact message.
 - Anonymous submission with an email that already belongs to an account is refused with `EMAIL_ACCOUNT_EXISTS`: the applicant must log in and submit the registration from their session (the body then omits the password). This stops one person attaching an application to another person's account.
 - Approve: `registration.decide` permission, not the owner, not already decided; sets `APPROVED`, creates the ticket in the same transaction and queues the notification after commit. Approval **does not** bypass email verification: the account stays `PENDING_VERIFICATION` until the owner verifies the email; an administrator with `participant.manage` may force-activate after an identity check, with an audit entry.
-- Reject: mandatory reason; releases the slot atomically with the status change; revokes any ticket.
-- Cancel: allowed per D-07; release and ticket revocation are atomic with the state change.
-- Expiry: a management command or scheduled task moves stale `SLOT_RESERVED`/`UNDER_REVIEW` rows to `EXPIRED` through the same release path (only if D-07 confirms an expiry window).
-- Ticket: one active ticket per `(event, registration)`; reference is a random 128-bit URL-safe string; optional HMAC signature. Validity is derived from the registration status.
+- Reject: mandatory reason; releases the slot atomically with the status change; revokes any ticket; applicant notified.
+- Cancel (D-07 accepted): applicant cancellation before approval releases the slot immediately; approved cancellation before the event starts releases the slot and revokes the ticket; cancellation after the event starts revokes the ticket but does not reallocate the slot.
+- Expiry (D-07 accepted): the default review window is 72 hours from submission. A scheduled job (`release_stale_reservations`) moves stale `SLOT_RESERVED` and `UNDER_REVIEW` rows to `EXPIRED` and releases the slot atomically. Released slots are available to other eligible applicants; reapplication is allowed while registration remains open, subject to capacity.
+- Extension (D-07 accepted): an authorised administrator may extend a review deadline once, bounded to 48 hours, for exceptional verification delays; the reason is recorded and audited.
+- Verification (`registration.review`) and approval (`registration.decide`) are separate responsibilities; an administrator cannot approve their own registration.
+- Ticket (D-11 accepted): one active ticket per `(event, registration)`; reference is a random 128-bit URL-safe string; optional HMAC signature. Validity is derived from the registration status. Reissue is revoke-first: validate authorisation, revoke the old ticket, create the replacement with `replacement_of_id`, commit atomically; an old QR token is never reactivated. Normal reissue is allowed only for a ticket that has not been checked in. Correction after check-in needs Super Administrator authorisation, mandatory reason, second authorised administrator approval, full audit history, and preserves the original check-in record.
 - Check-in: a single conditional update sets `checked_in_at` where it is `NULL`; the affected row count decides success. Every attempt, success or refusal, is recorded.
-- Document access is limited to `registration.review`; downloads are audited.
+- Document access is limited to `registration.review`; downloads and deletions are audited. Identity documents are deleted at event end + 14 days unless a dispute is open (D-15).
 
-**Services owned:** `submit_registration`, `cancel_registration`, `expire_stale_registrations`, `record_verification`, `decide_registration`, `issue_ticket`, `revoke_ticket`, `reissue_ticket`, `validate_ticket`, `check_in_ticket`, `is_approved_competitor(user, event)`, `role_for_event(user, event)`.
+**Services owned:** `submit_registration`, `cancel_registration`, `release_stale_reservations`, `extend_review_deadline`, `record_verification`, `decide_registration`, `issue_ticket`, `revoke_ticket`, `reissue_ticket`, `correct_checkin`, `validate_ticket`, `check_in_ticket`, `is_approved_competitor(user, event)`, `role_for_event(user, event)`.
 
 **Exposed API:** `/api/v1/registrations*`, `/api/v1/me/registrations`, `/api/v1/me/ticket`, `/api/v1/admin/registrations*`, `/api/v1/admin/tickets*`, `/api/v1/checkin/*`.
 
@@ -195,24 +197,24 @@ Model field details are in the [data dictionary](../database/DATA_DICTIONARY.md)
 - Publication (`DRAFT`, `PUBLISHED`, `ARCHIVED`) and availability (flag plus optional window) are separate gates. A challenge is open to a competitor only when published, available and the event is `ACTIVE` or `FROZEN`.
 - A challenge cannot become available without at least one valid flag configuration (guard in the service).
 - Deleting a category with challenges is refused.
-- Attachments are validated by content type and size, stored privately under a generated key, and delivered only through an authenticated endpoint that re-checks role, registration approval, event state and availability.
+- Attachments are static, validated by content type and size, stored privately under a generated key, and delivered only through an authenticated endpoint that re-checks role, registration approval, event state and availability. Eligible competitors only, while the event is `ACTIVE` or `FROZEN`; guests and unauthenticated visitors never receive them. When the event becomes `ARCHIVED`, original attachments are removed from active storage and no publicly accessible copy remains (D-12). Only static challenges are supported in the first release (D-09).
 - Flags live in `ChallengeFlag`, separate from `Challenge`, with a matching rule (case sensitivity, whitespace trim, prefix rule). No read serialiser includes a flag for any role. Flag changes are audited without recording the value.
-- Hint unlock rule supports `FREE`, `MANUAL`, `COST` (policy is D-06). A cost unlock writes a ledger entry with cause `HINT` through `scoring`.
+- Hints are free (D-06): eligible competitors may access them; guests are refused; administrators configure and release them with `hint.manage`. An optional per-challenge access limit (`hint_access_limit`) is enforced server-side. No `HINT` ledger entry is created and the hint-cost path is disabled; the data model stays extensible for future paid hints.
 - Challenge change history records actor, timestamp, changed fields and previous values for fairness-relevant fields.
 
-**Services owned:** `create_category`, `update_category`, `delete_category`, `create_challenge`, `update_challenge`, `set_availability`, `publish_challenge`, `archive_challenge`, `add_attachment`, `replace_attachment`, `delete_attachment`, `open_attachment(actor, attachment_id)`, `add_hint`, `unlock_hint(actor, hint_id)`, `set_flag`, `match_flag(challenge_id, submitted_value) -> bool`, `list_for_competitor(actor, event)`, `list_public_metadata(event)`, `detail_for_actor(actor, challenge)`.
+**Services owned:** `create_category`, `update_category`, `delete_category`, `create_challenge`, `update_challenge`, `set_availability`, `publish_challenge`, `archive_challenge`, `add_attachment`, `replace_attachment`, `delete_attachment`, `open_attachment(actor, attachment_id)`, `add_hint`, `access_hint(actor, hint_id)`, `set_flag`, `match_flag(challenge_id, submitted_value) -> bool`, `list_for_competitor(actor, event)`, `list_public_metadata(event)`, `detail_for_actor(actor, challenge)`.
 
 `match_flag` is the only function that reads the expected value. It compares in one place and returns a boolean only; the expected value never leaves the domain.
 
 **Exposed API:** `/api/v1/challenges*` (role-selected shape), attachment, hint endpoints; admin challenge, file, flag and hint endpoints.
 
-**Depends on:** `events`, `scoring` (hint cost only, if D-06 approves cost hints), `leaderboard` (refresh after a hint cost, same transaction), `audit`. The actor's role is resolved by the caller/API layer, not by importing `registrations`.
+**Depends on:** `events`, `audit`. The hint-cost path to `scoring` and `leaderboard` is disabled in the first release (D-06). The actor's role is resolved by the caller/API layer, not by importing `registrations`.
 
 **Must not control:** score awards, solve records, submission attempts. It exposes `challenge_is_open(challenge, event)` and `match_flag()` to `submissions`.
 
 **Security notes:** role-selected serialisers chosen before serialisation. Guest payload has no description, hint, attachment or flag field. Unavailable challenge returns 404 to a competitor. Attachment download is never served by a static path.
 
-**Tests:** GI group guest isolation; FA group file access; FV group flag matching rules; publish guard; category delete guard; attachment upload validation; hint unlock rules.
+**Tests:** GI group guest isolation; FA group file access; FV group flag matching rules; publish guard; category delete guard; attachment upload validation; free hint access with per-challenge limit and no ledger entry; attachment removal on archive (D-12).
 
 ---
 
@@ -258,14 +260,14 @@ Model field details are in the [data dictionary](../database/DATA_DICTIONARY.md)
 - Fixed challenges award the configured value. Dynamic challenges call a scoring strategy (§3.7.1). The strategy is selected by `scoring_mode` on the challenge and configured in `ScoringRule`; `submissions` does not know the formula.
 - **First blood:** `claim_first_blood(challenge, solve)` does a conditional insert/update inside the solve transaction; the database unique constraint on `(challenge)` guarantees one winner. A voided first blood is corrected by an audited action that promotes the next solve and keeps history.
 - Duplicate protection: `Solve` has a unique `(challenge, user)` constraint. A competitor gets at most one award per challenge, except explicit adjustment entries.
-- Administrative correction: `scoring.adjust`, mandatory reason, non-zero delta, not on the actor's own score, second approver above a configured threshold (proposed). The previous total is read from the ledger, never from the request.
+- Administrative correction (D-10 accepted): `scoring.adjust`, mandatory reason, non-zero delta, not on the actor's own score, audit record. A second authorised approval is required for adjustments exceeding 10% of the current leader's score and for any adjustment made after results are published; the requester cannot approve their own request. The previous total is read from the ledger, never from the request.
 - A consistency check rebuilds totals from the ledger and compares them with the projection; it runs on demand, before each results publication and after bulk corrections.
-- Hint costs (if D-06 approves them) are posted as `HINT` ledger entries through the same ledger path.
+- Free hints create no ledger entry (D-06); there is no hint-cost path in the first release.
 
 - `record_valid_solve(actor, challenge_id, event_id, scoring_info, submitted_at) -> SolveResult` is the single entry point used by `submissions` inside the submission transaction. `scoring_info` is a plain `ChallengeScoringInfo` value object (mode, base points, minimum points, strategy key, parameters, solve count before this solve) supplied by the caller from `challenges.scoring_info()`. It creates the `Solve` row (unique `(challenge, user)`), calculates the value, writes the `ScoreLedgerEntry` and calls `claim_first_blood()`. It returns the solve, points awarded, new total and first-blood flag. It **does not** refresh the leaderboard; the caller calls `leaderboard.refresh_entry()` in the same transaction.
 - `scoring` does not import `challenges` or `leaderboard`. The database FK to `challenges` is a schema relationship only (see [MODULE_DEPENDENCIES.md](MODULE_DEPENDENCIES.md) M12).
 
-**Services owned:** `record_valid_solve(...)`, `post_hint_cost(...)` (only if D-06 approves cost hints), `claim_first_blood(challenge_id, solve) -> bool`, `adjust_score(actor, target_user, challenge_or_event, delta, entry_type, reason, second_approver=None)`, `get_total(user, event)`, `get_ledger(user, event)`, `list_first_bloods(event)`, `calculate_challenge_value(scoring_info, solve_count) -> int`, `run_consistency_check(event)`, `set_rule(actor, event, challenge, mode, params)`.
+**Services owned:** `record_valid_solve(...)`, `claim_first_blood(challenge_id, solve) -> bool`, `adjust_score(actor, target_user, challenge_or_event, delta, entry_type, reason, second_approver=None)`, `get_total(user, event)`, `get_ledger(user, event)`, `list_first_bloods(event)`, `calculate_challenge_value(scoring_info, solve_count) -> int`, `run_consistency_check(event)`, `set_rule(actor, event, challenge, mode, params)`.
 
 #### 3.7.1 Pluggable scoring strategy
 
@@ -274,12 +276,13 @@ ScoreStrategy.calculate(config: ChallengeScoringInfo, solve_count_before) -> int
 # config: base_points, minimum_points, strategy_key, params, solve_count_before
 ```
 
-- The strategy interface is selected by `ScoringRule.strategy_key` (for example `fixed`, `linear_decay`, `logarithmic_decay`, `exponential_decay`).
-- Parameters are stored as validated JSON on `ScoringRule` (`minimum_points`, `decay`, `initial_points`, and strategy-specific values). The strategy validates its own parameters at configuration time.
-- `calculate_challenge_value()` is the only function that computes points. It returns a non-negative integer clamped to `[minimum_points, initial/base]`.
-- When a new solve happens, the value used is computed from the solve count before the new solve; the value is written into the ledger entry's `points_delta` and `scoring_context` snapshot.
-- Changing the formula or parameters affects future solves only. Retroactive recalculation, if D-03 later requires it, is a separate audited operation that posts `RULE_REVALUATION` entries; it never edits existing rows.
-- The default strategy is `fixed`. Dynamic strategies are enabled only after D-03 is approved. See [ADR-005](../decisions/ADR-005-SCORING-ARCHITECTURE.md) and [ADR-006](../decisions/ADR-006-DYNAMIC-SCORING.md).
+- The strategy interface is selected by `ScoringRule.strategy_key`. Only `fixed` and `logarithmic_decay` are enabled in the first release (D-03).
+- Parameters are stored as validated JSON on `ScoringRule`: `initial_points`, `minimum_points`, `decay_span` (integer ≥ 1) for `logarithmic_decay`; `initial_points` for `fixed`. Each rule has a `rule_version` stored in the award's `scoring_context`.
+- Formula (D-03, authoritative in [ADR-006](../decisions/ADR-006-DYNAMIC-SCORING.md)): with `s = solve_count_before`: `s = 0` → `initial_points`; `s ≥ decay_span` → `minimum_points`; otherwise `initial_points - (initial_points - minimum_points) * ln(1+s) / ln(1+decay_span)`; `awarded_points = max(minimum_points, min(initial_points, round_half_up(value)))` using Decimal precision 28 and half-up integer rounding.
+- `calculate_challenge_value()` is the only function that computes points. It returns a non-negative integer clamped to `[minimum_points, initial_points]`.
+- When a new solve happens, the value used is computed from the `solve_count_before` read and locked inside the transaction; the value is written into the ledger entry's `points_delta` and frozen `scoring_context` snapshot.
+- Existing awards never change: future solves and later scoring-rule changes do not rewrite historical points. Any exceptional retroactive revaluation creates a separate auditable `RULE_REVALUATION` ledger entry; it never edits existing rows.
+- The default strategy is `fixed`. See [ADR-005](../decisions/ADR-005-SCORING-ARCHITECTURE.md) and [ADR-006](../decisions/ADR-006-DYNAMIC-SCORING.md).
 
 **Exposed API:** `/api/v1/scoring/challenges/{slug}`, `/api/v1/admin/scoring/*`, `/api/v1/me/score`, `/api/v1/me/solves`.
 
@@ -302,25 +305,27 @@ ScoreStrategy.calculate(config: ChallengeScoringInfo, solve_count_before) -> int
 **Business rules**
 
 - The projection is derived from `ScoreLedgerEntry`, `Solve` and `FirstBlood`. If it disagrees with the ledger, the ledger wins and the projection is rebuilt.
-- Rank order: total score descending, then the approved tie-break (D-04; proposed: earlier time of the last scoring event). Ranking is deterministic and never uses database row order.
+- Rank order (D-04 accepted): higher total points; then higher number of solves; then earlier time at which the competitor reached their final total score. Ranking is deterministic and never uses database row order. No other tie-break rule may be added without owner approval. The policy is published before the competition.
 - The projection is refreshed inside the scoring transaction or immediately after commit through a retry-safe path. RocksDB-style eventual updates are not acceptable for a live solve without a bounded guarantee; the simplest correct first implementation is a synchronous update in the same transaction.
 - Visibility phases follow [COMPETITION_LIFECYCLE.md](../product/COMPETITION_LIFECYCLE.md) §6: hidden before `ACTIVE`, live during `ACTIVE`, frozen during `FROZEN` (standings as of the freeze timestamp), final snapshot from `RESULTS_PUBLISHED` onward.
-- The public payload contains only fields approved for public display (D-13); the guest payload never includes private data.
+- The public payload contains only fields approved for public display (D-13): rank, display name, university, score, number of solves, first-blood indicator where relevant, solve order and relative event timing where relevant. Never email, passwords, student/registration numbers, identity documents, IP addresses, session information, audit records, flag guesses or submission contents.
+- Public-listing opt-out (D-13 accepted): a competitor who opts out is excluded from the public leaderboard and public solve feed, stays visible to authorised administrators, and continues in internal scoring and records without losing points or standing. Public ranks are consecutive over publicly listed competitors only, with no gaps or placeholders; internal ranks include everyone.
+- Scoreboard freeze (D-14 accepted, default OFF): when enabled for an event, the live leaderboard and live solve feed are hidden from competitors and guests; administrators keep the live internal view; submissions are still accepted until actual close and scoring and first blood continue normally; challenge metadata stays visible per normal permissions; results become visible when published. Scoreboard freeze is not the event state `FROZEN`.
 - Activity feed: display name, challenge name and category, timestamp, first-blood marker. No description, hint or flag.
 - Publishing results: requires passing the ledger consistency check, creates an immutable `ResultsSnapshot`, and keeps earlier snapshots.
-- Hiding a competitor is an audited state with a reason; it does not delete ledger entries.
+- Hiding a competitor administratively is an audited state with a reason; it does not delete ledger entries.
 
-**Services owned:** `recalculate_projection(event)`, `refresh_entry(user, event)`, `get_standings(event, viewer_role, pagination)`, `get_activity(event, viewer_role)`, `get_challenge_matrix(event)`, `publish_results(actor, event)`, `hide_competitor(actor, user, event, reason)`, `restore_competitor(...)`.
+**Services owned:** `recalculate_projection(event)`, `refresh_entry(user, event)`, `get_standings(event, viewer_role, pagination)`, `get_activity(event, viewer_role)`, `get_challenge_matrix(event)`, `publish_results(actor, event)`, `set_scoreboard_freeze(actor, event, enabled, reason)`, `hide_competitor(actor, user, event, reason)`, `restore_competitor(...)`.
 
 **Exposed API:** `/api/v1/leaderboard`, `/api/v1/leaderboard/activity`, `/api/v1/leaderboard/challenges`, `/api/v1/leaderboard/final`, `/api/v1/admin/leaderboard/recalculate`, `/api/v1/admin/results/publish`.
 
-**Depends on:** `scoring` (ledger summary reads), `events` (state, freeze time), `registrations` (display name and university per D-13), `audit`.
+**Depends on:** `scoring` (ledger summary reads), `events` (state, freeze time, scoreboard freeze flag), `registrations` (display name and university per D-13), `accounts` (leaderboard opt-out preference), `audit`.
 
 **Must not control:** scores or solves (read-only over scoring records); it never inserts ledger entries.
 
 **Security notes:** client-supplied ordering, score or rank parameters are rejected. Public payload is field-filtered by viewer role. Cache invalidation on scoring events if a cache is added.
 
-**Tests:** LB tests: projection equals full ledger recomputation; tie-break deterministic; freeze hides post-freeze solves; snapshot immutable; hidden competitor disappears from public board but stays in ledger; guest payload field contract.
+**Tests:** LB tests: projection equals full ledger recomputation; tie-break deterministic for D-04; event-state `FROZEN` hides post-freeze solves as of `frozen_at`; scoreboard freeze hides live public leaderboard and feed but does not block submissions or scoring; snapshot immutable; opted-out competitor absent from public board and feed but kept in ledger with unchanged internal rank and no public rank gaps; guest payload field contract.
 
 ---
 
@@ -387,7 +392,7 @@ ScoreStrategy.calculate(config: ChallengeScoringInfo, solve_count_before) -> int
 | Event state and deadline acceptance | `events` | submissions, challenges, registrations, leaderboard, check-in |
 | Challenge visibility and flag matching | `challenges` | submissions, API |
 | Attempt recording and submission limits | `submissions` | API |
-| Point calculation, ledger, first blood | `scoring` | submissions, challenges (hint cost) |
+| Point calculation, ledger, first blood | `scoring` | submissions, administrative adjustment workflow |
 | Ranking and results snapshot | `leaderboard` | API |
 | Ticket validity and check-in | `registrations` | API |
 | Permission catalogue and grants | `accounts` | all admin endpoints |
@@ -405,7 +410,7 @@ If a rule appears in two applications, one copy is wrong. Remove it and call the
 | Approve registration | `registrations` | `registrations`, `registrations` ticket issue, `audit`. Account activation is separate: it happens when the owner verifies the email (or an admin force-activates with audit) |
 | Submit flag | `submissions` | `submissions`, `scoring` (solve, ledger, first blood), `leaderboard` (projection refresh called by `submissions`), optionally `audit` |
 | Adjust score | `administration` adjustment workflow | `scoring` (ledger entry, audit), `leaderboard` (projection refresh called by the workflow), `events` (state check) |
-| Hint cost (if D-06 approves) | `challenges.unlock_hint` | `challenges`, `scoring` (HINT ledger entry), `leaderboard` (refresh) |
+| Hint access (free, D-06) | `challenges.access_hint` | `challenges` only; no ledger entry and no leaderboard refresh |
 | Check in ticket | `registrations` | `registrations`, `audit` |
 | Publish results | `leaderboard` | `leaderboard`, `events` (state transition delegated), `audit` |
 
@@ -446,12 +451,14 @@ If a rule must always run when data changes, put it in the service and make the 
 
 ## 9. Background jobs
 
-No task is required for the first release. If a worker is added later (Celery is the proposed tool, [ADR-001](../decisions/ADR-001-BACKEND-ARCHITECTURE.md)), the candidate tasks are:
+The first release needs a scheduled job for registration expiry (D-07) and for data-retention deletion (D-15). A Celery worker is optional ([ADR-001](../decisions/ADR-001-BACKEND-ARCHITECTURE.md)); the same tasks can run from a management command scheduled by the operating system. Tasks:
 
 | Task | Trigger | Idempotent | Notes |
 |---|---|---|---|
 | Send email notification | After commit of a relevant change | Yes (dedupe by event key) | Retry with backoff |
-| Expire stale registrations | Periodic, if D-07 sets an expiry window | Yes (status-guarded update) | Calls the same release service |
+| Release stale reservations (`release_stale_reservations`) | Periodic (for example every few minutes) | Yes (status-guarded update) | Required: expires `SLOT_RESERVED` and `UNDER_REVIEW` at `review_expires_at` (72-hour default) and releases slots atomically (D-07) |
+| Data-retention deletion | Daily/periodic | Yes | Deletes identity documents at event end + 14 days unless a dispute is open; submission attempts and check-in records at event end + 90 days; truncates/expires security logs at 30 days; anonymizes registration identity data at event end + 1 year where possible; audits each deletion (D-15) |
+| Remove archived attachments | On event transition to `ARCHIVED` (synchronous or queued) | Yes | Removes original challenge attachments from active storage; no public copy remains (D-12) |
 | Recalculate leaderboard projection | Periodic consistency check | Yes | Never the only update path |
 | Generate results export | Admin request | Yes | Written to private storage |
 

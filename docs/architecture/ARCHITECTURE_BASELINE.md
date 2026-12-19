@@ -1,16 +1,17 @@
 # Architecture Baseline — KIUT Cyber CTF
 
-The main technical entry point for the project. It summarises the recommended architecture in one place and links to the detailed documents. Read this first; follow the links for the detail you need.
+The main technical entry point for the project. It summarises the approved architecture in one place and links to the detailed documents. Read this first; follow the links for the detail you need.
 
-**Baseline status:** **not fully approved.** This is the reviewed baseline from Task 03: confirmed requirements, the recommended technical design awaiting owner approval, and deferred items are labelled throughout. Implementation must not treat a recommended item as approved. The owner decisions that change this baseline are in [docs/planning/OWNER_DECISIONS.md](../planning/OWNER_DECISIONS.md); the review that produced it is in [docs/planning/ARCHITECTURE_REVIEW.md](../planning/ARCHITECTURE_REVIEW.md).
+**Baseline status:** **approved.** On 2026-12-15 the project owner approved decisions **D-01 to D-15**. This baseline is the accepted blueprint. The full decision statements are in [OWNER_DECISIONS.md](../planning/OWNER_DECISIONS.md) and [DECISION_REGISTER.md](../planning/DECISION_REGISTER.md). One new decision, **D-16** (registration without a university), is open and is the only product question that still gates a feature part. The review that produced this baseline is in [ARCHITECTURE_REVIEW.md](../planning/ARCHITECTURE_REVIEW.md); the finalization report is in [DECISION_FINALIZATION_REPORT.md](../reviews/DECISION_FINALIZATION_REPORT.md).
 
 **Labels used in this document**
 
 | Label | Meaning |
 |---|---|
-| **Confirmed** | Confirmed requirement or an Accepted ADR. Build it as written. |
-| **Recommended — pending approval** | A technical recommendation from Task 02/03. Not approved until the owner records the linked decision. |
-| **Deferred** | Deliberately outside the first implementation cycle or awaiting a later phase. |
+| **Accepted** | Approved decision (D-01 to D-15) or Accepted ADR. Build it as written. |
+| **Confirmed** | Confirmed requirement from the project brief (C-xx). |
+| **Deferred** | Deliberately outside the first release. |
+| **Open** | Not decided (currently only D-16). |
 
 ---
 
@@ -18,16 +19,25 @@ The main technical entry point for the project. It summarises the recommended ar
 
 | Layer | Choice | Status |
 |---|---|---|
-| Frontend | React + TypeScript single-page application (separate build, same product) | Confirmed (C-03) |
+| Frontend | React + TypeScript single-page application | Confirmed (C-03) |
 | Backend | Python + Django + Django REST Framework, modular monolith | Confirmed (C-03), ADR-001 Accepted |
 | Database | PostgreSQL | Confirmed (C-03) |
 | API | JSON over `/api/v1/` | Confirmed (C-15) |
-| Auth | Argon2id password hashing; session-cookie mechanism recommended | Hashing confirmed (C-08); mechanism pending D-02 |
-| Competition features | Custom Django engine (not CTFd) | Recommended — pending D-01 |
+| Auth | Argon2id hashing; Django server-side sessions with CSRF (D-02); MFA mandatory for every administrator | Accepted (D-02) |
+| Competition features | Custom Django CTF engine, no CTFd (D-01) | Accepted (D-01) |
 | Event model | Multiple events over time; one active competition at a time | Confirmed |
-| Scoring | Hybrid fixed + dynamic challenges, append-only ledger, first blood | Confirmed model; dynamic formula pending D-03 |
-| Real-time | Polling first; SSE/WebSocket only if justified | Recommended — pending D-08 |
-| Live challenges | Boundary documented; deployment deferred | Pending D-09 |
+| Scoring | Hybrid fixed + logarithmic dynamic with frozen awards, append-only ledger, first blood (D-03) | Accepted (D-03) |
+| Ranking | Points → solves → earlier time final total reached (D-04) | Accepted (D-04) |
+| Hints | Free hints with configurable per-challenge access limits; no point deduction (D-06) | Accepted (D-06) |
+| Registration | Reduced fields (D-05); 72-hour review window with automatic expiry (D-07) | Accepted (D-05, D-07) |
+| Real-time | API polling only for the first release (D-08) | Accepted (D-08) |
+| Live challenges | Static only for the first event; live targets deferred with isolation boundary (D-09) | Accepted (D-09) |
+| Admin roles | 20 permission codes with eight role bundles; two-person approval for sensitive score adjustments (D-10) | Accepted (D-10) |
+| Tickets | Revoke-first reissue; checked-in ticket correction needs Super Administrator authorization + second approver (D-11) | Accepted (D-11) |
+| Attachments | Competitors only in `ACTIVE`/`FROZEN`; removed at `ARCHIVED` (D-12) | Accepted (D-12) |
+| Public leaderboard | Display name + university; genuine opt-out (D-13) | Accepted (D-13) |
+| Scoreboard freeze | Optional per event, default OFF; submissions continue (D-14) | Accepted (D-14) |
+| Retention | Short document retention; legal review pending (D-15) | Accepted (D-15) |
 | Hosting / deployment | Not designed in this phase | Deferred |
 
 ---
@@ -42,11 +52,11 @@ The platform is an independent web application for running a university cyber CT
 | Django REST API | The only authority for identity, eligibility, event state, challenge access, flags, scoring, tickets and permissions |
 | PostgreSQL | System of record for every entity, constraint and transaction boundary |
 | Private file storage | Challenge attachments and identity documents; served only through authenticated API endpoints |
-| Background work (optional) | Notification dispatch, stale-reservation expiry, deletion jobs; in-process or optional Celery — not required at first (recommended) |
+| Background work (optional) | Notification dispatch, stale-reservation expiry job (D-07), retention deletion jobs (D-15); in-process or optional Celery — not required at first |
 | Email | Verification and notification delivery; failure must not block manual admission |
-| Live challenge environments | Isolated external targets; not part of the main application network (D-09; deferred deployment) |
+| Live challenge environments | Not deployed in the first release (D-09); isolated external targets only after an approved design |
 
-Trust boundaries: browser ↔ API (all checks repeated server-side), API ↔ database (same trust domain, transactional), API ↔ private storage (authorised streaming only), API ↔ email provider, API ↔ live targets (isolated, boundary only), venue scanner ↔ API (authenticated operator; the QR reference is not trusted alone). Detail: [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md), [SECURITY_BOUNDARIES.md](../security/SECURITY_BOUNDARIES.md), [INTEGRATION_ARCHITECTURE.md](INTEGRATION_ARCHITECTURE.md).
+Trust boundaries: browser ↔ API (all checks repeated server-side), API ↔ database (same trust domain, transactional), API ↔ private storage (authorised streaming only), API ↔ email provider, venue scanner ↔ API (authenticated operator; the QR reference is not trusted alone). Detail: [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md), [SECURITY_BOUNDARIES.md](../security/SECURITY_BOUNDARIES.md), [INTEGRATION_ARCHITECTURE.md](INTEGRATION_ARCHITECTURE.md).
 
 ---
 
@@ -55,12 +65,12 @@ Trust boundaries: browser ↔ API (all checks repeated server-side), API ↔ dat
 - **Framework:** React + TypeScript SPA. **Confirmed.**
 - **Route areas:** public, competitor, guest, admin; admin routes are separate from participant routes.
 - **Security rule:** the frontend is not a security boundary. Route guards, hidden buttons and cached capacity are usability; every rule is enforced by the API. **Confirmed requirement (C-04).**
-- **API client:** one typed client for `/api/v1/`, shared error handling for the error envelope, credentials per D-02, CSRF header for unsafe methods if session cookies are chosen.
-- **State:** server state is fetched and cached per resource; auth/session state comes from the session endpoint; no credentials or tokens in `localStorage` under the recommended cookie design.
-- **Feature modules:** registration and status, challenges and submission, hints/attachments, leaderboard, ticket (own QR), admin queues and configuration, check-in scanner.
-- **Live updates:** polling with backoff; the transport is isolated behind a hook so SSE can replace it later (D-08).
+- **API client:** one typed client for `/api/v1/`, shared error handling for the error envelope, `credentials: 'include'` with the session cookie and the CSRF header on unsafe methods (D-02).
+- **State:** server state is fetched and cached per resource; auth/session state comes from the session endpoint; no credentials or tokens in `localStorage` (D-02).
+- **Feature modules:** registration and status, challenges and submission, hints/attachments, leaderboard, ticket (own QR), account preferences (display name, public-listing opt-out), admin queues and configuration, check-in scanner.
+- **Live updates:** polling with the D-08 defaults (competitor ~5 s, guest ~10 s, hidden tab ~30 s), backoff on failure, transport isolated behind a hook so SSE can replace it later.
 - **Errors and empty states:** capacity full offers guest registration; `ALREADY_SOLVED`, `ALREADY_CHECKED_IN`, `EMAIL_ACCOUNT_EXISTS`, deadline and permission errors each have a defined UI path.
-- **Deferred:** advanced UI polish, offline/installable app, public write-up archive.
+- **Deferred:** advanced UI polish, offline/installable app, public write-up archive (only sanitized exports may be released, D-12).
 
 Detail: [FRONTEND_DESIGN.md](FRONTEND_DESIGN.md), [FRONTEND_ARCHITECTURE.md](FRONTEND_ARCHITECTURE.md), [API_SPECIFICATION.md](../api/API_SPECIFICATION.md).
 
@@ -68,18 +78,18 @@ Detail: [FRONTEND_DESIGN.md](FRONTEND_DESIGN.md), [FRONTEND_ARCHITECTURE.md](FRO
 
 ## 4. Backend architecture
 
-**Modular monolith** (ADR-001 Accepted): one deployable Django project, ten applications, service/selector rules, one PostgreSQL database.
+**Modular monolith** (ADR-001 Accepted): one deployable Django project, ten applications, service/selector rules, one PostgreSQL database. The competition features are part of this backend; there is no external CTF engine (D-01).
 
 | Application | Owns / responsibility |
 |---|---|
-| `accounts` | User identity, Argon2id passwords, account states, email verification, password reset, sessions/MFA, profile |
-| `events` | Events, competition state machine, registration and submission acceptance, deadlines, lifecycle transitions |
+| `accounts` | User identity, Argon2id passwords, account states, email verification, password reset, sessions/MFA, profile (display name, public-listing opt-out) |
+| `events` | Events, competition state machine, registration and submission acceptance, deadlines, freeze configuration, lifecycle transitions |
 | `universities` | University catalogue, per-event allocations (quotas), atomic slot reservation/release, counters |
-| `registrations` | Event registration, review/decision, capacity outcomes, tickets, check-in, registration documents |
+| `registrations` | Event registration, review/decision, cancellation/expiry, capacity outcomes, tickets, check-in, registration documents |
 | `challenges` | Categories, challenges, flags (hashed), attachments, hints, availability rules, flag matching |
 | `submissions` | Submission endpoint, attempt log, rate limit, submission transaction orchestration |
 | `scoring` | `Solve`, append-only `ScoreLedgerEntry`, `ScoringRule`, scoring strategies, first blood, adjustments, consistency check |
-| `leaderboard` | Rebuildable projection, ranking, public standings, activity feed, result snapshots |
+| `leaderboard` | Rebuildable projection, deterministic ranking, public standings, activity feed, result snapshots |
 | `administration` | Admin composition layer: workflows over domain services, no models of its own, admin endpoints and bulk operations |
 | `audit` | Append-only audit log; leaf module with no domain imports |
 
@@ -91,7 +101,7 @@ Detail: [FRONTEND_DESIGN.md](FRONTEND_DESIGN.md), [FRONTEND_ARCHITECTURE.md](FRO
 administration ──▶ all domain apps
 submissions    ──▶ accounts, registrations, events, challenges, scoring, leaderboard, audit
 registrations  ──▶ accounts, events, universities, audit
-challenges     ──▶ events, scoring (hint cost only), leaderboard (refresh), audit
+challenges     ──▶ events, leaderboard (refresh), audit     (no scoring edge in the first release: hints are free, D-06)
 leaderboard    ──▶ scoring, events, registrations, audit
 scoring        ──▶ events, audit            (no challenges, no leaderboard imports)
 universities   ──▶ audit
@@ -100,13 +110,13 @@ accounts       ──▶ audit
 audit          ──▶ (none)
 ```
 
-**Transactions:** the operation owns the transaction. Critical write transactions: submit flag, reserve/create registration, decide registration, check in ticket, adjust score, transition event, reissue ticket. Each is allocated in [BACKEND_DESIGN.md](BACKEND_DESIGN.md) §5 and [DATA_INTEGRITY_RULES.md](../database/DATA_INTEGRITY_RULES.md) §11.
+**Transactions:** the operation owns the transaction. Critical write transactions: submit flag, reserve/create registration, decide registration, expire stale reservations, check in ticket, adjust score, transition event, reissue ticket, archive event. Each is allocated in [BACKEND_DESIGN.md](BACKEND_DESIGN.md) §5 and [DATA_INTEGRITY_RULES.md](../database/DATA_INTEGRITY_RULES.md) §11.
 
-**Projection rule:** any ledger change (`submissions` for solves, the administration adjustment workflow for corrections, `challenges` for an approved hint cost) calls `scoring` to write the ledger and then `leaderboard.refresh_entry()` in the same transaction. `scoring` never imports `leaderboard`.
+**Projection rule (closed list in `MODULE_DEPENDENCIES.md` §2.1):** any ledger change (`submissions` for solves; the administration adjustment workflow for corrections) calls `scoring` to write the ledger and then `leaderboard.refresh_entry()` in the same transaction. `scoring` never imports `leaderboard`. The hint-cost path is designed but **not enabled** in the first release (D-06).
 
-**Admin operations:** thin workflows in `administration` combine domain services; admin permissions are checked before the workflow runs; sensitive actions require a reason and write audit in the same transaction. Model ownership stays in the domain apps.
+**Admin operations:** thin workflows in `administration` combine domain services; permission codes are checked before the workflow runs; sensitive actions require a reason and write audit in the same transaction. Model ownership stays in the domain apps.
 
-**Optional infrastructure:** Redis and Celery are recommendations, not requirements; do not add them without a measured need (ADR-007/ADR-008; [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md)).
+**Optional infrastructure:** Redis and Celery are recommendations, not requirements; do not add them without a measured need ([SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md)).
 
 Detail: [BACKEND_DESIGN.md](BACKEND_DESIGN.md), [BACKEND_ARCHITECTURE.md](BACKEND_ARCHITECTURE.md), [MODULE_DEPENDENCIES.md](MODULE_DEPENDENCIES.md), [DATA_FLOW.md](DATA_FLOW.md).
 
@@ -119,16 +129,17 @@ Detail: [BACKEND_DESIGN.md](BACKEND_DESIGN.md), [BACKEND_ARCHITECTURE.md](BACKEN
 - **Key constraints (DB-enforced):**
   - `solves`: unique `(challenge_id, user_id)` — one award per competitor per challenge.
   - `first_bloods`: partial unique `(challenge_id)` where `voided_at IS NULL` — one active first blood, voided history kept.
-  - `tickets`: unique reference; partial unique `(event_id, registration_id)` where status in `ISSUED`, `VALID`, `CHECKED_IN`; reissue revokes old before inserting new.
+  - `tickets`: unique reference; partial unique `(event_id, registration_id)` where status in `ISSUED`, `VALID`, `CHECKED_IN`; reissue revokes old before inserting new with `replacement_of_id` (D-11).
   - `check_ins`: partial unique `(ticket_id)` where outcome = `SUCCESS`; ticket conditional update on `checked_in_at IS NULL`.
   - `university_allocations`: check `competitor_reserved <= competitor_limit` (and guest equivalent) where the limit is not null; conditional reservation update.
-  - `registrations`: one registration per `(event, email)`; unique competitor registration number per `(event, university)`.
+  - `registrations`: one registration per `(event, email)` (after `EXPIRED`/`REJECTED` reapplication rules in D-07); unique competitor registration number per `(event, university)`.
   - `hint_unlocks`: unique `(hint_id, user_id)`.
+  - `score_ledger_entries`: append-only; `scoring_context` stores the frozen rule snapshot (D-03).
 - **Authoritative vs derived:** the score ledger is authoritative for points; `leaderboard_entries` is a projection that can be rebuilt and is reconciled before results publication; allocation counters are maintained transactionally with the holding registrations.
-- **History:** `solves`, `score_ledger_entries`, `first_bloods`, `submissions`, `registrations`, `check_ins`, `audit_logs` and result snapshots are never hard-deleted; no update/delete path for ledger and audit.
-- **Concurrency-critical operations:** last-seat reservation, duplicate submission, concurrent first blood, duplicate decision on one registration, duplicate check-in, reissue — each handled by a constraint and/or a lock; see [DATABASE_ARCHITECTURE.md](../database/DATABASE_ARCHITECTURE.md) §3.7 and [DATA_INTEGRITY_RULES.md](../database/DATA_INTEGRITY_RULES.md) §11.
+- **History:** competition records and ledger/audit history are never overwritten; retention deletions follow D-15 (anonymization/deletion by category), not hard delete of the official results ledger.
+- **Concurrency-critical operations:** last-seat reservation, duplicate submission, concurrent first blood, duplicate decision on one registration, expiry release, duplicate check-in, reissue — each handled by a constraint and/or a lock; see [DATABASE_ARCHITECTURE.md](../database/DATABASE_ARCHITECTURE.md) §3.7 and [DATA_INTEGRITY_RULES.md](../database/DATA_INTEGRITY_RULES.md) §11.
 - **Results integrity:** consistency check (`run_consistency_check`) before publication; mismatch blocks publication or requires an audited override; results snapshotted at publication.
-- **Personal data:** private storage for documents, restricted access, retention pending D-15.
+- **Personal data:** private storage for documents, restricted access, retention per D-15 (documents 14 days after the event unless a dispute is open).
 
 Detail: [DATABASE_ARCHITECTURE.md](../database/DATABASE_ARCHITECTURE.md), [ENTITY_RELATIONSHIPS.md](../database/ENTITY_RELATIONSHIPS.md), [DATA_DICTIONARY.md](../database/DATA_DICTIONARY.md), [DATA_INTEGRITY_RULES.md](../database/DATA_INTEGRITY_RULES.md), [ADR-004](../decisions/ADR-004-DATABASE-DESIGN.md).
 
@@ -138,38 +149,39 @@ Detail: [DATABASE_ARCHITECTURE.md](../database/DATABASE_ARCHITECTURE.md), [ENTIT
 
 - **Base path:** `/api/v1/`; admin endpoints under `/api/v1/admin/`. **Versioning:** URL path. **Confirmed (C-15).**
 - **Style:** JSON resources; safe methods read, unsafe methods write; no business logic in views.
+- **Authentication:** cookie-based session; every unsafe request requires the CSRF token and header (D-02). Session endpoints are final.
 - **Contract:** request/response shapes, field allow-lists and required fields are in [API_SPECIFICATION.md](../api/API_SPECIFICATION.md); endpoint permissions, object rules and rate limits in [API_PERMISSIONS.md](../api/API_PERMISSIONS.md); error envelope and codes in [API_ERROR_CONVENTIONS.md](../api/API_ERROR_CONVENTIONS.md).
 - **Responses:** consistent envelope; errors carry `code`, `message`, `details`; validation errors list field messages; lists are paginated.
-- **Security in the API:** every endpoint declares authentication and permission; object ownership is checked in the service; clients can never send points, totals, status transitions, roles, flags from other users or capacity values; extra fields are rejected.
+- **Security in the API:** every endpoint declares authentication and permission code; object ownership is checked in the service; clients can never send points, totals, status transitions, roles, flags from other users, opt-out flags of other users or capacity values; extra fields are rejected.
+- **Guest isolation:** guest endpoints never return challenge descriptions, hints, attachments, flags or submissions; leaderboard and solve feed payloads follow D-13 and D-14.
 - **Rate limiting:** per-competitor-per-challenge and per-account limits for submission, login and registration; rate limiting is an abuse control, not the only duplicate protection (the database is).
 - **Idempotency:** flag submission is naturally idempotent through unique `(challenge, user)`; admin corrections and other non-idempotent admin writes use a client reference/idempotency key; check-in is protected by conditional update.
 - **Status codes:** `401` unauthenticated, `403` forbidden, `404` not found or hidden, `409` state/capacity/duplicate conflict, `400` validation, `429` rate limited.
-- **Frontend/backend parallel work:** the contract is complete enough for stubs; the auth endpoints are final only after D-02.
 
 Detail: [API_ARCHITECTURE.md](API_ARCHITECTURE.md), [API_SPECIFICATION.md](../api/API_SPECIFICATION.md), [API_PERMISSIONS.md](../api/API_PERMISSIONS.md), [API_ERROR_CONVENTIONS.md](../api/API_ERROR_CONVENTIONS.md).
 
 ---
 
-## 7. Authentication architecture
+## 7. Authentication architecture (D-02 Accepted)
 
 - **Passwords:** Argon2id. **Confirmed (C-08).**
-- **Credential mechanism:** **recommended — pending D-02**: server-side session cookie (`HttpOnly`, `Secure`, `SameSite=Lax`) with CSRF token for unsafe requests, session rotation on login/privilege change, idle and absolute expiry, invalidation on logout and password change, server-side revocation on suspension. Token alternative documented in ADR-003.
-- **Account states:** pending verification → active → suspended / deactivated (as described in [AUTHENTICATION.md](../modules/AUTHENTICATION.md) and [AUTHENTICATION_DESIGN.md](../security/AUTHENTICATION_DESIGN.md)). The account becomes `ACTIVE` on email verification, or by an audited force-activate by an administrator with `participant.manage`. Registration approval does not bypass verification.
+- **Credential mechanism:** Django server-side sessions. `HttpOnly` cookie; `Secure` in production; `SameSite=Lax` (or stricter where compatible); CSRF token on every state-changing request; session key rotation on login and on privilege change; idle and absolute expiry; invalidation on logout, password change and suspension. Prefer same-site frontend and API deployment. No session identifier or auth secret is exposed to frontend JavaScript. No JWT in the browser. Token options are not used.
+- **Account states:** pending verification → active → suspended / deactivated. The account becomes `ACTIVE` on email verification, or by an audited force-activate by an administrator with `participant.manage`. Registration approval does not bypass verification.
 - **Registration with existing email:** anonymous registration with an email that already belongs to an account is refused with `409 EMAIL_ACCOUNT_EXISTS`; the applicant logs in and submits from the session, where `password` is omitted.
-- **Login protections:** generic error messages (no account enumeration), rate limiting and backoff, secure password reset with single-use expiring tokens, verification and reset tokens stored hashed, no secrets in logs.
-- **Administrators:** separate named accounts, no shared logins; MFA recommended (mandatory for Super administrator and Scoring administrator if D-10 is approved). Admin sessions use the same mechanism with stricter cookie/expiry settings.
+- **Login protections:** generic error messages (no account enumeration), login throttling and backoff, secure password reset with single-use expiring tokens, verification and reset tokens stored hashed, no secrets in logs.
+- **Administrators:** separate named accounts, no shared logins; **MFA mandatory for every administrator account**; admin sessions use the same session mechanism with stricter expiry settings.
 
 Detail: [AUTHENTICATION_DESIGN.md](../security/AUTHENTICATION_DESIGN.md), [ADR-003](../decisions/ADR-003-AUTHENTICATION.md), [AUTHENTICATION.md](../modules/AUTHENTICATION.md).
 
 ---
 
-## 8. Authorization model
+## 8. Authorization model (D-10 Accepted)
 
 - **Actors:** `Competitor`, `Guest` (spectator), `Administrator`; public/unauthenticated visitor. **Confirmed (C-01).** Individual competition, no teams.
 - **Model:** deny-by-default permission checks at the endpoint (function-level) and in services/selectors (object-level and state guards). The backend is the only enforcement point. **Confirmed (C-04, C-12).**
-- **Permission codes:** 20 admin permission codes covering events, universities, registration review/decide, challenges, hints, submissions view, scoring view/adjust, leaderboard, tickets, participants, audit read/export, admin management (full list in [README.md](../README.md) / [API_PERMISSIONS.md](../api/API_PERMISSIONS.md)).
-- **Role bundles:** **recommended — pending D-10**: eight named bundles over the permission codes — Super administrator, Competition manager, Registration verifier, Registration approver, Challenge manager, Scoring administrator, Venue check-in operator, Auditor. Users may hold more than one.
-- **Object and state guards:** no self-decision on one's own registration; no self-adjustment of one's own score; second approver above a configured threshold (value pending D-10); state-specific guards (event state, challenge availability, registration state, ticket state); audit reader can read/export but not mutate competition data.
+- **Permission codes:** 20 admin permission codes are the enforcement unit. Full list and mapping: [USER_ROLES_AND_PERMISSIONS.md](../product/USER_ROLES_AND_PERMISSIONS.md) §5, [API_PERMISSIONS.md](../api/API_PERMISSIONS.md).
+- **Role bundles (eight, accepted):** Super Administrator, Competition Manager, Registration Verifier, Registration Approver, Challenge Manager, Scoring Administrator, Venue Check-in Operator, Auditor. An administrator may hold more than one bundle. Only Super Administrators (`admin.manage`) grant or revoke roles or permissions.
+- **Object and state guards:** no self-decision on one's own registration; no self-adjustment of one's own score; verification and approval are separate; second authorised approval for adjustments over 10% of the current leader's score and for any adjustment after results publication (requester cannot approve own request); `audit.read` restricted to Super Administrator and Auditor; state-specific guards (event state, challenge availability, registration state, ticket state).
 - **Guest isolation:** guests receive a reduced public challenge shape and are refused submission, hint and attachment endpoints by permission classes and service guards, regardless of the frontend. **Confirmed requirement (C-12).**
 - **Audit:** every privileged and fairness-critical action writes an audit entry in the same transaction.
 
@@ -177,94 +189,96 @@ Detail: [AUTHORIZATION_DESIGN.md](../security/AUTHORIZATION_DESIGN.md), [ACCESS_
 
 ---
 
-## 9. Challenge delivery
+## 9. Challenge delivery (D-06, D-09, D-12 Accepted)
 
-- **Models:** static challenges (description, attachments, flag) and live challenges (connection details / link-out to an isolated target). **Confirmed (C-13);** live deployment is deferred (D-09).
-- **Guest view:** public list shows only the public challenge shape — name, category, value display if allowed, no description text intended for competitors, no hints, no attachments, no flags, no live connection details.
+- **Models:** static challenges (description, attachments, flag) are the only delivery model in the first release (D-09). The model keeps the delivery-type field for future live challenges; no live target is deployed or provisioned.
+- **Guest view:** public list shows only the public challenge shape — name, category, difficulty, value display if allowed; no description text intended for competitors, no hints, no attachments, no flags.
 - **Competitor view:** challenge detail, hints, attachments and submission only when the account is active, the registration is approved, the event accepts activity and the challenge is open.
 - **Flags:** stored hashed (not plaintext), compared only server-side by `challenges.match_flag()`; never serialized; attempts store a truncated/hashed submitted value; the request accepts only the challenge id and flag.
-- **Attachments:** private storage outside the web root, generated storage keys, authenticated download with permission and event/challenge state checks; browser content-type handling safe; retention under D-12.
-- **Hints:** unlock through the challenge service; whether a cost applies is pending D-06; if cost is approved, unlocking writes a `HINT` ledger entry and refreshes the leaderboard projection in the same transaction.
+- **Attachments:** private storage outside the web root, generated storage keys, authenticated download only for eligible competitors while the event is `ACTIVE` or `FROZEN`; on `ARCHIVED`, original attachments are removed from active storage (D-12); sanitized exports only, separately.
+- **Hints:** free in the first release; no points deducted (D-06); competitors only, guests refused; `hint.manage` configures and releases hints; per-challenge access limits configurable; access authorised server-side and recorded in `hint_unlocks`. The data model keeps the future cost path but it is disabled.
 - **Availability:** per-challenge publish state and open/close window, checked on read and on submission; event state checked separately.
 
 Detail: [CHALLENGE_ACCESS_FLOW.md](../workflows/CHALLENGE_ACCESS_FLOW.md), [CHALLENGE_ENGINE.md](../modules/CHALLENGE_ENGINE.md), [ADR-008](../decisions/ADR-008-FILE-STORAGE.md), [ADR-009](../decisions/ADR-009-CHALLENGE-ISOLATION.md).
 
 ---
 
-## 10. Submission and scoring
+## 10. Submission and scoring (D-03 Accepted)
 
 **Flag submission transaction (owner: `submissions`):**
 
 1. Authenticate from the session; load the active account and approved competitor role for the event.
-2. Verify event accepts submissions and server time is inside the window; verify the challenge is open.
+2. Verify event accepts submissions (including `FROZEN`, D-14) and server time is inside the window; verify the challenge is open.
 3. Apply the rate limit; check `scoring.has_solve(user, challenge)` for a fast `ALREADY_SOLVED` response.
 4. Inside one transaction: optionally `challenges.lock_for_submission(challenge_id)`; `challenges.match_flag()`; on a correct flag obtain `ChallengeScoringInfo` and call `scoring.record_valid_solve(actor, challenge_id, event_id, scoring_info, submitted_at)`; call `leaderboard.refresh_entry(user, event)`; record the attempt; commit.
 5. On a unique violation, the transaction rolls back and the attempt is recorded as `DUPLICATE`; the response is `ALREADY_SOLVED`.
 
-- **Solve ownership:** `scoring` owns `Solve`, the ledger, first blood and `ScoringRule`; `submissions` owns only the attempt log and the transaction. **Confirmed architecture rule.**
+- **Solve ownership:** `scoring` owns `Solve`, the ledger, first blood and `ScoringRule`; `submissions` owns only the attempt log and the transaction.
 - **Points:** computed on the server from the challenge scoring rule; the client never sends points or totals. Each award is an append-only `ScoreLedgerEntry` with `points_delta` and a `scoring_context` snapshot.
+- **Dynamic scoring:** logarithmic decay between `initial_points` and `minimum_points`, computed from `solve_count_before` with the formula and rounding in [SCORING_AND_FIRST_BLOOD.md](../modules/SCORING_AND_FIRST_BLOOD.md) §3; awarded value frozen at solve time; later rule changes affect future solves only; retroactive revaluation only through a separate audited `RULE_REVALUATION` ledger entry.
+- **Fixed scoring:** constant configured value, frozen in the ledger at solve time.
 - **First blood:** claimed inside the solve transaction with a conditional insert/update backed by the partial unique index; a voided first blood is retained and a promoted solve gets a new row through an audited correction.
-- **Dynamic scoring:** **recommended — pending D-03** (ADR-006): CTFd-style logarithmic decay with value frozen at solve time; the strategy interface is pure (`calculate(config, solve_count_before)`); display values can change during the event, awarded values never do; retroactive revaluation is a separate audited ledger operation, not the default.
-- **Fixed scoring:** works with no open decision (all strategies `fixed`).
-- **Administrative correction:** `scoring.adjust_score()` validates reason, non-zero delta, type, not-self, threshold and event state; writes a new ledger entry linked to `previous_entry`; the administration workflow then refreshes the projection in the same transaction; audit entry in the same transaction.
-- **Consistency check:** rebuilds totals from the ledger and compares with the projection and solve awards; runs on demand, before publication and after bulk corrections.
+- **Administrative correction:** `scoring.adjust_score()` validates reason, non-zero delta, type, not-self, threshold and event state; writes a new ledger entry linked to `previous_entry`; second authorised approval required above 10% of the current leader's score or after results publication (D-10); the administration workflow refreshes the projection in the same transaction; audit entry in the same transaction.
+- **Consistency check:** rebuilds totals from the ledger and compares with the projection and solve awards; runs before publication and after bulk corrections.
 
 Detail: [SUBMISSION_AND_SCORING_FLOW.md](../workflows/SUBMISSION_AND_SCORING_FLOW.md), [SCORING_AND_FIRST_BLOOD.md](../modules/SCORING_AND_FIRST_BLOOD.md), [ADR-005](../decisions/ADR-005-SCORING-ARCHITECTURE.md), [ADR-006](../decisions/ADR-006-DYNAMIC-SCORING.md).
 
 ---
 
-## 11. Leaderboard
+## 11. Leaderboard (D-04, D-13, D-14 Accepted)
 
-- **Source:** built from the score ledger and solves through `scoring` selectors; never from client data. `leaderboard` reads `scoring`; it never writes scoring tables. **Confirmed.**
-- **Projection:** `leaderboard_entries` stores total, solved count, last scoring time and ordering inputs; refreshed in the same transaction as any ledger change by the caller; rebuildable from the ledger.
-- **Ranking:** deterministic on stored inputs. **Tie-break is pending D-04**; recommendation: total points → solved count → earlier time of reaching the final score. Not hard-coded until approved.
-- **Freeze:** optional per event; **pending D-14**. If enabled, during `FROZEN` the public board is hidden from non-administrators while administrators see the live board; default recommended: not used.
+- **Source:** built from the score ledger and solves through `scoring` selectors; never from client data. `leaderboard` reads `scoring`; it never writes scoring tables.
+- **Projection:** `leaderboard_entries` stores total, solved count, `last_scoring_at` and ordering inputs; refreshed in the same transaction as any ledger change by the caller; rebuildable from the ledger.
+- **Ranking (D-04):** higher total points → higher solve count → earlier time the competitor reached their final total score. Deterministic, applied identically at every rebuild and in snapshots; no other tie-break without owner approval; published before the competition.
+- **Freeze (D-14):** optional per event, default OFF. When enabled during `FROZEN`: live leaderboard and live solve feed hidden from competitors and guests; administrators keep the live view; submissions and scoring continue normally; challenge metadata stays visible per normal permissions; results become visible at publication. Freeze never stops scoring or rejects valid submissions.
 - **Results publication:** runs the consistency check, snapshots standings at publication and marks the event `RESULTS_PUBLISHED`; the snapshot is the official result.
-- **Public display:** **pending D-13**; recommendation: display name (opt-out allowed) + university, no email/student number/documents; grades and timestamps as configured.
-- **Activity feed:** public only fields suitable per D-13; never private competitor data.
+- **Public display (D-13):** rank, display name (defaults to full name, changeable), university, score, solve count, first-blood indicator where relevant, solve order and relative timing. Competitors may opt out of public listing: excluded from the public leaderboard, counted in internal records, visible to authorised administrators. Public ranks are consecutive over publicly listed competitors only (no gap or placeholder reveals an opted-out competitor); internal ranks include everyone. Never expose email, password, student/registration number, documents, IP, session data, audit records or submission contents.
+- **Activity feed:** subject to the same public field allow-list and the D-14 freeze; never private competitor data.
 
 Detail: [LEADERBOARD_FLOW.md](../workflows/LEADERBOARD_FLOW.md), [LEADERBOARD.md](../modules/LEADERBOARD.md).
 
 ---
 
-## 12. Registration and allocation
+## 12. Registration and allocation (D-05, D-07 Accepted)
 
-- **Flows:** separate competitor and guest registration with independent counters; one registration per email per event; one competitor number per university per event. **Confirmed.**
+- **Flows:** separate competitor and guest registration with independent counters; one registration per email per event (reapplication allowed after `REJECTED`/`EXPIRED` while registration is open, subject to capacity); one competitor registration number per university per event.
 - **Quotas:** KIUT 5 competitor / unlimited guest; other universities 5 competitor / 10 guest; values stored per event and configurable, never hard-coded. **Confirmed (C-05).**
-- **Reservation:** atomic conditional `UPDATE ... WHERE reserved < limit` on the allocation row inside the registration transaction; check constraint backstop; no read-then-write. Reservation happens before review, so a seat cannot be oversold while applications wait. **Confirmed (C-06, C-07).**
-- **Capacity exhaustion:** competitor full + guest seat available → return `409 COMPETITOR_CAPACITY_FULL` with `guest_available: true`; the applicant must make a new explicit guest request (no silent audience change); both full → `409 ALL_CAPACITY_FULL` with the university name and contact route. **Confirmed.**
-- **Existing account:** anonymous request with an account email → `409 EMAIL_ACCOUNT_EXISTS` (log in, submit from session without password); a logged-in user links the registration to their account. (Review fix F-07.)
-- **Approval:** hybrid — automatic atomic reservation, then manual review; verifier records verification separately from the approver's decision; self-decision refused; `REG-xx` transitions only through the service in one transaction. **Confirmed (C-06).**
-- **Approval effects:** status `APPROVED`, ticket `ISSUED`, notification queued after commit, audit; **does not activate an unverified account**. Account `ACTIVE` on email verification or audited force-activate (review fix F-06).
-- **Rejection/cancellation/expiry:** release the slot and revoke any active ticket in the same transaction; rejection reason shown to the applicant. **Expiry and cancellation policy pending D-07** (recommendation: 72-hour review window).
-- **Fields and verification:** **pending D-05** (recommendation: minimal required list + document only if the event requires it).
+- **Fields (D-05):** competitor — full name, email, password, university, student ID/registration number, consent; guest — full name, email, password, university, consent. No college/faculty, department, year of study, programme or phone by default. Identity document only when the event specifically requires it. Persons without a university: **open D-16**; do not invent a path.
+- **Reservation:** atomic conditional `UPDATE ... WHERE reserved < limit` on the allocation row inside the registration transaction; check constraint backstop; no read-then-write. Reservation happens before review, so a seat cannot be oversold while applications wait.
+- **Capacity exhaustion:** competitor full + guest seat available → return `409 COMPETITOR_CAPACITY_FULL` with `guest_available: true`; the applicant must make a new explicit guest request (no silent audience change); both full → `409 ALL_CAPACITY_FULL` with the university name and contact route.
+- **Existing account:** anonymous request with an account email → `409 EMAIL_ACCOUNT_EXISTS` (log in, submit from session without password); a logged-in user links the registration to their account.
+- **Approval:** hybrid — automatic atomic reservation, then manual review; verifier records verification separately from the approver's decision; self-decision refused; transitions only through the service in one transaction.
+- **Approval effects:** status `APPROVED`, ticket `ISSUED`, notification queued after commit, audit; does not activate an unverified account. Account `ACTIVE` on email verification or audited force-activate.
+- **Expiry and release (D-07):** default review window 72 hours; stale `SLOT_RESERVED`/`UNDER_REVIEW` expire automatically and release the slot. Cancellation before approval, rejection and expiry release the slot immediately; approved cancellation before the event starts releases the slot and revokes the ticket; cancellation after the event starts revokes the ticket and does not reallocate the slot. Administrator extension is explicitly authorised, reason-recorded, audited and bounded to 48 hours. Released slots are available to other eligible applicants.
 - **Allocation changes:** lowering a limit below the current reserved count is refused unless forced with an audited reason; deactivating a university with reservations is refused.
 
 Detail: [REGISTRATION_ARCHITECTURE.md](../workflows/REGISTRATION_ARCHITECTURE.md), [REGISTRATION_AND_VERIFICATION.md](../modules/REGISTRATION_AND_VERIFICATION.md), [UNIVERSITY_ALLOCATIONS.md](../modules/UNIVERSITY_ALLOCATIONS.md).
 
 ---
 
-## 13. Tickets and check-in
+## 13. Tickets and check-in (D-11 Accepted)
 
-- **States:** stored ticket lifecycle is `ISSUED`, `VALID`, `CHECKED_IN`, `REVOKED`. `INVALID` is **not** a stored state; it is the validation result for a reference that does not resolve or whose registration is not approved and is recorded on the check-in attempt. (Review fix F-08; canonical five value names remain for documentation consistency.)
+- **States:** stored ticket lifecycle is `ISSUED`, `VALID`, `CHECKED_IN`, `REVOKED`. `INVALID` is not a stored state; it is the validation result for a reference that does not resolve or whose registration is not approved and is recorded on the check-in attempt.
 - **Issue:** on registration approval in the same transaction; opaque random reference with unique constraint; one active ticket per `(event, registration)` enforced by a partial unique index.
 - **Ownership:** the QR payload is returned only through the authenticated owner endpoint (`GET /me/ticket`); never enumerable; the payload is not trusted by the server.
-- **Validation and check-in:** the scanner UI sends the reference to an authenticated operator endpoint (`check-in` permission); the backend resolves the ticket, requires the registration `APPROVED` and the event in a check-in-allowed state, then performs a single conditional update on `tickets.checked_in_at IS NULL` plus a partial unique index on successful `check_ins`. A second attempt returns `ALREADY_CHECKED_IN` with the original time; every attempt is recorded; operator actor audited.
+- **Validation and check-in:** the scanner UI sends the reference to an authenticated operator endpoint (`checkin.perform`); the backend resolves the ticket, requires the registration `APPROVED` and the event in a check-in-allowed state, then performs a single conditional update on `tickets.checked_in_at IS NULL` plus a partial unique index on successful `check_ins`. A second attempt returns `ALREADY_CHECKED_IN` with the original time; every attempt is recorded; operator actor audited.
 - **Revocation:** automatic on rejection/cancellation/expiry in the same transaction; manual by `ticket.manage` with mandatory reason and audit.
-- **Reissue:** **pending D-11** on checked-in tickets; recommended: revoke old ticket first, then insert the new row with `replacement_of_id`, same transaction; a checked-in ticket requires an explicit audited override.
+- **Reissue (D-11):** normal reissue only when the original ticket is not `CHECKED_IN`: validate authorisation, revoke the old ticket, insert the replacement with `replacement_of_id`, commit atomically; never reactivate an old QR token. A checked-in ticket correction requires explicit Super Administrator authorization, a mandatory reason, a second authorised administrator's approval, full audit history and preservation of the original check-in record.
 - **Fallback:** printed approved-attendee list if the venue device or network fails; after any database restore, attendance is re-verified (INT-78).
 
 Detail: [TICKETS_AND_CHECK_IN.md](../modules/TICKETS_AND_CHECK_IN.md), [TICKET_AND_CHECKIN_FLOW.md](../workflows/TICKET_AND_CHECKIN_FLOW.md), [DATA_PROTECTION.md](../security/DATA_PROTECTION.md) §7.
 
 ---
 
-## 14. Audit and security
+## 14. Audit, security and data protection (D-15 Accepted)
 
-- **Audit log:** append-only; written in the same transaction for privileged and fairness-critical actions (registrations decisions, overrides, ticket revoke/reissue/check-in, score adjustments, scoring rule changes, challenge/flag changes, event transitions, permission changes, audit export); scrubbed of passwords, hashes, tokens, session ids, flag values and document contents; restricted by `audit.read`; no update/delete path. **Confirmed design.**
+- **Audit log:** append-only; written in the same transaction for privileged and fairness-critical actions (registration decisions, overrides, ticket revoke/reissue/check-in, score adjustments, scoring rule changes, challenge/flag changes, event transitions, permission changes, document access/deletion, audit export); scrubbed of passwords, hashes, tokens, session ids, flag values and document contents; restricted by `audit.read` to Super Administrator and Auditor (D-10); no update/delete path.
 - **Security architecture:** backend-enforced controls mapped across authentication, authorization, data protection, file handling, submission abuse, check-in and audit. Reference: [SECURITY_BOUNDARIES.md](../security/SECURITY_BOUNDARIES.md), [THREAT_MODEL.md](../security/THREAT_MODEL.md) (T1–T54), [SECURITY_ARCHITECTURE.md](../security/SECURITY_ARCHITECTURE.md).
 - **Guests:** cannot retrieve challenge descriptions, hints, attachments, flags or use submission endpoints — enforced by the API, not only the UI. **Confirmed (C-12).**
 - **Frontend security rule:** no security control relies on the frontend; route guards are UX only.
-- **Data protection:** identity documents in private storage, access audited, minimal fields, deletion after the review window; retention periods **pending D-15**; public display **pending D-13**; backup/restore and restore re-verification are required operational controls.
+- **Data protection (D-15):** documents 14 days after the event unless a dispute is open; registration identity data event end + 1 year then anonymize where possible; submission attempts event end + 90 days; check-in records event end + 90 days; audit logs event end + 1 year minimum; truncated IP/security logs 30 days; results and score ledger retained as official records with personal identifiers anonymized when no longer needed. Access to documents restricted and audited; no document contents in logs; open disputes suspend relevant deletion; backups expire under a documented cycle and a restore re-applies outstanding deletions.
+- **Privacy notice:** retention periods are published before registration opens.
+- **Legal prerequisite:** Tanzanian privacy and data-protection obligations must be reviewed before collecting personal data or launching. The retention policy is **not** legally validated on its own.
 - **Risks:** see [ARCHITECTURE_RISK_ASSESSMENT.md](../planning/ARCHITECTURE_RISK_ASSESSMENT.md) (AR-xx); the security test plan is in [SECURITY_TESTING.md](../security/SECURITY_TESTING.md) and [TESTING_STRATEGY.md](../development/TESTING_STRATEGY.md).
 
 ---
@@ -273,13 +287,13 @@ Detail: [TICKETS_AND_CHECK_IN.md](../modules/TICKETS_AND_CHECK_IN.md), [TICKET_A
 
 | Integration | Direction | Design | Status |
 |---|---|---|---|
-| Email verification / notifications | API → email provider | Verification and notification tokens; after-commit queue; resend with rate limit; manual admin force-activate fallback. Failure must not block admission. | Design ready; provider choice before registration opens (recommended) |
+| Email verification / notifications | API → email provider | Verification and notification tokens; after-commit queue; resend with rate limit; manual admin force-activate fallback. Failure must not block admission. | Design ready; provider choice before registration opens |
 | Private file storage | API ↔ storage | Attachments and documents via authenticated API only; no public URLs; generated keys; content-type validation; retention D-12/D-15. | Ready with conditions |
-| QR scanner / browser camera | Operator browser → API | The scanner decodes the reference and calls the check-in endpoint; server validation is authoritative; manual reference entry fallback. | Ready with conditions (D-11 for reissue override) |
-| Real-time updates | API → browser | Polling first; SSE only if measured need; WebSocket not justified. | Recommended — pending D-08 |
-| Live challenge targets | API → external isolated targets | Link-out / validated connection details only; no shared credentials or network with the main app; no deployment design yet. | Pending D-09; deferred |
-| Backups / PITR | Operations | Encrypted backups, pre/post-event exports, restore test before the first event, restore re-verification at the desk. | Required before the event |
-| Frontend ↔ backend contract | SPA ↔ API | Single typed contract from `docs/api/`; contract check added in Phase 2. | Ready with conditions |
+| QR scanner / browser camera | Operator browser → API | The scanner decodes the reference and calls the check-in endpoint; server validation is authoritative; manual reference entry fallback. | Ready with conditions |
+| Real-time updates | API → browser | Polling only (D-08). API contract transport-independent; SSE may be considered later if measured need. | Accepted (D-08) |
+| Live challenge targets | API → external isolated targets | Not deployed in the first release (D-09). Future boundary: separate hosts, no shared credentials or network, validated link-out. | Deferred (D-09) |
+| Backups / PITR | Operations | Encrypted backups, pre/post-event exports, restore test before the first event, restore re-verification at the desk, document backup-retention cycle. | Required before the event |
+| Frontend ↔ backend contract | SPA ↔ API | Single typed contract from `docs/api/`; contract check added in the implementation phase. | Ready with conditions |
 
 Detail: [INTEGRATION_ARCHITECTURE.md](INTEGRATION_ARCHITECTURE.md).
 
@@ -287,7 +301,25 @@ Detail: [INTEGRATION_ARCHITECTURE.md](INTEGRATION_ARCHITECTURE.md).
 
 ## 16. Decision status in this baseline
 
-### Confirmed (build as written)
+### Accepted decisions (D-01 to D-15, approved 2026-12-15)
+
+- **D-01** Custom Django CTF engine in the modular monolith; no CTFd.
+- **D-02** Django server-side sessions with CSRF protection; MFA mandatory for every administrator.
+- **D-03** Hybrid fixed and logarithmic dynamic scoring with frozen awards; `RULE_REVALUATION` for exceptional retroactive change.
+- **D-04** Ranking: total points → number of solves → earlier time the final total was reached.
+- **D-05** Reduced registration fields; no college/faculty, department, year, programme or phone by default.
+- **D-06** Free hints with configurable per-challenge access limits; no point deduction; guests refused.
+- **D-07** 72-hour review window with automatic expiry; release rules; 48-hour audited extension.
+- **D-08** API polling for the first release with the specified defaults and backoff.
+- **D-09** Static challenges only for the first event; live target isolation deferred.
+- **D-10** Permission codes with eight role bundles; two-person approval for sensitive score adjustments; `audit.read` restricted.
+- **D-11** Revoke-first ticket replacement; checked-in ticket correction needs Super Administrator authorization, reason, second approver and full audit.
+- **D-12** Challenge attachments only for eligible competitors in `ACTIVE`/`FROZEN`; removed at `ARCHIVED`; sanitized exports only.
+- **D-13** Public leaderboard: display name and university; genuine public-listing opt-out; public ranks hide opted-out competitors.
+- **D-14** Optional per-event scoreboard freeze, default OFF; freeze hides live board/feed but never stops submissions or scoring.
+- **D-15** Short document-retention policy with baseline periods; legal review by Tanzania obligations still required.
+
+### Confirmed requirements (build as written)
 
 - Three user categories; individual competition; no teams. React + TypeScript, Django + DRF, PostgreSQL; modular monolith (ADR-001 Accepted).
 - Backend is the single authority for eligibility, event state, flags, scoring, permissions and tickets.
@@ -298,35 +330,18 @@ Detail: [INTEGRATION_ARCHITECTURE.md](INTEGRATION_ARCHITECTURE.md).
 - Scoring is hybrid fixed + dynamic with an append-only ledger; one solve per competitor per challenge; first blood correct under concurrency.
 - Event states: `DRAFT`, `SCHEDULED`, `REGISTRATION_OPEN`, `REGISTRATION_CLOSED`, `ACTIVE`, `FROZEN`, `CLOSED`, `RESULTS_PUBLISHED`, `ARCHIVED`; registration states: `DRAFT`, `SUBMITTED`, `SLOT_RESERVED`, `UNDER_REVIEW`, `APPROVED`, `REJECTED`, `CANCELLED`, `EXPIRED`; stored ticket states: `ISSUED`, `VALID`, `CHECKED_IN`, `REVOKED` (`INVALID` = validation result only).
 
-### Recommended — awaiting owner approval
+### Open
 
-| Decision | Recommended option | Blocks |
-|---|---|---|
-| D-01 CTF engine | Custom Django applications in this repository | Backend skeleton |
-| D-02 Authentication | Session cookie + CSRF | Auth implementation |
-| D-03 Dynamic scoring | Logarithmic decay, value frozen at solve time | Dynamic challenges |
-| D-04 Tie-break | Points → solves → earliest time final score reached | Live ranking |
-| D-05 Registration fields | Minimal list; document only if required | Registration forms |
-| D-06 Hints | Free hints (cost modelled only if owner chooses) | Hint UI/ledger path |
-| D-07 Cancellation/expiry | Release on cancellation; 72-hour review window | Registration lifecycle jobs |
-| D-08 Real-time transport | Polling first | Too much if non-polling is chosen |
-| D-09 Live challenges | Static first event; isolated network for later | Live challenge scope |
-| D-10 Admin roles | Permission codes + eight role bundles; two-person threshold | Admin UI |
-| D-11 Ticket reissue | Revoke + reissue; checked-in ticket only by audited override | Reissue override |
-| D-12 Attachment retention | Remove when event is archived | Archive job |
-| D-13 Public display | Display name + university; opt-out allowed | Public leaderboard fields |
-| D-14 Scoreboard freeze | Optional, default off | Freeze UI / visibility |
-| D-15 Retention periods | Proposed periods in DATA_PROTECTION §6 | Deletion jobs / privacy notice |
+- **D-16** Registration of a person without a university. See [DECISION_REGISTER.md](../planning/DECISION_REGISTER.md) §3. Do not invent a policy; keep the D-05 fields.
 
-Full question, options, advantages, disadvantages and consequences for each: [OWNER_DECISIONS.md](../planning/OWNER_DECISIONS.md).
-
-### Deferred
+### Deferred (not in the first release)
 
 - Live challenge infrastructure and network design (D-09).
-- Non-polling real-time transports (D-08 alternatives).
+- WebSockets or SSE infrastructure (D-08; SSE may be considered later only on measured need).
+- Paid or point-deducted hints (D-06; data model extensible, not enabled).
 - Optional Redis and Celery; add only for a measured need.
 - Hosting, deployment pipeline and production operations (a later phase; backup/restore rules must be satisfied before the event).
-- Public write-up/archive, teams, advanced UI polish and non-flag judging (outside the current requirements).
+- Public write-up/archive except sanitized exports (D-12); teams; advanced UI polish; non-flag judging.
 
 ---
 
@@ -335,8 +350,9 @@ Full question, options, advantages, disadvantages and consequences for each: [OW
 | To do this | Read |
 |---|---|
 | Understand the review and its findings | [ARCHITECTURE_REVIEW.md](../planning/ARCHITECTURE_REVIEW.md) |
-| Get owner decisions answered | [OWNER_DECISIONS.md](../planning/OWNER_DECISIONS.md), [DECISION_REGISTER.md](../planning/DECISION_REGISTER.md) |
-| Check whether an area is ready to build | [IMPLEMENTATION_READINESS.md](../planning/IMPLEMENTATION_READINESS.md) |
+| See the approved decision statements | [OWNER_DECISIONS.md](../planning/OWNER_DECISIONS.md), [DECISION_REGISTER.md](../planning/DECISION_REGISTER.md) |
+| See the finalization report | [DECISION_FINALIZATION_REPORT.md](../reviews/DECISION_FINALIZATION_REPORT.md) |
+| Check what remains before implementation | [IMPLEMENTATION_READINESS.md](../planning/IMPLEMENTATION_READINESS.md) |
 | Assess project risks | [ARCHITECTURE_RISK_ASSESSMENT.md](../planning/ARCHITECTURE_RISK_ASSESSMENT.md) |
 | Design a backend module | [BACKEND_DESIGN.md](BACKEND_DESIGN.md), [MODULE_DEPENDENCIES.md](MODULE_DEPENDENCIES.md) |
 | Design frontend screens | [FRONTEND_DESIGN.md](FRONTEND_DESIGN.md) |
@@ -344,5 +360,3 @@ Full question, options, advantages, disadvantages and consequences for each: [OW
 | Write or consume an endpoint | [API_SPECIFICATION.md](../api/API_SPECIFICATION.md), [API_PERMISSIONS.md](../api/API_PERMISSIONS.md), [API_ERROR_CONVENTIONS.md](../api/API_ERROR_CONVENTIONS.md) |
 | Implement a workflow | [registration](../workflows/REGISTRATION_ARCHITECTURE.md), [challenge access](../workflows/CHALLENGE_ACCESS_FLOW.md), [submission and scoring](../workflows/SUBMISSION_AND_SCORING_FLOW.md), [leaderboard](../workflows/LEADERBOARD_FLOW.md), [ticket and check-in](../workflows/TICKET_AND_CHECKIN_FLOW.md) |
 | Understand the full document set | [docs/README.md](../README.md) |
-
-**Approval reminder:** this baseline becomes the approved blueprint only when the project owner confirms the pending decisions in [OWNER_DECISIONS.md](../planning/OWNER_DECISIONS.md) and the statuses in [DECISION_REGISTER.md](../planning/DECISION_REGISTER.md) are updated.

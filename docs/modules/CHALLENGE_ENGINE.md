@@ -38,7 +38,7 @@ Rules:
 | Description | Yes | Markdown or plain text per the configured format. Competitors only. |
 | Category | Yes | Must belong to the same event |
 | Difficulty | Yes | Easy / Medium / Hard / Insane, or an event-defined scale |
-| Delivery type | Yes | `STATIC` or `LIVE` |
+| Delivery type | Yes | `STATIC` in the first release; `LIVE` is reserved and disabled (D-09) |
 | Scoring mode | Yes | `FIXED` or `DYNAMIC` |
 | Base points | Yes | Positive integer |
 | Minimum points | Dynamic only | Must be `<=` base points |
@@ -119,25 +119,28 @@ Rules:
 | Caching | `no-store` or a short private cache; never a public CDN path |
 | Integrity | Store a checksum; verify it when serving large files |
 | Deletion | Audited; refused if the challenge is available and the file is its only deliverable |
-| Retention | Retention and post-event access policy is open (D-12) |
+| Retention | Original attachments are accessible only to eligible competitors while the event is `ACTIVE` or `FROZEN`; guests and unauthenticated visitors never receive them. On `ARCHIVED`, original attachments are removed from active storage; backups expire under the documented backup-retention cycle; no publicly accessible copies remain. Public educational material only as separate sanitized exports excluding flags, secrets, credentials, sensitive infrastructure details, live-target details and other confidential competition information (D-12 accepted) |
 
-## 8. Hints
+## 8. Hints (D-06 accepted)
 
 | Rule | Requirement |
 |---|---|
-| Visibility | A hint is hidden until unlocked |
-| Unlock modes | Free, manual unlock by request, or point cost. The schema must support all three. The policy is open (D-06) |
-| Unlock record | Per competitor and hint, with timestamp |
-| Cost application | If a cost mode is approved, the deduction is a `ScoreLedgerEntry` with cause `HINT`, never a silent edit |
+| Cost | Free in the first release: accessing a hint does not deduct points and writes no ledger entry |
+| Who may access | Eligible competitors only; guests and unauthenticated visitors cannot access hints |
+| Configuration | Administrators with `hint.manage` create, configure and release hints; per-challenge hint access limits may be configured |
+| Authorisation | Every hint access is authorised server-side (role, registration, event state, challenge availability, access limit) |
+| Unlock record | Per competitor and hint, with timestamp (`hint_unlocks`, unique `(hint_id, user_id)`) |
+| Visibility | A hint is hidden until released/accessed according to the event configuration |
+| Extensibility | The data model stays extensible for future paid or point-deducted hints, but that functionality is not enabled in the first release |
 | Content | Competitor only |
 | Ordering | Hints are ordered; a later hint may be revealed only after an earlier one, if the event configures it |
-| Exposure | Hint text never appears in guest responses or in the leaderboard feed |
+| Exposure | Hint text never appears in guest responses, unauthenticated responses or the leaderboard feed |
 
 ## 9. Delivery models
 
 The platform supports mixed challenge types. They are documented as separate models because they have different risks and different infrastructure.
 
-### 9.1 Static challenges
+### 9.1 Static challenges (the only model in the first release, D-09)
 
 The challenge is a downloadable artefact: a file, a pcap, a binary, an image, an archive, or text in the description.
 
@@ -149,9 +152,9 @@ The challenge is a downloadable artefact: a file, a pcap, a binary, an image, an
 | Controls | Upload validation, size limits, checksum, private delivery, a warning label on executable content |
 | Verification | The flag must be derivable from the artefact plus the description |
 
-### 9.2 Live challenges
+### 9.2 Live challenges — not in the first release (D-09 accepted)
 
-The challenge is an interactive target: a running service, a web application, a machine.
+The challenge is an interactive target: a running service, a web application, a machine. **The first release supports static challenge resources and downloadable attachments only.** Do not deploy vulnerable challenge applications, live targets or challenge infrastructure in the first release. The architecture stays extensible for future interactive challenges.
 
 | Requirement | Detail |
 |---|---|
@@ -161,14 +164,18 @@ The challenge is an interactive target: a running service, a web application, a 
 | Controls | Network isolation per instance, no route to internal services, per-competitor instance where required, resource caps, a provisioning audit record |
 | Verification | The flag is reachable only through the intended vulnerability |
 
-**Live challenge provisioning and isolation is an integration point, not an implemented feature (D-09).** The documentation must stay honest about this. The challenge model must be able to store the delivery type and connection information without committing to a provisioning technology.
+Future live challenge infrastructure must have (D-09, ADR-009):
 
-Requirements that apply once implemented:
+1. Separate hosts or appropriately isolated infrastructure.
+2. No access to the main application database or internal services.
+3. No shared credentials with the main application.
+4. Network restrictions in both directions.
+5. Resource and lifetime limits.
+6. Isolation between targets.
+7. Validated target URLs and link-out information.
+8. A separate threat model and security review before deployment.
 
-1. A live target must never share a network with the API or database.
-2. Instance lifecycle (start, expire, reset) must be recorded.
-3. An expired instance must not leave a flag valid for a new instance unless intended.
-4. A competitor must not be able to reach another competitor's instance unless the challenge is shared by design.
+The `LIVE` delivery type is not enabled in the first release.
 
 ## 10. Challenge lifecycle for administrators
 
@@ -202,16 +209,18 @@ Challenge creation and modification history records: who created it, who changed
 | Attachment replaced after competitors downloaded it | Allowed only with an audit entry and a note that competitors may hold the previous version |
 | Challenge unpublished mid-event | Competitors lose access immediately; existing solves stand |
 | Challenge archived after the event | Retained for the results record; content no longer served by default |
-| Challenge with a live target whose instance is down | The challenge shows a service-unavailable notice; submissions still work if the flag is reachable by other means, otherwise the administrator disables availability |
+| Live delivery type requested in the first release | Rejected/disabled: only static challenges are supported (D-09) |
 | Duplicate slugs across events | Allowed, unique per event only |
 
-## Open decisions
+## Accepted decisions
 
-| ID | Topic |
-|---|---|
-| D-06 | Hint pricing and limits |
-| D-09 | Live challenge deployment and isolation |
-| D-12 | Attachment retention and access policy |
+| ID | Topic | Status |
+|---|---|---|
+| D-06 | Free hints with configurable per-challenge access limits; guests refused; no point deduction | Accepted |
+| D-09 | Static challenges only for the first event; live targets deferred with isolation boundary | Accepted |
+| D-12 | Attachments for eligible competitors only in `ACTIVE`/`FROZEN`; removed at `ARCHIVED`; sanitized exports only | Accepted |
+
+No open decision applies to this module.
 
 ## Related documents
 

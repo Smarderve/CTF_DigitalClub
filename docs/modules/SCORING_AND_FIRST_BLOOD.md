@@ -2,7 +2,7 @@
 
 Owns: scoring policy, the append-only score ledger, administrative corrections, and first-blood assignment.
 
-**The dynamic scoring formula is not approved (D-03).** This document describes the options and their trade-offs. It does not choose one.
+**D-03 is accepted (2026-12-15): hybrid fixed and logarithmic dynamic scoring, with frozen awards.** This document is the authoritative scoring specification. The formula is also recorded in [ADR-006](../decisions/ADR-006-DYNAMIC-SCORING.md) and [DECISION_REGISTER.md](../planning/DECISION_REGISTER.md) D-03.
 
 ---
 
@@ -10,8 +10,8 @@ Owns: scoring policy, the append-only score ledger, administrative corrections, 
 
 | Mode | Behaviour | Status |
 |---|---|---|
-| **Fixed** | The challenge keeps the point value configured by the administrator for the whole event. | Confirmed requirement |
-| **Dynamic** | The value changes with solve activity according to configured rules. | Confirmed requirement, formula open |
+| **Fixed** | The challenge keeps the point value configured by the administrator for the whole event. | Accepted (D-03) |
+| **Dynamic** | The value changes with solve activity by deterministic logarithmic decay between `initial_points` and `minimum_points`. | Accepted (D-03) |
 
 A competition may mix both: each challenge has its own scoring mode.
 
@@ -21,74 +21,48 @@ A competition may mix both: each challenge has its own scoring mode.
 - It is stored in the ledger entry at solve time, so a later change to the challenge value never rewrites history.
 - Changing a challenge's fixed value mid-event is allowed only with an audit entry, and it affects future solves only. Correcting an earlier award is a separate ledger correction.
 
-## 3. Dynamic scoring — options
+## 3. Dynamic scoring — accepted formula (D-03)
 
-The classic CTF behaviour: a challenge is worth more when few people have solved it. The exact shape is not approved.
+The classic CTF behaviour: a challenge is worth more when few people have solved it.
 
-### Option 1 — Linear decay with a floor
+### Parameters
 
-```text
-points = max(min_points, base_points - decay * solve_count)
-```
-
-| Advantages | Disadvantages |
-|---|---|
-| Trivial to explain and implement | Solve order dominates; late solvers can earn very little |
-| Predictable for competitors | Sensitive to the chosen decay; hard to tune |
-| | Large, easy challenges can become nearly worthless |
-
-### Option 2 — Exponential decay with a floor
-
-```text
-points = max(min_points, round(base_points * decay_rate ^ solve_count))
-```
-
-| Advantages | Disadvantages |
-|---|---|
-| Rewards early solves, which is the usual expectation | The decay rate is opaque to competitors |
-| Values settle smoothly at a floor | Very sensitive to `decay_rate`; a small change alters the whole board |
-| Common in established platforms | Late solvers can feel unfairly punished |
-
-### Option 3 — Formula based on total competitors (logarithmic)
-
-```text
-points = max(min_points, round(weight * log2(max(1, solver_threshold / solve_count)) + floor_points))
-```
-
-| Advantages | Disadvantages |
-|---|---|
-| Scales with event size rather than absolute numbers | Harder to explain |
-| Used by well-known platforms | Needs tuning per event |
-| | Needs a defensible value for the threshold |
-
-### Option 4 — Fixed value with first-blood and early-solve bonuses
-
-Keep the base value fixed, and award separate ledger bonuses for first blood or for the first N solvers.
-
-| Advantages | Disadvantages |
-|---|---|
-| Fully predictable; no formula tuning | Does not create the classic "value drops as more solve" effect |
-| Bonuses are visible ledger entries, easy to audit | Requires bonus configuration, which is more administrative work |
-| Easy to explain to participants | More entries per solve |
-
-### Recommendation
-
-There is one consolidated recommendation for D-03 in [ADR-006](../decisions/ADR-006-DYNAMIC-SCORING.md): **Option 3, CTFd-style logarithmic decay with published parameters, and freeze the value at solve time**. Option 4 (fixed value with visible bonuses) is the simplest fallback. The earlier two recommendations (the decision register's logarithmic option and this document's earlier Option 4/Option 2 note) are superseded by ADR-006. The choice is still **not approved**.
-
-Either way, the choice must be published in the rules before registration opens, because competitors plan effort around it.
-
-**What must be confirmed by the project owner:** D-03 — which formula, its parameters, and whether values are recomputed retroactively when the solver count changes.
-
-### The retroactive question
-
-Some platforms recompute every solve's value as the count grows, so the total is as if values were assigned at closing time. Others freeze each award when it happens.
-
-| Approach | Effect | Ledger implication |
+| Parameter | Meaning | Bounds |
 |---|---|---|
-| Freeze at solve time | Early solvers keep a high value; totals never change retroactively | One entry per solve, immutable |
-| Recompute at close | Every solve moves toward the final value; totals change over time | Either recomputation entries (noisy) or computed display values with a frozen award at close |
+| `initial_points` | Value awarded to the first solver (challenge `base_points`) | integer > 0 |
+| `minimum_points` | Floor value | integer, 0 ≤ `minimum_points` ≤ `initial_points` |
+| `solve_count_before` | Number of valid, non-voided solves for the challenge **before** this solve | integer ≥ 0 |
+| `decay_span` | Number of solves at which the value reaches `minimum_points` | integer ≥ 1 |
 
-**Freeze at solve time** is simpler and auditable; it is the recommended default unless the organisers insist on the other model. The recomputation model must never mutate existing ledger rows.
+### Formula
+
+```text
+if solve_count_before = 0:
+    value = initial_points
+elif solve_count_before >= decay_span:
+    value = minimum_points
+else:
+    value = initial_points - (initial_points - minimum_points)
+            * ln(1 + solve_count_before) / ln(1 + decay_span)
+
+awarded_points = max(minimum_points, min(initial_points, round_half_up(value)))
+```
+
+Rules:
+
+1. `ln` is the natural logarithm. Evaluate with fixed-precision `Decimal` arithmetic (28 significant digits) and round half-up to the nearest integer. The result is deterministic on every server.
+2. The value is monotone non-increasing. The first solver receives `initial_points`; from the `decay_span`-th solver onward the value is `minimum_points`.
+3. Parameters are validated at configuration time; invalid configurations are refused.
+4. The challenge's displayed current value uses the same function for the next solve. The frontend never estimates it; the server returns it.
+5. The parameters and minimum values are published in the event rules before registration opens. Any rule change affects future solves only.
+6. Each solve stores `strategy_key = logarithmic_decay`, `initial_points`, `minimum_points`, `decay_span`, `solve_count_before`, the computed value and the rule version in `scoring_context`.
+7. Retroactive revaluation is not the default. Any exceptional retroactive change creates a separate, auditable `RULE_REVALUATION` ledger entry; existing entries are never edited or deleted.
+8. Unit tests cover `solve_count_before = 0`, `1`, `decay_span - 1`, `decay_span`, `decay_span + 1`, `minimum_points = initial_points`, `decay_span = 1`, rounding boundaries and invalid parameters. The score-ledger consistency check runs before results publication.
+9. Transaction and concurrency: the solve, ledger entry, first blood and leaderboard refresh occur in one transaction; duplicate solves are stopped by the unique constraint `(challenge_id, user_id)`; an optional challenge row lock is taken by `submissions` through `challenges.lock_for_submission()`.
+
+### Hints and bonus entries
+
+Hints are free in the first release (D-06); no `HINT` ledger entry is written. The ledger schema keeps the `HINT` cause for a future approved cost model, but that path is disabled.
 
 ## 4. The score ledger
 
@@ -98,9 +72,9 @@ Every point movement is an entry. Nothing else changes a competitor's total.
 |---|---|
 | `event`, `user` | Whose score |
 | `challenge` | Nullable for event-level adjustments |
-| `entry_type` | `SOLVE`, `ADJUSTMENT`, `PENALTY`, `BONUS`, `REVERSAL` |
+| `entry_type` | `SOLVE`, `ADJUSTMENT`, `PENALTY`, `BONUS`, `REVERSAL`, `RULE_REVALUATION` |
 | `points_delta` | Positive or negative |
-| `cause` | `SOLVE`, `ADMIN_CORRECTION`, `RULE_REVALUATION`, `HINT`, `FIRST_BLOOD_BONUS` |
+| `cause` | `SOLVE`, `ADMIN_CORRECTION`, `RULE_REVALUATION` (the `HINT` cause exists in the schema but is not used in the first release because hints are free, D-06) |
 | `reason` | Required for administrative entries |
 | `actor` | Administrator, or null for system |
 | `previous_entry` | Set for corrections, forming a chain |
@@ -150,7 +124,8 @@ Requirements:
 
 - The reason is mandatory and stored verbatim.
 - Self-correction is forbidden: an administrator cannot adjust their own score.
-- Above a configured threshold, a second administrator must approve. This two-person rule is a proposal; the threshold is configuration.
+- A second authorised approval is required for adjustments exceeding 10% of the current leader's score and for any adjustment made after results have been published (D-10). The requester cannot approve their own request.
+- The adjustment requires a reason and an audit record.
 - Corrections never edit the original entry.
 - Corrections are reversible by another correction, not by deletion.
 - The affected competitor can see their own corrected history, so a correction is never silent.
@@ -232,13 +207,16 @@ A failing check blocks results publication until it is resolved or explicitly ov
 - At `CLOSED`, submissions stop. The ledger is final unless corrected with audit.
 - At `RESULTS_PUBLISHED`, a snapshot is created. It is immutable; a later correction requires a new snapshot.
 
-## Open decisions
+## Accepted decisions
 
-| ID | Topic |
-|---|---|
-| D-03 | Dynamic scoring formula, parameters, and the retroactive question |
-| D-04 | Tie-breaking rules |
-| D-06 | Whether hints cost points |
+| ID | Topic | Status |
+|---|---|---|
+| D-03 | Fixed + logarithmic dynamic scoring with frozen awards; `RULE_REVALUATION` for exceptional retroactive change | Accepted |
+| D-04 | Ranking: total points → number of solves → earlier time the final total was reached | Accepted |
+| D-06 | Free hints with configurable access limits; no point deduction in the first release | Accepted |
+| D-10 | Second approval for adjustments over 10% of the current leader's score and after publication | Accepted |
+
+No open decision applies to this module.
 
 ## Related documents
 

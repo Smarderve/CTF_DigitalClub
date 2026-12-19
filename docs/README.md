@@ -14,11 +14,11 @@ There are three kinds of statements in these documents, and they are always labe
 
 | Label | Meaning |
 |---|---|
-| **Requirement** | Confirmed by the project owner. Build it as written. |
-| **Proposed / Recommended** | A technical suggestion from this documentation. It is not approved. Confirm it before treating it as fixed. |
-| **Open decision** | Not decided. Tracked as `D-xx` in the [decision register](planning/DECISION_REGISTER.md). Do not assume an answer. |
+| **Accepted / Requirement** | Approved by the project owner (D-01 to D-15 or a confirmed requirement). Build it as written. |
+| **Technical proposal** | A developer-level implementation proposal that does not need owner approval. Adopt it unless the owner objects. |
+| **Open decision** | Not decided. Tracked as `D-xx` in the [decision register](planning/DECISION_REGISTER.md). Do not assume an answer. Currently only **D-16** (registration without a university). |
 
-When in doubt, the decision register wins.
+When in doubt, the decision register wins. On 2026-12-15 the project owner approved **D-01 to D-15**; they are `ACCEPTED`. The record is in [OWNER_DECISIONS.md](planning/OWNER_DECISIONS.md) and the finalization report is in [reviews/DECISION_FINALIZATION_REPORT.md](reviews/DECISION_FINALIZATION_REPORT.md).
 
 ## Suggested reading order
 
@@ -28,8 +28,8 @@ When in doubt, the decision register wins.
 4. [User flows](product/USER_FLOWS.md) — how people move through the product.
 5. [Competition lifecycle](product/COMPETITION_LIFECYCLE.md) — states and transitions.
 6. [System architecture](architecture/SYSTEM_ARCHITECTURE.md) — components and trust boundaries.
-7. [Architecture baseline](architecture/ARCHITECTURE_BASELINE.md) — the main technical entry point: what is confirmed, what is recommended pending approval, what is deferred.
-8. [Owner decisions](planning/OWNER_DECISIONS.md) — the open questions that need the project owner, before assuming any answer.
+7. [Architecture baseline](architecture/ARCHITECTURE_BASELINE.md) — the main technical entry point: the approved architecture, accepted decisions and deferred items.
+8. [Owner decisions](planning/OWNER_DECISIONS.md) — the accepted decisions D-01 to D-15 and the one open question D-16.
 9. Then the module documents for the area you will work on.
 
 ## Document map
@@ -48,7 +48,7 @@ When in doubt, the decision register wins.
 
 | Document | Purpose |
 |---|---|
-| [ARCHITECTURE_BASELINE.md](architecture/ARCHITECTURE_BASELINE.md) | Main technical entry point: confirmed, recommended-pending and deferred items |
+| [ARCHITECTURE_BASELINE.md](architecture/ARCHITECTURE_BASELINE.md) | Main technical entry point: accepted decisions, confirmed requirements and deferred items |
 | [SYSTEM_ARCHITECTURE.md](architecture/SYSTEM_ARCHITECTURE.md) | Components, data flow, trust boundaries, optional infrastructure |
 | [FRONTEND_ARCHITECTURE.md](architecture/FRONTEND_ARCHITECTURE.md) | React application structure, routing, state, API client, UI states |
 | [BACKEND_ARCHITECTURE.md](architecture/BACKEND_ARCHITECTURE.md) | Django applications, layering, service boundaries, transactions |
@@ -94,11 +94,11 @@ When in doubt, the decision register wins.
 |---|---|
 | [ROADMAP.md](planning/ROADMAP.md) | Milestones and outcomes |
 | [IMPLEMENTATION_PHASES.md](planning/IMPLEMENTATION_PHASES.md) | Ordered phases with entry and exit criteria |
-| [DECISION_REGISTER.md](planning/DECISION_REGISTER.md) | Every open and confirmed decision |
+| [DECISION_REGISTER.md](planning/DECISION_REGISTER.md) | Every confirmed requirement, accepted decision (D-01 to D-15) and open decision (D-16) |
 | [KNOWN_RISKS.md](planning/KNOWN_RISKS.md) | Risks, impact, mitigation, owner |
 | [ARCHITECTURE_REVIEW.md](planning/ARCHITECTURE_REVIEW.md) | Task 03 critical review: findings, fixes, workflow validation |
-| [OWNER_DECISIONS.md](planning/OWNER_DECISIONS.md) | Every open decision for the project owner, grouped by type |
-| [IMPLEMENTATION_READINESS.md](planning/IMPLEMENTATION_READINESS.md) | Readiness status per area (Ready / conditions / Blocked / Deferred) |
+| [OWNER_DECISIONS.md](planning/OWNER_DECISIONS.md) | Accepted decision record D-01 to D-15 and the open matter D-16 |
+| [IMPLEMENTATION_READINESS.md](planning/IMPLEMENTATION_READINESS.md) | Readiness status per area and phase, with remaining engineering/external prerequisites |
 | [ARCHITECTURE_RISK_ASSESSMENT.md](planning/ARCHITECTURE_RISK_ASSESSMENT.md) | Architecture risk register `AR-xx` with mitigations and owner gates |
 
 ### References
@@ -148,27 +148,27 @@ Detailed design documents produced after the foundation set. Read them with the 
 
 ### Architecture decision records
 
-Statuses: `Accepted`, `Proposed`, `Pending approval`, `Rejected`, `Superseded`. A pending recommendation is never an approved decision.
+Statuses: `Accepted`, `Proposed`, `Rejected`, `Superseded`. All ADRs below are `Accepted` following the owner's approval of D-01 to D-15 on 2026-12-15.
 
 | ADR | Title | Status |
 |---|---|---|
 | [ADR-001](decisions/ADR-001-BACKEND-ARCHITECTURE.md) | Backend architecture: modular monolith | Accepted |
-| [ADR-002](decisions/ADR-002-CTF-ENGINE.md) | CTF engine: custom Django vs CTFd | Pending approval (D-01) |
-| [ADR-003](decisions/ADR-003-AUTHENTICATION.md) | Authentication method | Pending approval (D-02) |
-| [ADR-004](decisions/ADR-004-DATABASE-DESIGN.md) | Database design strategy | Accepted (PostgreSQL) / Proposed (schema) |
-| [ADR-005](decisions/ADR-005-SCORING-ARCHITECTURE.md) | Scoring architecture | Accepted (requirements) / Proposed (strategy design) |
-| [ADR-006](decisions/ADR-006-DYNAMIC-SCORING.md) | Dynamic scoring formula | Pending approval (D-03) |
-| [ADR-007](decisions/ADR-007-REALTIME-UPDATES.md) | Real-time update strategy | Pending approval (D-08) |
-| [ADR-008](decisions/ADR-008-FILE-STORAGE.md) | File storage and secure delivery | Proposed |
-| [ADR-009](decisions/ADR-009-CHALLENGE-ISOLATION.md) | Challenge isolation integration | Pending approval (D-09) |
-| [ADR-010](decisions/ADR-010-ADMIN-PERMISSIONS.md) | Administrative permission model | Pending approval (D-10) |
+| [ADR-002](decisions/ADR-002-CTF-ENGINE.md) | CTF engine: custom Django vs CTFd | Accepted (D-01) |
+| [ADR-003](decisions/ADR-003-AUTHENTICATION.md) | Authentication method | Accepted (D-02) |
+| [ADR-004](decisions/ADR-004-DATABASE-DESIGN.md) | Database design strategy | Accepted (D-04, D-05, D-07, D-10, D-12, D-13, D-15) |
+| [ADR-005](decisions/ADR-005-SCORING-ARCHITECTURE.md) | Scoring architecture | Accepted (D-03, D-06) |
+| [ADR-006](decisions/ADR-006-DYNAMIC-SCORING.md) | Dynamic scoring formula | Accepted (D-03) |
+| [ADR-007](decisions/ADR-007-REALTIME-UPDATES.md) | Real-time update strategy | Accepted (D-08) |
+| [ADR-008](decisions/ADR-008-FILE-STORAGE.md) | File storage and secure delivery | Accepted (D-05, D-12, D-15) |
+| [ADR-009](decisions/ADR-009-CHALLENGE-ISOLATION.md) | Challenge isolation integration | Accepted (D-09) |
+| [ADR-010](decisions/ADR-010-ADMIN-PERMISSIONS.md) | Administrative permission model | Accepted (D-10) |
 
 ## Maintenance rules
 
 - Keep one fact in one document. Link instead of copying.
 - If you change a rule, change it everywhere. Use the search terms listed in the [consistency checklist](README.md#consistency-checklist).
 - Update the [decision register](planning/DECISION_REGISTER.md) when a decision is made or opened.
-- Record technical decisions and changes to them as ADRs in [docs/decisions/](decisions/). Never change an ADR status to `Accepted` without the owner's confirmation.
+- Record technical decisions and changes to them as ADRs in [docs/decisions/](decisions/). Change an ADR status to `Accepted` only with the owner's confirmation, and record the decision ID in the ADR and the decision register.
 - Do not describe planned behaviour as implemented behaviour.
 
 ## Consistency checklist
@@ -184,8 +184,20 @@ Before you finish a documentation change, verify these terms agree across all fi
 | API base | `/api/v1/` |
 | Backend applications | `accounts`, `events`, `universities`, `registrations`, `challenges`, `submissions`, `scoring`, `leaderboard`, `administration`, `audit` |
 | Password hashing | Argon2id |
-| Authentication scheme | Session cookie (preferred, **pending approval**) |
-| Scoring | Hybrid fixed and dynamic. Dynamic formula **pending**. |
+| Authentication scheme | Django server-side sessions with CSRF protection; MFA mandatory for every administrator (D-02) |
+| Scoring | Hybrid fixed + logarithmic dynamic with frozen awards (D-03); formula in ADR-006 / SCORING_AND_FIRST_BLOOD §3 |
+| Tie-break | Total points → number of solves → earlier time final total was reached (D-04) |
+| Registration fields | Competitor: full name, email, password, university, student ID/registration number, consent; Guest: full name, email, password, university, consent; no college/faculty, department, year, programme or phone by default (D-05); document only if the event requires it |
+| Hints | Free; configurable per-challenge access limits; guests refused; no point deduction (D-06) |
+| Registration expiry | 72-hour review window, automatic expiry, release rules, 48-hour audited extension (D-07) |
+| Real-time transport | API polling: competitor ~5 s, guest ~10 s, hidden tab ~30 s, backoff (D-08) |
+| Live challenges | Static challenges only in the first release; live targets deferred (D-09) |
+| Admin roles | 20 permission codes; eight role bundles; only Super Administrators grant/revoke roles; `audit.read` for Super Administrator and Auditor only; second approval above 10% of the current leader's score or after publication (D-10) |
+| Ticket reissue | Revoke-first; `replacement_of_id`; checked-in ticket correction needs Super Administrator authorization, reason, second approver, full audit (D-11) |
+| Attachment retention | Competitors only in `ACTIVE`/`FROZEN`; removed at `ARCHIVED`; sanitized exports only (D-12) |
+| Public leaderboard | Display name + university; genuine public-listing opt-out; public ranks over listed competitors only (D-13) |
+| Scoreboard freeze | Optional per event, default OFF; hides live board/feed from competitors and guests; submissions and scoring continue (D-14) |
+| Retention | Documents 14 days after event unless dispute open; registration identity data event + 1 year; attempts and check-in records event + 90 days; audit event + 1 year minimum; truncated IP logs 30 days; results/ledger retained, identifiers anonymized (D-15) |
 | Competition states | `DRAFT`, `SCHEDULED`, `REGISTRATION_OPEN`, `REGISTRATION_CLOSED`, `ACTIVE`, `FROZEN`, `CLOSED`, `RESULTS_PUBLISHED`, `ARCHIVED` |
 | Registration states | `DRAFT`, `SUBMITTED`, `SLOT_RESERVED`, `UNDER_REVIEW`, `APPROVED`, `REJECTED`, `CANCELLED`, `EXPIRED` |
 | Ticket states | Stored lifecycle: `ISSUED`, `VALID`, `CHECKED_IN`, `REVOKED`. `INVALID` is only a validation result, never a stored ticket status. |

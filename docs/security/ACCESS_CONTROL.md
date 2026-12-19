@@ -100,13 +100,13 @@ State guards live in the service layer so that every caller gets them.
 | Separation of duties | Reading identity documents, deciding registrations and adjusting scores are distinct permissions |
 | Flag access | `challenge.flag` is separate from `challenge.manage` |
 | Self-action | An administrator cannot decide their own registration or adjust their own score |
-| Two-person rule | Score corrections above a threshold require a second approver (proposed; threshold is configuration) |
+| Two-person rule | A second authorised approval is required for score adjustments exceeding 10% of the current leader's score and for any adjustment after results publication; the requester cannot approve their own request (D-10 accepted) |
 | Scoped grants | A permission may be granted for one event only |
 | Immediate effect | Revocation applies on the next request, not at next login |
 | No escalation | A user cannot grant themselves a permission; `admin.manage` cannot be self-granted |
 | Framework admin | Restricted to trusted staff, MFA required, not the primary administrative surface |
 
-Final role boundaries: **D-10**.
+Role bundles (D-10 accepted): Super Administrator, Competition Manager, Registration Verifier, Registration Approver, Challenge Manager, Scoring Administrator, Venue Check-in Operator, Auditor. Permission codes are the enforcement unit; only Super Administrators grant or revoke roles; `audit.read` is restricted to Super Administrator and Auditor; MFA is mandatory for every administrator. Full mapping: [USER_ROLES_AND_PERMISSIONS.md](../product/USER_ROLES_AND_PERMISSIONS.md) §5.2.
 
 ## 8. Guest isolation — the explicit contract
 
@@ -124,7 +124,7 @@ This is the most likely place for a regression, so it is written as a testable c
 - `GET /challenges/{slug}` returning any of: `description`, `hints`, `attachments`, `flag`, `expected_answer`, `solution`, `writeup`.
 - `GET /challenges/{slug}/attachments/{id}` — refuse.
 - `GET /challenges/{slug}/hints` — refuse.
-- `POST /challenges/{slug}/hints/{id}/unlock` — refuse.
+- `POST /challenges/{slug}/hints/{id}/access` (or unlock) — refuse; guests never access hints (D-06).
 - `POST /submissions/` — refuse.
 - Any `/admin/*` route — refuse.
 - Any other user's registration, submissions, score history or ticket — refuse.

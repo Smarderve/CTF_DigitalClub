@@ -38,6 +38,7 @@ def _event_payload(event: Event | None) -> dict | None:
         "ends_at": event.ends_at.isoformat() if event.ends_at else None,
         "registration_open": event.registration_window_open(),
         "registration_message": event.registration_window_reason(),
+        "scoreboard_freeze_enabled": event.scoreboard_freeze_enabled,
     }
 
 
@@ -112,6 +113,199 @@ def public_competition_payload(event_slug: str | None = None) -> dict:
     }
 
 
+def _competition_status(event: Event | None, now) -> str:
+    if event and event.state in (Event.State.ACTIVE, Event.State.FROZEN):
+        return "ACTIVE"
+    if event and event.state == Event.State.COMPLETED:
+        return "COMPLETED"
+    if event and event.starts_at and event.starts_at > now:
+        return "UPCOMING"
+    return "NOT_STARTED"
+
+
+def _competition_entry(user: User, registration: Registration) -> dict:
+    event = registration.event
+    approved = bool(
+        registration.status == RegistrationStatus.APPROVED
+        and user.account_status == User.AccountStatus.ACTIVE
+    )
+    now = timezone.now()
+    active = event.state in (Event.State.ACTIVE, Event.State.FROZEN)
+    return {
+        "event": _event_payload(event),
+        "registration": _registration_payload(registration),
+        "approved": approved,
+        "competition_status": _competition_status(event, now),
+        "competition_active": active,
+        "countdown_target": (
+            event.starts_at.isoformat()
+            if event.starts_at and event.starts_at > now and not active
+            else None
+        ),
+        "workspace_url": f"/events/{event.slug}/workspace",
+    }
+
+
+def workspace_payload(user: User, slug: str) -> dict:
+    from apps.announcements.models import Announcement
+    from apps.announcements import services as announcement_services
+    from apps.challenges.models import Challenge
+    from apps.registrations.models import Registration as RegistrationModel
+    from apps.scoring import services as scoring_services
+    from apps.submissions.models import Solve
+    from apps.submissions import services as submission_services
+
+    event = Event.objects.filter(slug=slug).exclude(state=Event.State.DRAFT).first()
+    if event is None:
+        from common.exceptions import ApiError
+
+        raise ApiError("NOT_FOUND", "Event not found.", 404)
+    registration = (
+        RegistrationModel.objects.filter(event=event, user=user)
+        .select_related("event", "university")
+        .order_by("-submitted_at", "-id")
+        .first()
+    )
+    role = participant_role(user)
+    approved = bool(
+        registration is not None
+        and registration.status == RegistrationStatus.APPROVED
+        and user.account_status == User.AccountStatus.ACTIVE
+    )
+    now = timezone.now()
+    competition_active = event.state in (Event.State.ACTIVE, Event.State.FROZEN)
+    competition_status = _competition_status(event, now)
+    scoring_payload = scoring_services.public_results_payload(event)
+    standings = scoring_payload["results"]
+    my_standing = next((row for row in standings if row.get("username") == user.username), None)
+
+    challenge_items: list[dict] = []
+    challenge_metadata: list[dict] = []
+    released_total = 0
+    if event.state in (Event.State.ACTIVE, Event.State.FROZEN, Event.State.COMPLETED):
+        released_total = sum(
+            1
+            for challenge in Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED)
+            if challenge.is_released
+        )
+        challenge_metadata = [
+            {
+                "id": challenge.pk,
+                "title": challenge.title,
+                "category": challenge.category,
+                "difficulty": challenge.difficulty,
+            }
+            for challenge in Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED)
+            if challenge.is_released
+        ]
+
+    if role == "GUEST":
+        challenge_available = False
+        if approved:
+            challenge_message = "Guest accounts can view released challenge metadata only. Challenge details and flag submission need an approved Challenger registration."
+        else:
+            challenge_message = "Challenge metadata becomes available after your Guest registration is approved."
+        if not approved:
+            challenge_metadata = []
+    elif not approved:
+        challenge_available = False
+        challenge_metadata = []
+        if registration is None:
+            challenge_message = "Join this competition and receive approval to access challenges."
+        elif registration.status == RegistrationStatus.REJECTED:
+            challenge_message = "Your application was not approved. Challenges are not available for this registration."
+        elif registration.status in (RegistrationStatus.CANCELLED, RegistrationStatus.EXPIRED):
+            challenge_message = "This registration is no longer active. Challenges are not available."
+        else:
+            challenge_message = "Challenges become available after your registration is approved."
+    elif not competition_active:
+        challenge_available = False
+        challenge_message = (
+            "The challenges will become available when the competition begins."
+            if event.state not in (Event.State.COMPLETED, Event.State.ARCHIVED)
+            else "The competition has ended. Challenges are closed."
+        )
+    else:
+        from apps.challenges import services as challenge_services
+
+        _, released = challenge_services.released_challenges_for_user(user, event=event)
+        challenge_items = [
+            challenge_services.competitor_challenge_payload(challenge, user) for challenge in released
+        ]
+        challenge_available = True
+        challenge_message = "Challenges are now available."
+
+    progress = None
+    submission_history: list[dict] = []
+    if approved and role == "CHALLENGER":
+        solve_count = Solve.objects.filter(event=event, user=user).count()
+        progress = {
+            "released_challenges": released_total,
+            "solved_challenges": solve_count,
+            "total_score": scoring_services.ledger_total(event.pk, user.pk),
+        }
+        submission_history = [
+            submission_services.submission_payload(item)
+            for item in submission_services.my_submission_history(user, event=event)[:100]
+        ]
+
+    announcements = [
+        announcement_services.announcement_payload(item)
+        for item in announcement_services.visible_announcements(event, user)
+        if item.status == Announcement.Status.PUBLISHED
+    ]
+
+    workspace_message = (
+        "Compete, submit flags and track your progress."
+        if approved and role == "CHALLENGER" and competition_active
+        else "Your competition workspace is ready."
+        if approved
+        else "This workspace opens after your registration is approved."
+    )
+    return {
+        "event": _event_payload(event),
+        "role": role,
+        "username": user.username,
+        "workspace_access": approved,
+        "workspace_message": workspace_message,
+        "registration": _registration_payload(registration),
+        "approved": approved,
+        "competition_status": competition_status,
+        "competition_active": competition_active,
+        "countdown_target": (
+            event.starts_at.isoformat()
+            if event.starts_at and event.starts_at > now and not competition_active
+            else None
+        ),
+        "challenges": {
+            "available": challenge_available,
+            "message": challenge_message,
+            "items": challenge_items,
+            "metadata": challenge_metadata,
+            "released_count": released_total,
+        },
+        "progress": progress,
+        "leaderboard": {
+            "results": standings,
+            "count": len(standings),
+            "frozen": scoring_payload["frozen"],
+        },
+        "activity": scoring_payload["activity"],
+        "first_bloods": scoring_payload["first_bloods"],
+        "my_standing": my_standing,
+        "submission_history": submission_history,
+        "announcements": announcements,
+        "stats": {
+            "approved_participants": RegistrationModel.objects.filter(
+                event=event,
+                status=RegistrationStatus.APPROVED,
+                user__account_status=User.AccountStatus.ACTIVE,
+            ).count(),
+            "listed_participants": len(standings),
+        },
+    }
+
+
 def _notifications_payload(user: User) -> list[dict]:
     queryset = notification_services.notifications_for_user(user)[:5]
     return [
@@ -150,14 +344,12 @@ def dashboard_payload(user: User) -> dict:
         if starts_at and starts_at > now and not competition_active
         else None
     )
-    if competition_active:
-        competition_status = "ACTIVE"
-    elif event and event.state == Event.State.COMPLETED:
-        competition_status = "COMPLETED"
-    elif starts_at and starts_at > now:
-        competition_status = "UPCOMING"
-    else:
-        competition_status = "NOT_STARTED"
+    competition_status = _competition_status(event, now)
+    registrations = list(
+        Registration.objects.filter(user=user)
+        .select_related("event", "university")
+        .order_by("-submitted_at", "-id")
+    )
 
     onboarding_field = (
         "onboarding_guest_completed_at"
@@ -183,6 +375,7 @@ def dashboard_payload(user: User) -> dict:
         ),
         "event": _event_payload(event),
         "registration": _registration_payload(registration),
+        "competitions": [_competition_entry(user, item) for item in registrations],
         "approved": approved,
         "competition_status": competition_status,
         "competition_active": competition_active,
@@ -240,16 +433,21 @@ def dashboard_payload(user: User) -> dict:
         dashboard_message = "Compete, submit flags and track your progress."
     challenge_items = []
     solve_history = []
-    if challenges_available:
-        from apps.challenges import services as challenge_services
+    if approved and event is not None and role == "CHALLENGER":
         from apps.submissions import services as submission_services
 
+        solve_history = [
+            submission_services.submission_payload(item)
+            for item in submission_services.my_submission_history(user, event=event)[:20]
+        ]
+    if challenges_available and event is not None:
+        from apps.challenges import services as challenge_services
+
         try:
-            _, released = challenge_services.released_challenges_for_user(user)
+            _, released = challenge_services.released_challenges_for_user(user, event=event)
             challenge_items = [challenge_services.competitor_challenge_payload(item, user) for item in released]
         except Exception:
             challenge_items = []
-        solve_history = [submission_services.submission_payload(item) for item in submission_services.my_submission_history(user)[:20]]
     base.update(
         {
             "dashboard_message": dashboard_message,
