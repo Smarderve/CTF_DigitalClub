@@ -4,20 +4,26 @@ import { api, ApiError, fieldErrors } from "../api/client";
 import type { EventRegistrationOptions, UsernameAvailability } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { AuthLayout, FieldError } from "../components/Layout";
-import { PASSWORD_HINT, validatePasswordClient } from "../passwordValidation";
+import { validatePasswordClient } from "../passwordValidation";
 
 type Audience = "COMPETITOR" | "GUEST";
-type Step = 1 | 2 | 3 | 4;
-
-const STEPS: Array<{ id: Step; title: string; hint: string }> = [
-  { id: 1, title: "Personal information", hint: "Name and username" },
-  { id: 2, title: "Contact and security", hint: "Email, phone and password" },
-  { id: 3, title: "University", hint: "Choose your institution" },
-  { id: 4, title: "Participation", hint: "Attendee or competitor" },
-];
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^\+?[0-9][0-9\s().-]{6,24}$/;
+
+const FIELD_IDS: Record<string, string> = {
+  first_name: "first_name",
+  last_name: "last_name",
+  username: "username",
+  email: "register_email",
+  phone_number: "phone_number",
+  password: "password",
+  password_confirm: "password_confirm",
+  university: "university",
+  other_university: "other_university",
+  audience: "audience_competitor",
+  consent: "consent",
+};
 
 function remainingLabel(remaining: number | null, unlimited: boolean) {
   if (unlimited || remaining === null) return "Unlimited places";
@@ -25,10 +31,18 @@ function remainingLabel(remaining: number | null, unlimited: boolean) {
   return `${remaining} ${remaining === 1 ? "place" : "places"} remaining`;
 }
 
+function focusFirstError(fields: Record<string, string>) {
+  const first = Object.keys(fields).find((key) => FIELD_IDS[key]);
+  if (!first) return;
+  const element = document.getElementById(FIELD_IDS[first]);
+  if (element instanceof HTMLElement) {
+    element.focus({ preventScroll: false });
+  }
+}
+
 export default function RegisterPage() {
   const navigate = useNavigate();
   const { signInWithSession } = useAuth();
-  const [step, setStep] = useState<Step>(1);
 
   const [options, setOptions] = useState<EventRegistrationOptions | null>(null);
   const [optionsLoading, setOptionsLoading] = useState(true);
@@ -41,6 +55,7 @@ export default function RegisterPage() {
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [universityChoice, setUniversityChoice] = useState("");
   const [otherUniversity, setOtherUniversity] = useState("");
   const [audience, setAudience] = useState<Audience | null>(null);
@@ -100,9 +115,10 @@ export default function RegisterPage() {
 
   const selectedCollege = useMemo(() => {
     if (!options || universityChoice === "" || universityChoice === "other") return null;
-    return options.universities.find((item) => String(item.university.id) === universityChoice) ?? null;
+    return (options.universities ?? []).find((item) => String(item.university.id) === universityChoice) ?? null;
   }, [options, universityChoice]);
 
+  const universityOptions = options?.universities ?? [];
   const otherSelected = universityChoice === "other";
   const registrationOpen = Boolean(options?.event?.registration_open);
 
@@ -116,57 +132,59 @@ export default function RegisterPage() {
     setErrors((current) => ({ ...current, [field]: [] }));
   }
 
-  function validateCurrentStep(): boolean {
+  function validateForm(): Record<string, string> {
     const next: Record<string, string> = {};
-    if (step === 1) {
-      if (!firstName.trim()) next.first_name = "Enter your first name.";
-      if (!lastName.trim()) next.last_name = "Enter your last name.";
-      const cleaned = username.trim().replace(/^@/, "").toLowerCase();
-      if (!cleaned) next.username = "Enter a username.";
-      else if (!/^[a-z0-9_]{3,30}$/.test(cleaned)) next.username = "Use 3 to 30 letters, numbers or underscores.";
-      else if (usernameState && usernameState.username === cleaned && !usernameState.available) {
-        next.username = usernameState.message || "Username is already taken.";
-      }
+
+    if (!firstName.trim()) next.first_name = "Enter your first name.";
+    if (!lastName.trim()) next.last_name = "Enter your last name.";
+
+    const cleaned = username.trim().replace(/^@/, "").toLowerCase();
+    if (!cleaned) next.username = "Enter a username.";
+    else if (!/^[a-z0-9_]{3,30}$/.test(cleaned)) next.username = "Use 3 to 30 letters, numbers or underscores.";
+    else if (usernameState && usernameState.username === cleaned && !usernameState.available) {
+      next.username = usernameState.message || "Username is already taken.";
     }
-    if (step === 2) {
-      if (!EMAIL_RE.test(email.trim())) next.email = "Enter a valid email address.";
-      const phone = phoneNumber.trim();
-      const digits = phone.replace(/\D/g, "");
-      if (!PHONE_RE.test(phone) || digits.length < 7 || digits.length > 15) {
-        next.phone_number = "Enter a valid phone number with country code.";
-      }
-      const passwordErrors = validatePasswordClient(password);
-      if (passwordErrors.length > 0) next.password = passwordErrors.join(" ");
-      if (password !== passwordConfirm) next.password_confirm = "The passwords do not match.";
+
+    if (!EMAIL_RE.test(email.trim())) next.email = "Enter a valid email address.";
+    const phone = phoneNumber.trim();
+    const digits = phone.replace(/\D/g, "");
+    if (!PHONE_RE.test(phone) || digits.length < 7 || digits.length > 15) {
+      next.phone_number = "Enter a valid phone number with country code.";
     }
-    if (step === 3) {
-      if (!universityChoice) next.university = "Choose your university.";
-      else if (universityChoice === "other" && !otherUniversity.trim()) {
-        next.other_university = "Enter the name of your university.";
-      } else if (otherUniversity.trim().length > 150) {
-        next.other_university = "Enter the university name (150 characters or fewer).";
-      }
+
+    const passwordErrors = validatePasswordClient(password);
+    if (passwordErrors.length > 0) next.password = passwordErrors.join(" ");
+    if (password !== passwordConfirm) next.password_confirm = "The passwords do not match.";
+
+    if (!universityChoice) next.university = "Choose your university.";
+    else if (universityChoice === "other" && !otherUniversity.trim()) {
+      next.other_university = "Enter the name of your university.";
+    } else if (otherUniversity.trim().length > 150) {
+      next.other_university = "Enter the university name (150 characters or fewer).";
     }
-    if (step === 4) {
-      if (!audience) next.audience = "Choose Attendee or Competitor.";
-      if (!consent) next.consent = "You must accept the privacy notice and consent to register.";
-      if (options && !registrationOpen) next.registration = options.event?.registration_message || "Registration is not open.";
-      if (audience && selectedCollege) {
-        const option = audience === "COMPETITOR" ? selectedCollege.challenger : selectedCollege.guest;
-        if (!option.available) next.audience = option.reason || "This participation type is not available for your university.";
-      }
+
+    if (!audience) next.audience = "Choose Attendee or Competitor.";
+    if (!consent) next.consent = "You must accept the privacy notice and consent to register.";
+    if (options && !registrationOpen) {
+      next.registration = options.event?.registration_message || "Registration is not open.";
     }
-    setLocalErrors(next);
-    return Object.keys(next).length === 0;
+    if (audience && selectedCollege) {
+      const option = audience === "COMPETITOR" ? selectedCollege.challenger : selectedCollege.guest;
+      if (!option.available) next.audience = option.reason || "This participation type is not available for your university.";
+    }
+
+    return next;
   }
 
-  async function goNext() {
+  async function submitRegistration() {
     setError(null);
-    if (!validateCurrentStep()) return;
-    if (step < 4) {
-      setStep((step + 1) as Step);
+    const next = validateForm();
+    setLocalErrors(next);
+    if (Object.keys(next).length > 0) {
+      focusFirstError(next);
       return;
     }
+
     setSubmitting(true);
     setErrors({});
     try {
@@ -208,9 +226,9 @@ export default function RegisterPage() {
             message: "Username is already taken.",
             suggestions: suggestions ?? [],
           });
-          setStep(1);
+          document.getElementById("username")?.focus();
         }
-        if (err.code === "EMAIL_ACCOUNT_EXISTS") setStep(2);
+        if (err.code === "EMAIL_ACCOUNT_EXISTS") document.getElementById("register_email")?.focus();
         if (["COMPETITION_NOT_CONFIGURED", "REGISTRATION_NOT_OPEN"].includes(err.code)) await loadOptions();
       } else {
         setError("Registration could not be completed. Try again.");
@@ -222,33 +240,18 @@ export default function RegisterPage() {
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    void goNext();
+    void submitRegistration();
   }
 
-  return (
-    <AuthLayout wide title="Create account" intro="Register for the KIUT Cyber Competition.">
-      <form className="form-panel form-panel-wide" onSubmit={handleSubmit} noValidate>
-        <div className="form-head form-head-compact">
-          <p className="form-switch">
-            Already have an account? <Link to="/login">Sign in</Link>.
-          </p>
-        </div>
+  const submitDisabled = submitting || optionsLoading || optionsError !== null || Boolean(options && !registrationOpen);
 
-        <ol className="wizard-steps" aria-label="Registration steps">
-          {STEPS.map((item) => (
-            <li
-              key={item.id}
-              className={step === item.id ? "active" : step > item.id ? "complete" : undefined}
-              aria-current={step === item.id ? "step" : undefined}
-            >
-              <span className="step-number">{item.id}</span>
-              <span>
-                <strong>{item.title}</strong>
-                <small>{item.hint}</small>
-              </span>
-            </li>
-          ))}
-        </ol>
+  return (
+    <AuthLayout wide title="Create account">
+      <form className="ctf-form ctf-register" onSubmit={handleSubmit} noValidate>
+        <div className="ctf-auth-switch">
+          <span>Already have an account?</span>
+          <Link to="/login">Sign in</Link>
+        </div>
 
         {error && (
           <div className="alert alert-error" role="alert">
@@ -256,49 +259,57 @@ export default function RegisterPage() {
           </div>
         )}
         {errors.non_field_errors && <FieldError messages={errors.non_field_errors} />}
+        {options && !registrationOpen && (
+          <div className="alert alert-error" role="alert">
+            {options.event?.registration_message || "Registration is not open."}
+          </div>
+        )}
 
-        {step === 1 && (
-          <>
-            <div className="field-row">
-              <div className="field">
-                <label htmlFor="first_name">First name</label>
-                <input
-                  id="first_name"
-                  name="first_name"
-                  autoComplete="given-name"
-                  required
-                  maxLength={150}
-                  value={firstName}
-                  onChange={(e) => {
-                    setFirstName(e.target.value);
-                    clearFieldError("first_name");
-                  }}
-                  aria-invalid={Boolean(localErrors.first_name || errors.first_name)}
-                />
-                <FieldError messages={localErrors.first_name ? [localErrors.first_name] : errors.first_name} />
-              </div>
-              <div className="field">
-                <label htmlFor="last_name">Last name</label>
-                <input
-                  id="last_name"
-                  name="last_name"
-                  autoComplete="family-name"
-                  required
-                  maxLength={150}
-                  value={lastName}
-                  onChange={(e) => {
-                    setLastName(e.target.value);
-                    clearFieldError("last_name");
-                  }}
-                  aria-invalid={Boolean(localErrors.last_name || errors.last_name)}
-                />
-                <FieldError messages={localErrors.last_name ? [localErrors.last_name] : errors.last_name} />
-              </div>
+        <fieldset className="ctf-group">
+          <legend>Personal details</legend>
+          <div className="ctf-grid three">
+            <div className="ctf-field">
+              <label htmlFor="first_name">First name</label>
+              <input
+                id="first_name"
+                name="first_name"
+                autoComplete="given-name"
+                required
+                maxLength={150}
+                value={firstName}
+                onChange={(e) => {
+                  setFirstName(e.target.value);
+                  clearFieldError("first_name");
+                }}
+                aria-invalid={Boolean(localErrors.first_name || errors.first_name?.length)}
+              />
+              <FieldError messages={localErrors.first_name ? [localErrors.first_name] : errors.first_name} />
             </div>
-            <div className="field">
+
+            <div className="ctf-field">
+              <label htmlFor="last_name">Last name</label>
+              <input
+                id="last_name"
+                name="last_name"
+                autoComplete="family-name"
+                required
+                maxLength={150}
+                value={lastName}
+                onChange={(e) => {
+                  setLastName(e.target.value);
+                  clearFieldError("last_name");
+                }}
+                aria-invalid={Boolean(localErrors.last_name || errors.last_name?.length)}
+              />
+              <FieldError messages={localErrors.last_name ? [localErrors.last_name] : errors.last_name} />
+            </div>
+
+            <div className="ctf-field">
               <label htmlFor="username">Username</label>
               <div className="username-check">
-                <span className="input-prefix" aria-hidden="true">@</span>
+                <span className="input-prefix" aria-hidden="true">
+                  @
+                </span>
                 <input
                   id="username"
                   name="username"
@@ -313,15 +324,17 @@ export default function RegisterPage() {
                     setUsername(e.target.value);
                     clearFieldError("username");
                   }}
-                  aria-invalid={Boolean(localErrors.username || errors.username || (usernameState && !usernameState.available))}
+                  aria-invalid={Boolean(
+                    localErrors.username || errors.username?.length || (usernameState && !usernameState.available),
+                  )}
                 />
               </div>
-              <p className="hint">3 to 30 letters, numbers or underscores. This is your public competition identity.</p>
-              {usernameChecking && <p className="hint">Checking username…</p>}
-              {!usernameChecking && usernameState && (
+              {usernameChecking ? (
+                <p className="hint">Checking…</p>
+              ) : usernameState ? (
                 <div aria-live="polite">
                   {usernameState.available ? (
-                    <p className="field-success">Username is available.</p>
+                    <p className="field-success">Available.</p>
                   ) : (
                     <>
                       <p className="field-error">{usernameState.message || "Username is already taken."}</p>
@@ -342,15 +355,16 @@ export default function RegisterPage() {
                     </>
                   )}
                 </div>
-              )}
+              ) : null}
               <FieldError messages={localErrors.username ? [localErrors.username] : errors.username} />
             </div>
-          </>
-        )}
+          </div>
+        </fieldset>
 
-        {step === 2 && (
-          <>
-            <div className="field">
+        <fieldset className="ctf-group">
+          <legend>Contact and security</legend>
+          <div className="ctf-grid two">
+            <div className="ctf-field">
               <label htmlFor="register_email">Email address</label>
               <input
                 id="register_email"
@@ -364,11 +378,12 @@ export default function RegisterPage() {
                   setEmail(e.target.value);
                   clearFieldError("email");
                 }}
-                aria-invalid={Boolean(localErrors.email || errors.email)}
+                aria-invalid={Boolean(localErrors.email || errors.email?.length)}
               />
               <FieldError messages={localErrors.email ? [localErrors.email] : errors.email} />
             </div>
-            <div className="field">
+
+            <div className="ctf-field">
               <label htmlFor="phone_number">Phone number</label>
               <input
                 id="phone_number"
@@ -383,17 +398,18 @@ export default function RegisterPage() {
                   setPhoneNumber(e.target.value);
                   clearFieldError("phone_number");
                 }}
-                aria-invalid={Boolean(localErrors.phone_number || errors.phone_number)}
+                aria-invalid={Boolean(localErrors.phone_number || errors.phone_number?.length)}
               />
               <FieldError messages={localErrors.phone_number ? [localErrors.phone_number] : errors.phone_number} />
             </div>
-            <div className="field-row">
-              <div className="field">
-                <label htmlFor="password">Password</label>
+
+            <div className="ctf-field">
+              <label htmlFor="password">Password</label>
+              <div className="ctf-password">
                 <input
                   id="password"
                   name="password"
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   autoComplete="new-password"
                   required
                   minLength={8}
@@ -402,47 +418,47 @@ export default function RegisterPage() {
                     setPassword(e.target.value);
                     clearFieldError("password");
                   }}
-                  aria-invalid={Boolean(localErrors.password || errors.password)}
+                  aria-invalid={Boolean(localErrors.password || errors.password?.length)}
                 />
-                <p className="hint">{PASSWORD_HINT}</p>
-                <FieldError messages={localErrors.password ? [localErrors.password] : errors.password} />
-              </div>
-              <div className="field">
-                <label htmlFor="password_confirm">Confirm password</label>
-                <input
-                  id="password_confirm"
-                  name="password_confirm"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  value={passwordConfirm}
-                  onChange={(e) => {
-                    setPasswordConfirm(e.target.value);
-                    clearFieldError("password_confirm");
-                  }}
-                  aria-invalid={Boolean(localErrors.password_confirm || errors.password_confirm)}
-                />
-                <FieldError
-                  messages={localErrors.password_confirm ? [localErrors.password_confirm] : errors.password_confirm}
-                />
-              </div>
-            </div>
-          </>
-        )}
-
-        {step === 3 && (
-          <>
-            {optionsError && (
-              <div className="alert alert-error alert-retry" role="alert">
-                <span>{optionsError}</span>
-                <button type="button" className="button button-secondary button-small" onClick={() => void loadOptions()}>
-                  Try again
+                <button
+                  type="button"
+                  className="ctf-password-toggle"
+                  onClick={() => setShowPassword((value) => !value)}
+                  aria-label={showPassword ? "Hide passwords" : "Show passwords"}
+                >
+                  {showPassword ? "Hide" : "Show"}
                 </button>
               </div>
-            )}
-            {optionsLoading && <p className="muted">Loading universities…</p>}
-            <div className="field">
+              <FieldError messages={localErrors.password ? [localErrors.password] : errors.password} />
+            </div>
+
+            <div className="ctf-field">
+              <label htmlFor="password_confirm">Confirm password</label>
+              <input
+                id="password_confirm"
+                name="password_confirm"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                required
+                minLength={8}
+                value={passwordConfirm}
+                onChange={(e) => {
+                  setPasswordConfirm(e.target.value);
+                  clearFieldError("password_confirm");
+                }}
+                aria-invalid={Boolean(localErrors.password_confirm || errors.password_confirm?.length)}
+              />
+              <FieldError
+                messages={localErrors.password_confirm ? [localErrors.password_confirm] : errors.password_confirm}
+              />
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset className="ctf-group">
+          <legend>University and participation</legend>
+          <div className="ctf-grid two">
+            <div className="ctf-field ctf-span-2">
               <label htmlFor="university">University</label>
               <select
                 id="university"
@@ -455,20 +471,29 @@ export default function RegisterPage() {
                   clearFieldError("other_university");
                 }}
                 disabled={optionsLoading || optionsError !== null || !options}
-                aria-invalid={Boolean(localErrors.university || errors.university)}
+                aria-invalid={Boolean(localErrors.university || errors.university?.length)}
               >
-                <option value="">Select your university</option>
-                {options?.universities.map((item) => (
+                <option value="">{optionsLoading ? "Loading universities…" : "Select your university"}</option>
+                {universityOptions.map((item) => (
                   <option key={item.university.id} value={String(item.university.id)}>
                     {item.university.short_name} — {item.university.name}
                   </option>
                 ))}
                 <option value="other">Other — enter your university name</option>
               </select>
+              {optionsError && (
+                <div className="alert alert-error alert-retry" role="alert">
+                  <span>{optionsError}</span>
+                  <button type="button" className="button button-secondary button-small" onClick={() => void loadOptions()}>
+                    Try again
+                  </button>
+                </div>
+              )}
               <FieldError messages={localErrors.university ? [localErrors.university] : errors.university} />
             </div>
+
             {otherSelected && (
-              <div className="field">
+              <div className="ctf-field ctf-span-2 ctf-other-field">
                 <label htmlFor="other_university">University name</label>
                 <input
                   id="other_university"
@@ -481,39 +506,33 @@ export default function RegisterPage() {
                     setOtherUniversity(e.target.value);
                     clearFieldError("other_university");
                   }}
-                  aria-invalid={Boolean(localErrors.other_university || errors.other_university)}
+                  aria-invalid={Boolean(localErrors.other_university || errors.other_university?.length)}
                 />
-                <p className="hint">Your institution will be kept as entered and reviewed with your registration.</p>
                 <FieldError
                   messages={localErrors.other_university ? [localErrors.other_university] : errors.other_university}
                 />
               </div>
             )}
-          </>
-        )}
 
-        {step === 4 && (
-          <>
-            {options && !registrationOpen && (
-              <div className="alert alert-error" role="alert">
-                {options.event?.registration_message || "Registration is not open."}
-              </div>
-            )}
-            <div className="field">
-              <span className="label-text">Participation type</span>
-              <div className="participation-options" role="radiogroup" aria-label="Participation type">
+            <div className="ctf-field ctf-span-2">
+              <span className="ctf-field-label" id="participation_label">
+                Participation type
+              </span>
+              <div className="ctf-choices" role="radiogroup" aria-labelledby="participation_label">
                 <button
+                  id="audience_competitor"
                   type="button"
                   role="radio"
                   aria-checked={audience === "COMPETITOR"}
-                  className={`participation-card${audience === "COMPETITOR" ? " selected" : ""}`}
+                  className={`ctf-choice${audience === "COMPETITOR" ? " selected" : ""}`}
                   disabled={Boolean(selectedCollege && !selectedCollege.challenger.available)}
                   onClick={() => {
                     setAudience("COMPETITOR");
                     clearFieldError("audience");
                   }}
                 >
-                  <span className="participation-head">
+                  <span className="ctf-choice-top">
+                    <span className="ctf-radio" aria-hidden="true" />
                     <strong>Competitor</strong>
                     {selectedCollege && (
                       <span className={selectedCollege.challenger.available ? "status-dot available" : "status-dot full"}>
@@ -521,25 +540,27 @@ export default function RegisterPage() {
                       </span>
                     )}
                   </span>
-                  <span className="muted">Compete in the CTF, solve challenges and submit flags.</span>
                   {selectedCollege && (
-                    <span className="participation-count">
+                    <span className="ctf-choice-meta">
                       {remainingLabel(selectedCollege.challenger.remaining, selectedCollege.challenger.unlimited)}
                     </span>
                   )}
                 </button>
+
                 <button
+                  id="audience_guest"
                   type="button"
                   role="radio"
                   aria-checked={audience === "GUEST"}
-                  className={`participation-card${audience === "GUEST" ? " selected" : ""}`}
+                  className={`ctf-choice${audience === "GUEST" ? " selected" : ""}`}
                   disabled={Boolean(selectedCollege && !selectedCollege.guest.available)}
                   onClick={() => {
                     setAudience("GUEST");
                     clearFieldError("audience");
                   }}
                 >
-                  <span className="participation-head">
+                  <span className="ctf-choice-top">
+                    <span className="ctf-radio" aria-hidden="true" />
                     <strong>Attendee</strong>
                     {selectedCollege && (
                       <span className={selectedCollege.guest.available ? "status-dot available" : "status-dot full"}>
@@ -547,21 +568,21 @@ export default function RegisterPage() {
                       </span>
                     )}
                   </span>
-                  <span className="muted">Attend and follow the competition without competing.</span>
                   {selectedCollege && (
-                    <span className="participation-count">
+                    <span className="ctf-choice-meta">
                       {remainingLabel(selectedCollege.guest.remaining, selectedCollege.guest.unlimited)}
                     </span>
                   )}
                 </button>
               </div>
-              {otherSelected && (
-                <p className="hint">Places for an unlisted institution are checked when you submit.</p>
-              )}
               <FieldError messages={localErrors.audience ? [localErrors.audience] : errors.audience} />
             </div>
+          </div>
+        </fieldset>
 
-            <div className="checkbox-row">
+        <div className="ctf-register-foot">
+          <div className="ctf-consent-block">
+            <div className="ctf-consent">
               <input
                 id="consent"
                 name="consent"
@@ -571,44 +592,17 @@ export default function RegisterPage() {
                   setConsent(e.target.checked);
                   clearFieldError("consent");
                 }}
-                aria-invalid={Boolean(localErrors.consent || errors.consent)}
+                aria-invalid={Boolean(localErrors.consent || errors.consent?.length)}
               />
               <label htmlFor="consent">
                 I agree that KIUT Digital Club may store my registration details to administer this competition.
               </label>
             </div>
             <FieldError messages={localErrors.consent ? [localErrors.consent] : errors.consent} />
-          </>
-        )}
-
-        <div className="actions">
-          {step > 1 && (
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => {
-                setError(null);
-                setLocalErrors({});
-                setStep((step - 1) as Step);
-              }}
-              disabled={submitting}
-            >
-              Back
-            </button>
-          )}
-          {step < 4 ? (
-            <button
-              className="button"
-              type="submit"
-              disabled={step === 3 && (optionsLoading || optionsError !== null)}
-            >
-              Next
-            </button>
-          ) : (
-            <button className="button" type="submit" disabled={submitting || Boolean(options && !registrationOpen)}>
-              {submitting ? "Creating account…" : "Create account"}
-            </button>
-          )}
+          </div>
+          <button className="ctf-submit" type="submit" disabled={submitDisabled}>
+            {submitting ? "Creating account…" : "Create account"}
+          </button>
         </div>
       </form>
     </AuthLayout>

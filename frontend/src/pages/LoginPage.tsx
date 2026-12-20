@@ -51,11 +51,13 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthLayout
-      title="Welcome back"
-      intro="Sign in with your email address or username to continue to the competition platform."
-    >
-      <form className="form-panel dc-form" onSubmit={handleSubmit} noValidate>
+    <AuthLayout title="Welcome back">
+      <form className="ctf-form ctf-login" onSubmit={handleSubmit} noValidate>
+        <div className="ctf-auth-switch">
+          <span>New to the competition?</span>
+          <Link to="/register">Create an account</Link>
+        </div>
+
         {incoming.notice && !error && (
           <div className="alert alert-success" role="status">
             {incoming.notice}
@@ -67,10 +69,8 @@ export default function LoginPage() {
           </div>
         )}
 
-        <div className="field">
-          <label htmlFor="login_identifier">
-            Email or username <span className="req" aria-hidden="true">*</span>
-          </label>
+        <div className="ctf-field">
+          <label htmlFor="login_identifier">Email or username</label>
           <input
             id="login_identifier"
             name="identifier"
@@ -78,31 +78,28 @@ export default function LoginPage() {
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}
-            placeholder="Enter your email or username"
+            placeholder="name@example.com or username"
             required
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
           />
         </div>
 
-        <div className="field">
-          <label htmlFor="login_password">
-            Password <span className="req" aria-hidden="true">*</span>
-          </label>
-          <div className="password-field">
+        <div className="ctf-field">
+          <label htmlFor="login_password">Password</label>
+          <div className="ctf-password">
             <input
               id="login_password"
               name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
-              placeholder="Enter your password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
             <button
               type="button"
-              className="password-toggle"
+              className="ctf-password-toggle"
               onClick={() => setShowPassword((value) => !value)}
               aria-label={showPassword ? "Hide password" : "Show password"}
             >
@@ -111,17 +108,9 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <button className="button button-full button-lg" type="submit" disabled={submitting}>
-          {submitting ? "Signing in…" : "Sign In"}
+        <button className="ctf-submit ctf-submit-full" type="submit" disabled={submitting}>
+          {submitting ? "Signing in…" : "Sign in"}
         </button>
-
-        <p className="form-note">
-          Administrator accounts must complete TOTP multi-factor authentication. Failed sign-in attempts are rate
-          limited and audited.
-        </p>
-        <p className="form-switch">
-          New to the competition? <Link to="/register">Create an account</Link>
-        </p>
       </form>
     </AuthLayout>
   );

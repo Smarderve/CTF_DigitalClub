@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { ParticipantRegistration } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
-import { PageShell, TopBar } from "../components/Layout";
+import AppShell from "../components/AppShell";
 import {
   audienceLabels,
   errorMessage,
@@ -56,13 +56,10 @@ export default function MyApplicationsPage() {
   }
 
   return (
-    <>
-      <TopBar />
-      <PageShell>
-        <section className="landing-head">
+    <AppShell>
+        <header className="ctf-page-head">
           <h1>My applications</h1>
-          <p className="lead">Follow review deadlines and verification status here. A cancelled, rejected or expired application does not block a new application while registration is open.</p>
-        </section>
+        </header>
 
         {notice && (
           <div className="alert alert-success" role="status">
@@ -173,7 +170,6 @@ export default function MyApplicationsPage() {
             ))}
           </div>
         )}
-      </PageShell>
-    </>
+    </AppShell>
   );
 }

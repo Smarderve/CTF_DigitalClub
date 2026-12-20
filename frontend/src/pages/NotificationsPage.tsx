@@ -3,8 +3,8 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { NotificationItem } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
-import { PageShell, TopBar } from "../components/Layout";
-import { errorMessage, formatDateTime } from "../format";
+import AppShell from "../components/AppShell";
+import { errorMessage, formatDateTime, formatMessageTimestamps } from "../format";
 
 export default function NotificationsPage() {
   const { session } = useAuth();
@@ -62,14 +62,10 @@ export default function NotificationsPage() {
   }
 
   return (
-    <>
-      <TopBar />
-      <PageShell>
-        <section className="landing-head">
-          <p className="eyebrow">In-app notifications</p>
-          <h1>Notifications.</h1>
-          <p className="lead">Messages about registration, verification, reservations and decisions appear here. Email delivery is not enabled.</p>
-        </section>
+    <AppShell>
+        <header className="ctf-page-head">
+          <h1>Notifications</h1>
+        </header>
 
         {actionError && (
           <div className="alert alert-error" role="alert">
@@ -125,7 +121,7 @@ export default function NotificationsPage() {
                   </div>
                   <span className={item.read ? "badge" : "badge badge-accent"}>{item.read ? "Read" : "Unread"}</span>
                 </div>
-                <p>{item.message}</p>
+                <p>{formatMessageTimestamps(item.message)}</p>
                 {!item.read && (
                   <div className="actions">
                     <button
@@ -142,7 +138,6 @@ export default function NotificationsPage() {
             ))}
           </div>
         )}
-      </PageShell>
-    </>
+    </AppShell>
   );
 }

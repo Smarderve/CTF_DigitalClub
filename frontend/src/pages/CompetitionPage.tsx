@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { ChallengeItem, DashboardData, SubmissionHistoryItem, SubmissionResult } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
-import { PageShell, TopBar } from "../components/Layout";
+import AppShell from "../components/AppShell";
 import {
   difficultyLabels,
   formatBytes,
@@ -182,18 +182,10 @@ export default function CompetitionPage() {
   const isGuest = dashboard?.role === "GUEST";
 
   return (
-    <>
-      <TopBar />
-      <PageShell>
-        <div className="section-head">
-          <div>
-            <p className="eyebrow">Competition</p>
-            <h1>{isGuest ? "Challenge metadata" : "Challenges"}</h1>
-          </div>
-          <Link className="button button-secondary" to="/">
-            Back to dashboard
-          </Link>
-        </div>
+    <AppShell>
+        <header className="ctf-page-head">
+          <h1>{isGuest ? "Challenge metadata" : "Challenges"}</h1>
+        </header>
 
         {error && (
           <div className="alert alert-error" role="alert">
@@ -463,7 +455,6 @@ export default function CompetitionPage() {
             </section>
           </>
         )}
-      </PageShell>
-    </>
+    </AppShell>
   );
 }

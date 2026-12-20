@@ -120,6 +120,13 @@ export function formatDateTime(value: string | null | undefined, timeZone?: stri
   }
 }
 
+export function formatMessageTimestamps(message: string): string {
+  return message.replace(
+    /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g,
+    (value) => formatDateTime(value),
+  );
+}
+
 export function formatEventDate(value: string | null | undefined, timeZone?: string): string {
   if (!value) return "Date to be confirmed";
   const date = new Date(value);

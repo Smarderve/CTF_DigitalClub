@@ -1,44 +1,25 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { api, ApiError, fieldErrors } from "../api/client";
 import type { ChallengeItem, DashboardData, SubmissionHistoryItem } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
-import { FieldError, PageShell, TopBar } from "../components/Layout";
-import OnboardingTour, { type TourStep } from "../components/OnboardingTour";
-import { PASSWORD_HINT, validatePasswordClient } from "../passwordValidation";
+import AppShell from "../components/AppShell";
+import { FieldError } from "../components/Layout";
+import { validatePasswordClient } from "../passwordValidation";
 import {
   difficultyLabels,
   errorMessage,
   eventStateLabels,
   formatDateTime,
   formatEventDate,
+  formatEventTimeRange,
+  formatMessageTimestamps,
   labelFor,
   registrationStatusLabels,
   statusClass,
   submissionResultLabels,
   verificationStatusLabels,
 } from "../format";
-
-const challengerSteps: TourStep[] = [
-  { target: "welcome", title: "Welcome to your Challenger dashboard", body: "This is your home for the competition. Check your registration status and get ready to play." },
-  { target: "challenges", title: "Challenges", body: "Your available challenges appear here when the competition begins. Before the start, this area explains what is coming." },
-  { target: "leaderboard", title: "Leaderboard", body: "Track the public standings. Usernames and universities are shown to protect participant privacy." },
-  { target: "activity", title: "Activity", body: "Your solve history will appear here after you submit correct flags." },
-  { target: "announcements", title: "Announcements", body: "Important updates from the organisers appear here and in Notifications." },
-  { target: "ticket", title: "Competition ticket", body: "Your ticket becomes available after your registration is approved." },
-  { target: "settings", title: "Account and privacy", body: "Review your profile, choose your public listing preference and change your password here." },
-  { target: "help", title: "Help and onboarding", body: "Replay this tour or read quick help whenever you need it. You can use this guide at any time." },
-];
-
-const guestSteps: TourStep[] = [
-  { target: "welcome", title: "Welcome to your Guest dashboard", body: "This is your spectator home. Follow the event without competing as a challenger." },
-  { target: "event-info", title: "Event information", body: "Read the event description and rules here." },
-  { target: "schedule", title: "Event schedule", body: "Check the registration window and competition dates in the event timezone." },
-  { target: "leaderboard", title: "Public leaderboard", body: "Follow public standings by username and university." },
-  { target: "announcements", title: "Public announcements", body: "Updates from the organisers appear here." },
-  { target: "ticket", title: "Guest ticket", body: "Your guest ticket becomes available after your registration is approved." },
-  { target: "help", title: "Help and support", body: "Replay this tour or read quick help whenever you need it." },
-];
 
 function Countdown({ target }: { target: string }) {
   const [now, setNow] = useState(() => Date.now());
@@ -69,127 +50,50 @@ function Countdown({ target }: { target: string }) {
   );
 }
 
-function LeaderboardTable({ data }: { data: DashboardData }) {
+function LeaderboardList({ data }: { data: DashboardData }) {
   if (data.leaderboard.results.length === 0) {
-    return <p className="muted">No approved participants are listed yet.</p>;
+    return <p className="ctf-muted">No approved participants are listed yet.</p>;
   }
   return (
-    <div className="table-wrap">
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>Rank</th>
-            <th>Username</th>
-            <th>University</th>
-            <th>Points</th>
-            <th>Solved</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.leaderboard.results.map((row) => (
-            <tr key={`${row.rank}-${row.username}`}>
-              <td>{row.rank}</td>
-              <td>@{row.username}</td>
-              <td>{row.university.short_name}</td>
-              <td>{row.points}</td>
-              <td>{row.solves}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="ctf-rank-list">
+      {data.leaderboard.results.slice(0, 10).map((row) => (
+        <div key={`${row.rank}-${row.username}`} className={`ctf-rank-row${row.username === data.username ? " is-me" : ""}`}>
+          <span className="ctf-rank-number">{row.rank}</span>
+          <span className="ctf-rank-person">
+            <strong>@{row.username}</strong>
+            <small>{row.university.short_name}</small>
+          </span>
+          <span className="ctf-rank-points">{row.points} pts</span>
+        </div>
+      ))}
     </div>
   );
 }
 
-function CompetitionsSection({ data }: { data: DashboardData }) {
-  const competitions = data.competitions ?? [];
+function ChallengeList({ items }: { items: ChallengeItem[] }) {
+  if (items.length === 0) return <p className="ctf-muted">No challenges are released yet.</p>;
   return (
-    <section className="section-block dashboard-competitions" aria-labelledby="dashboard-competitions-heading">
-      <div className="section-head">
-        <div>
-          <h2 id="dashboard-competitions-heading">My competition</h2>
-        </div>
-      </div>
-      {competitions.length === 0 ? (
-        <div className="empty-state">
-          You have not registered for the competition yet. Open the KIUT Digital Club Events page to register.
-        </div>
-      ) : (
-        <div className="dashboard-competition-grid">
-          {competitions.map((item) => (
-            <article key={item.registration.id} className="panel dashboard-competition-card">
-              <div className="panel-head">
-                <div>
-                  <h3>{item.event.name}</h3>
-                  <p className="muted">{formatEventDate(item.event.starts_at, item.event.timezone)}</p>
-                </div>
-                <span className={statusClass(item.event.state)}>
-                  {eventStateLabels[item.event.state] ?? item.event.state}
-                </span>
-              </div>
-              <dl className="details details-compact">
-                <div>
-                  <dt>Application</dt>
-                  <dd>
-                    <span className={statusClass(item.registration.status)}>
-                      {registrationStatusLabels[item.registration.status] ?? item.registration.status}
-                    </span>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Participation</dt>
-                  <dd>{item.registration.audience === "GUEST" ? "Attendee" : "Competitor"}</dd>
-                </div>
-                <div>
-                  <dt>Workspace</dt>
-                  <dd>{item.approved ? "Unlocked" : "Locked until approval"}</dd>
-                </div>
-              </dl>
-              <div className="actions">
-                <Link className="button button-secondary button-small" to={item.workspace_url}>
-                  {item.approved ? "Open workspace" : "View status"}
-                </Link>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function ChallengeProgress({ items }: { items: ChallengeItem[] }) {
-  if (items.length === 0) return null;
-  const solved = items.filter((item) => item.solved).length;
-  return (
-    <>
-      <p className="muted">
-        {solved} of {items.length} released challenge{items.length === 1 ? "" : "s"} solved.
-      </p>
-      <div className="challenge-list dashboard-challenge-list">
-        {items.map((item) => (
-          <div key={item.id} className="challenge-row dashboard-challenge-row">
+    <div className="ctf-rule-list">
+      {items.map((item) => (
+        <div key={item.id} className="ctf-rule-row">
+          <div className="ctf-rule-main">
             <strong>{item.title}</strong>
-            <span className="challenge-meta">
-              <span>{item.category}</span>
-              <span>· {labelFor(difficultyLabels, item.difficulty)}</span>
-              <span>· {item.current_points ?? 0} pts</span>
-              {item.solved && <span className="badge badge-success">Solved</span>}
-            </span>
+            <small>
+              {item.category} · {labelFor(difficultyLabels, item.difficulty)} · {item.current_points ?? 0} pts
+            </small>
           </div>
-        ))}
-      </div>
-    </>
+          {item.solved ? <span className="ctf-solved">Solved</span> : null}
+        </div>
+      ))}
+    </div>
   );
 }
 
 function SolveHistory({ history }: { history: SubmissionHistoryItem[] }) {
-  if (history.length === 0) {
-    return <p className="muted">No solves yet. Your submitted flags and solve history will appear here during play.</p>;
-  }
+  if (history.length === 0) return <p className="ctf-muted ctf-card-copy">No submissions yet.</p>;
   return (
-    <div className="table-wrap">
-      <table className="data-table">
+    <div className="ctf-table-wrap">
+      <table className="ctf-table">
         <thead>
           <tr>
             <th>Challenge</th>
@@ -216,16 +120,16 @@ function SolveHistory({ history }: { history: SubmissionHistoryItem[] }) {
 }
 
 function Announcements({ data }: { data: DashboardData }) {
-  if (data.announcements.length === 0) {
-    return <p className="muted">No announcements yet.</p>;
-  }
+  if (data.announcements.length === 0) return <p className="ctf-muted ctf-card-copy">No announcements yet.</p>;
   return (
-    <div className="list-stack">
+    <div className="ctf-rule-list">
       {data.announcements.map((item) => (
-        <article key={item.id} className="panel panel-subtle">
-          <h3>{item.title}</h3>
-          <p>{item.message}</p>
-          <p className="hint">{formatDateTime(item.created_at)}</p>
+        <article key={item.id} className="ctf-rule-row ctf-announcement-row">
+          <div className="ctf-rule-main">
+            <strong>{item.title}</strong>
+            <p>{formatMessageTimestamps(item.message)}</p>
+            <small>{formatDateTime(item.created_at)}</small>
+          </div>
         </article>
       ))}
     </div>
@@ -234,12 +138,11 @@ function Announcements({ data }: { data: DashboardData }) {
 
 export default function DashboardPage() {
   const { session } = useAuth();
+  const { hash } = useLocation();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [showTour, setShowTour] = useState(false);
-  const [tourBusy, setTourBusy] = useState(false);
 
   const [savingPreference, setSavingPreference] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -254,9 +157,7 @@ export default function DashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const result = await api.getDashboard();
-      setData(result);
-      if (!result.onboarding.completed) setShowTour(true);
+      setData(await api.getDashboard());
     } catch (err) {
       setError(errorMessage(err, "Your dashboard could not be loaded."));
     } finally {
@@ -268,30 +169,11 @@ export default function DashboardPage() {
     void load();
   }, [load]);
 
-  async function finishTour(mode: "complete" | "skip") {
-    setTourBusy(true);
-    try {
-      await api.completeOnboarding();
-      setData((current) =>
-        current ? { ...current, onboarding: { ...current.onboarding, completed: true } } : current,
-      );
-    } catch {
-      // The user can still finish the tour if the state save is temporarily unavailable.
-    } finally {
-      setTourBusy(false);
-      setShowTour(false);
-      if (mode === "skip") setNotice("Tour skipped. You can replay it from Help at any time.");
+  useEffect(() => {
+    if (data && hash === "#account") {
+      document.getElementById("account")?.scrollIntoView({ block: "start" });
     }
-  }
-
-  async function replayTour() {
-    try {
-      await api.replayOnboarding();
-      setShowTour(true);
-    } catch (err) {
-      setError(errorMessage(err, "The tour could not be started."));
-    }
-  }
+  }, [data, hash]);
 
   async function handlePreferenceChange(optOut: boolean) {
     setSavingPreference(true);
@@ -299,11 +181,7 @@ export default function DashboardPage() {
     try {
       const result = await api.updatePreferences(optOut);
       setData((current) => (current ? { ...current, public_listing_opt_out: result.public_listing_opt_out } : current));
-      setNotice(
-        result.public_listing_opt_out
-          ? "You are hidden from public listings. Your username remains your identity where you appear."
-          : "You are listed publicly by username and university only.",
-      );
+      setNotice(result.public_listing_opt_out ? "You are hidden from public listings." : "You are listed publicly by username and university.");
     } catch (err) {
       setError(errorMessage(err, "Your preference could not be saved."));
     } finally {
@@ -333,7 +211,7 @@ export default function DashboardPage() {
       setCurrentPassword("");
       setNewPassword("");
       setNewPasswordConfirm("");
-      setPasswordNotice("Password changed. Other sessions for this account have been signed out.");
+      setPasswordNotice("Password changed.");
     } catch (err) {
       if (err instanceof ApiError) {
         setPasswordErrors(fieldErrors(err));
@@ -348,351 +226,304 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <>
-        <TopBar />
-        <PageShell>
-          <div className="section-block" role="status">
-            <p className="muted">Loading your dashboard…</p>
+      <AppShell>
+        <div className="ctf-card" role="status">
+          <div className="ctf-card-body">
+            <p className="ctf-muted">Loading dashboard…</p>
           </div>
-        </PageShell>
-      </>
+        </div>
+      </AppShell>
     );
   }
 
   if (error && !data) {
     return (
-      <>
-        <TopBar />
-        <PageShell>
-          <div className="state-panel" role="alert">
-            <p className="eyebrow error-text">Dashboard unavailable</p>
-            <h1>Dashboard could not be loaded</h1>
-            <p>{error}</p>
+      <AppShell>
+        <div className="ctf-card" role="alert">
+          <div className="ctf-card-body ctf-state-card">
+            <h1>Dashboard unavailable</h1>
+            <p className="ctf-muted">{error}</p>
             <button type="button" className="button" onClick={() => void load()}>
               Try again
             </button>
           </div>
-        </PageShell>
-      </>
+        </div>
+      </AppShell>
     );
   }
 
   if (!data) return null;
-  const roleLabel = data.role === "GUEST" ? "Attendee" : "Competitor";
-  const steps = data.role === "GUEST" ? guestSteps : challengerSteps;
+  const role = data.role === "GUEST" ? "Attendee" : "Competitor";
   const registration = data.registration;
-  const workspaceLink = data.event ? `/events/${data.event.slug}/workspace` : "/competition";
-  const myStanding = data.leaderboard.results.find((row) => row.username === data.username) ?? null;
+  const event = data.event;
+  const workspaceLink = event ? `/events/${event.slug}/workspace` : "/competition";
+  const displayName = data.first_name || data.username;
 
   return (
-    <>
-      <TopBar />
-      <PageShell>
-        {notice && (
-          <div className="alert alert-success" role="status">
-            {notice}
+    <AppShell>
+      {notice && (
+        <div className="alert alert-success" role="status">
+          {notice}
+        </div>
+      )}
+      {error && (
+        <div className="alert alert-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      <header className="ctf-page-head">
+        <h1>Welcome back, {displayName}</h1>
+      </header>
+
+      <section className="ctf-card ctf-overview-card" aria-labelledby="competition-overview-heading">
+        <div className="ctf-card-head">
+          <div>
+            <h2 id="competition-overview-heading">{event?.name ?? "Competition overview"}</h2>
+            {event ? (
+              <p>
+                {formatEventDate(event.starts_at, event.timezone)}
+                {event.starts_at ? ` · ${formatEventTimeRange(event.starts_at, event.ends_at, event.timezone)}` : ""}
+              </p>
+            ) : (
+              <p>No competition is published yet.</p>
+            )}
           </div>
-        )}
-        {error && (
-          <div className="alert alert-error" role="alert">
-            {error}
-          </div>
-        )}
+          {event ? (
+            <span className={statusClass(event.state)}>{eventStateLabels[event.state] ?? event.state}</span>
+          ) : null}
+        </div>
 
-        <section className="landing-head dashboard-welcome" data-tour="welcome">
-          <p className="eyebrow">{roleLabel} dashboard</p>
-          <div className="title-row">
-            <h1>Welcome, {data.username}!</h1>
-            <span className={statusClass(data.competition_status)}>
-              {data.competition_status === "UPCOMING"
-                ? "Upcoming competition"
-                : data.competition_status === "ACTIVE"
-                  ? "Competition active"
-                  : data.competition_status === "COMPLETED"
-                    ? "Completed"
-                    : "Not started"}
-            </span>
-          </div>
-          <p className="lead">{data.dashboard_message}</p>
-          {registration && (
-            <p className="muted">
-              Application #{registration.id} · {registrationStatusLabels[registration.status] ?? registration.status} ·
-              Verification: {verificationStatusLabels[registration.verification_status] ?? registration.verification_status}
-              {registration.review_deadline_at ? ` · Review deadline ${formatDateTime(registration.review_deadline_at)}` : ""}
-            </p>
-          )}
-          {data.role === "CHALLENGER" && data.countdown_target && <Countdown target={data.countdown_target} />}
-          {data.role === "CHALLENGER" && myStanding && (
-            <p className="muted">
-              Public standing: #{myStanding.rank} · {myStanding.points} points · {myStanding.solves} solve
-              {myStanding.solves === 1 ? "" : "s"}
-            </p>
-          )}
-        </section>
-
-        <CompetitionsSection data={data} />
-
-        {data.role === "CHALLENGER" ? (
-          <div className="landing-grid dashboard-grid">
-            <section className="section-block" data-tour="challenges" aria-labelledby="challenges-heading">
-              <div className="section-head">
-                <h2 id="challenges-heading">Challenges</h2>
-                <div className="row-actions">
-                  <span className={data.challenges?.available ? "status-dot available" : "status-dot"}>
-                    {data.challenges?.available ? "Available" : "Not yet available"}
-                  </span>
-                  <Link to={`${workspaceLink}?tab=challenges`}>Open competition workspace</Link>
-                </div>
-              </div>
-              <p className="muted">{data.challenges?.message}</p>
-              {!data.approved && registration && (
-                <p className="hint">Your application is waiting for verification and approval. You can still check your status here.</p>
-              )}
-              {data.challenges?.available && (data.challenges.items.length === 0) && (
-                <p className="hint">No challenges are published yet. Check again when the organisers release them.</p>
-              )}
-              {data.challenges?.available && <ChallengeProgress items={data.challenges.items} />}
-            </section>
-
-            <section className="section-block" data-tour="leaderboard" aria-labelledby="dashboard-leaderboard-heading">
-              <div className="section-head">
-                <h2 id="dashboard-leaderboard-heading">Leaderboard</h2>
-              </div>
-              <LeaderboardTable data={data} />
-            </section>
-
-            <section className="section-block" data-tour="activity" aria-labelledby="activity-heading">
-              <div className="section-head">
-                <h2 id="activity-heading">Solve history</h2>
-              </div>
-              <SolveHistory history={data.solve_history ?? []} />
-            </section>
-
-            <section className="section-block" data-tour="announcements" aria-labelledby="announcements-heading">
-              <div className="section-head">
-                <h2 id="announcements-heading">Announcements</h2>
-                <Link to="/notifications">All notifications</Link>
-              </div>
-              <Announcements data={data} />
-            </section>
-
-            <section className="section-block" data-tour="ticket" aria-labelledby="ticket-heading">
-              <div className="section-head">
-                <h2 id="ticket-heading">Competition ticket</h2>
-                {data.ticket.available && <Link to="/ticket">Open ticket</Link>}
-              </div>
-              <p className="muted">{data.ticket.message}</p>
-            </section>
-
-          </div>
-        ) : (
-          <div className="landing-grid dashboard-grid">
-            <section className="section-block" data-tour="event-info" aria-labelledby="guest-event-heading">
-              <div className="section-head">
-                <h2 id="guest-event-heading">Event information</h2>
-              </div>
-              {data.event ? (
-                <>
-                  <h3>{data.event.name}</h3>
-                  <p className="prose">{data.event.description || "Event description will appear here."}</p>
-                  {data.event.rules_text && (
-                    <>
-                      <p className="label-line">Rules</p>
-                      <p className="prose">{data.event.rules_text}</p>
-                    </>
-                  )}
-                </>
-              ) : (
-                <p className="muted">No published event yet.</p>
-              )}
-            </section>
-
-            <section className="section-block" data-tour="schedule" aria-labelledby="guest-schedule-heading">
-              <div className="section-head">
-                <h2 id="guest-schedule-heading">Event schedule</h2>
-              </div>
-              {data.event ? (
-                <dl className="details details-compact">
-                  <div>
-                    <dt>Registration opens</dt>
-                    <dd>{formatDateTime(data.event.registration_opens_at)}</dd>
-                  </div>
-                  <div>
-                    <dt>Registration closes</dt>
-                    <dd>{formatDateTime(data.event.registration_closes_at)}</dd>
-                  </div>
-                  <div>
-                    <dt>Event starts</dt>
-                    <dd>{formatDateTime(data.event.starts_at)}</dd>
-                  </div>
-                  <div>
-                    <dt>Event ends</dt>
-                    <dd>{formatDateTime(data.event.ends_at)}</dd>
-                  </div>
-                  <div>
-                    <dt>Timezone</dt>
-                    <dd>{data.event.timezone}</dd>
-                  </div>
-                </dl>
-              ) : (
-                <p className="muted">Schedule will appear when an event is published.</p>
-              )}
-            </section>
-
-            <section className="section-block" data-tour="leaderboard" aria-labelledby="guest-leaderboard-heading">
-              <div className="section-head">
-                <h2 id="guest-leaderboard-heading">Public leaderboard</h2>
-              </div>
-              <LeaderboardTable data={data} />
-            </section>
-
-            <section className="section-block" data-tour="announcements" aria-labelledby="guest-announcements-heading">
-              <div className="section-head">
-                <h2 id="guest-announcements-heading">Public announcements</h2>
-                <div className="row-actions"><Link to={`${workspaceLink}?tab=challenges`}>Challenge metadata</Link><Link to="/notifications">All notifications</Link></div>
-              </div>
-              <Announcements data={data} />
-            </section>
-
-            <section className="section-block" data-tour="ticket" aria-labelledby="guest-ticket-heading">
-              <div className="section-head">
-                <h2 id="guest-ticket-heading">Guest ticket</h2>
-                {data.ticket.available && <Link to="/ticket">Open ticket</Link>}
-              </div>
-              <p className="muted">{data.ticket.message}</p>
-            </section>
-          </div>
-        )}
-
-        <section className="section-block" data-tour="settings" aria-labelledby="dashboard-settings-heading">
-          <div className="section-head">
-            <h2 id="dashboard-settings-heading">Account and profile settings</h2>
-          </div>
-          <dl className="details details-compact">
+        <div className="ctf-card-body">
+          <dl className="ctf-facts">
             <div>
-              <dt>Username</dt>
-              <dd>@{data.username}</dd>
-            </div>
-            <div>
-              <dt>Full name</dt>
-              <dd>{data.full_name}</dd>
-            </div>
-            <div>
-              <dt>Email</dt>
-              <dd>{data.email || session?.user.email || "Not set"}</dd>
-            </div>
-            <div>
-              <dt>Phone number</dt>
-              <dd>{data.phone_number || session?.user.phone_number || "Not set"}</dd>
-            </div>
-            <div>
-              <dt>University</dt>
+              <dt>Application</dt>
               <dd>
-                {data.university
-                  ? `${data.university.short_name} — ${data.university.name}${data.university.is_unlisted ? " (unlisted institution)" : ""}`
-                  : "Not set"}
+                {registration ? (
+                  <span className={statusClass(registration.status)}>
+                    {registrationStatusLabels[registration.status] ?? registration.status}
+                  </span>
+                ) : (
+                  "Not registered"
+                )}
               </dd>
             </div>
             <div>
-              <dt>Account status</dt>
-              <dd>{data.account_status === "ACTIVE" ? "Active" : "Pending verification"}</dd>
+              <dt>Participation</dt>
+              <dd>{registration ? role : "—"}</dd>
+            </div>
+            <div>
+              <dt>Verification</dt>
+              <dd>
+                {registration
+                  ? verificationStatusLabels[registration.verification_status] ?? registration.verification_status
+                  : "—"}
+              </dd>
+            </div>
+            <div>
+              <dt>Competition status</dt>
+              <dd>
+                {data.competition_status === "UPCOMING"
+                  ? "Upcoming"
+                  : data.competition_status === "ACTIVE"
+                    ? "Active"
+                    : data.competition_status === "COMPLETED"
+                      ? "Completed"
+                      : "Not started"}
+              </dd>
             </div>
           </dl>
-          <label className="inline-check">
-            <input
-              type="checkbox"
-              checked={data.public_listing_opt_out}
-              disabled={savingPreference}
-              onChange={(e) => void handlePreferenceChange(e.target.checked)}
-            />
-            Hide me from public listings and public competition activity
-          </label>
-          <p className="hint">
-            Public standings show usernames and universities only. Your full name, email and registration number are never
-            published.
-          </p>
-        </section>
 
-        <div className="landing-grid dashboard-grid">
-          <section className="section-block" aria-labelledby="dashboard-password-heading">
-            <div className="section-head">
-              <h2 id="dashboard-password-heading">Change password</h2>
-            </div>
-            <form className="stack-form" onSubmit={handlePasswordChange} noValidate>
-              {passwordNotice && <div className="alert alert-success" role="status">{passwordNotice}</div>}
-              {passwordError && <div className="alert alert-error" role="alert">{passwordError}</div>}
-              <div className="field">
-                <label htmlFor="dashboard_current_password">Current password</label>
-                <input
-                  id="dashboard_current_password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                />
-                <FieldError messages={passwordErrors.current_password} />
-              </div>
-              <div className="field">
-                <label htmlFor="dashboard_new_password">New password</label>
-                <input
-                  id="dashboard_new_password"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                />
-                <p className="hint">{PASSWORD_HINT}</p>
-                <FieldError messages={passwordErrors.new_password} />
-              </div>
-              <div className="field">
-                <label htmlFor="dashboard_confirm_password">Confirm new password</label>
-                <input
-                  id="dashboard_confirm_password"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  value={newPasswordConfirm}
-                  onChange={(e) => setNewPasswordConfirm(e.target.value)}
-                />
-                <FieldError messages={passwordErrors.new_password_confirm} />
-              </div>
-              <button className="button" type="submit" disabled={changingPassword}>
-                {changingPassword ? "Changing password…" : "Change password"}
-              </button>
-            </form>
-          </section>
+          {data.role === "CHALLENGER" && data.countdown_target ? <Countdown target={data.countdown_target} /> : null}
 
-          <section className="section-block" data-tour="help" aria-labelledby="dashboard-help-heading">
-            <div className="section-head">
-              <h2 id="dashboard-help-heading">Help and onboarding</h2>
+          <div className="ctf-overview-actions">
+            {event ? (
+              <Link className="button" to={workspaceLink}>
+                {data.approved ? "Open workspace" : "View workspace"}
+              </Link>
+            ) : null}
+            {registration ? (
+              <Link className="button button-secondary" to="/applications">
+                Application details
+              </Link>
+            ) : (
+              <Link className="button button-secondary" to="/register">
+                Register
+              </Link>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <div className="ctf-dash-grid">
+        <div className="ctf-dash-col">
+          <section className="ctf-card" aria-labelledby="dashboard-announcements-heading">
+            <div className="ctf-card-section">
+              <div className="ctf-card-head ctf-card-head-inset">
+                <h2 id="dashboard-announcements-heading">Announcements</h2>
+                <Link to="/notifications">All notifications</Link>
+              </div>
+              <Announcements data={data} />
             </div>
-            <p className="muted">
-              {data.role === "GUEST"
-                ? "Guests can view event information, the schedule, public standings, announcements and their guest ticket. Challenge descriptions and flag submission are not available to guests."
-                : "Challengers can open available challenges, submit flags and track solve history once the competition is active. If you need help, contact the event organisers."}
-            </p>
-            <button type="button" className="button button-secondary" onClick={() => void replayTour()}>
-              Replay tour
-            </button>
-            <p className="hint">
-              Tour status: {data.onboarding.completed ? "Completed" : "Not completed yet"}. You can replay it at any time.
-            </p>
+
+            {data.role === "CHALLENGER" ? (
+              <>
+                <div className="ctf-card-section">
+                  <div className="ctf-card-head ctf-card-head-inset">
+                    <h2>Challenges</h2>
+                    <Link to={`${workspaceLink}?tab=challenges`}>Open challenges</Link>
+                  </div>
+                  {data.challenges?.available && (data.challenges.items.length > 0) ? (
+                    <ChallengeList items={data.challenges.items} />
+                  ) : (
+                    <p className="ctf-muted ctf-card-copy">
+                      {data.challenges?.available ? "No challenges are released yet." : data.challenges?.message || "Challenges are released when the competition begins."}
+                    </p>
+                  )}
+                </div>
+
+                <div className="ctf-card-section">
+                  <div className="ctf-card-head ctf-card-head-inset">
+                    <h2>Submission history</h2>
+                  </div>
+                  <SolveHistory history={data.solve_history ?? []} />
+                </div>
+              </>
+            ) : null}
           </section>
         </div>
 
-        {showTour && (
-          <OnboardingTour
-            steps={steps}
-            busy={tourBusy}
-            onFinish={() => void finishTour("complete")}
-            onSkip={() => void finishTour("skip")}
-          />
-        )}
-      </PageShell>
-    </>
+        <div className="ctf-dash-col">
+          <section className="ctf-card" aria-labelledby="dashboard-scoreboard-heading">
+            <div className="ctf-card-head">
+              <div>
+                <h2 id="dashboard-scoreboard-heading">Scoreboard</h2>
+                {data.leaderboard.results.length > 0 ? (
+                  <p>{data.leaderboard.count} listed participant{data.leaderboard.count === 1 ? "" : "s"}</p>
+                ) : null}
+              </div>
+              {event ? <Link to={`${workspaceLink}?tab=scoreboard`}>Full scoreboard</Link> : null}
+            </div>
+            <div className="ctf-card-body">
+              <LeaderboardList data={data} />
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div className="ctf-dash-grid ctf-account-grid" id="account">
+        <div className="ctf-dash-col">
+          <section className="ctf-card" aria-labelledby="dashboard-account-heading">
+            <div className="ctf-card-head">
+              <h2 id="dashboard-account-heading">Account</h2>
+            </div>
+            <div className="ctf-card-body">
+              <dl className="ctf-details">
+                <div>
+                  <dt>Username</dt>
+                  <dd>@{data.username}</dd>
+                </div>
+                <div>
+                  <dt>Full name</dt>
+                  <dd>{data.full_name}</dd>
+                </div>
+                <div>
+                  <dt>Email</dt>
+                  <dd>{data.email || session?.user.email || "Not set"}</dd>
+                </div>
+                <div>
+                  <dt>Phone number</dt>
+                  <dd>{data.phone_number || session?.user.phone_number || "Not set"}</dd>
+                </div>
+                <div>
+                  <dt>University</dt>
+                  <dd>
+                    {data.university
+                      ? `${data.university.short_name} — ${data.university.name}${data.university.is_unlisted ? " (unlisted institution)" : ""}`
+                      : "Not set"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Account status</dt>
+                  <dd>{data.account_status === "ACTIVE" ? "Active" : "Pending verification"}</dd>
+                </div>
+              </dl>
+              <label className="ctf-check-row">
+                <input
+                  type="checkbox"
+                  checked={data.public_listing_opt_out}
+                  disabled={savingPreference}
+                  onChange={(e) => void handlePreferenceChange(e.target.checked)}
+                />
+                <span>Hide me from public listings and public competition activity</span>
+              </label>
+            </div>
+          </section>
+        </div>
+
+        <div className="ctf-dash-col">
+          <section className="ctf-card" aria-labelledby="dashboard-password-heading">
+            <div className="ctf-card-head">
+              <h2 id="dashboard-password-heading">Change password</h2>
+            </div>
+            <div className="ctf-card-body">
+              <form className="stack-form" onSubmit={handlePasswordChange} noValidate>
+                {passwordNotice && (
+                  <div className="alert alert-success" role="status">
+                    {passwordNotice}
+                  </div>
+                )}
+                {passwordError && (
+                  <div className="alert alert-error" role="alert">
+                    {passwordError}
+                  </div>
+                )}
+                <div className="field">
+                  <label htmlFor="dashboard_current_password">Current password</label>
+                  <input
+                    id="dashboard_current_password"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                  />
+                  <FieldError messages={passwordErrors.current_password} />
+                </div>
+                <div className="field">
+                  <label htmlFor="dashboard_new_password">New password</label>
+                  <input
+                    id="dashboard_new_password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    minLength={8}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                  />
+                  <FieldError messages={passwordErrors.new_password} />
+                </div>
+                <div className="field">
+                  <label htmlFor="dashboard_confirm_password">Confirm new password</label>
+                  <input
+                    id="dashboard_confirm_password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    minLength={8}
+                    value={newPasswordConfirm}
+                    onChange={(e) => setNewPasswordConfirm(e.target.value)}
+                  />
+                  <FieldError messages={passwordErrors.new_password_confirm} />
+                </div>
+                <button className="button" type="submit" disabled={changingPassword}>
+                  {changingPassword ? "Changing password…" : "Change password"}
+                </button>
+              </form>
+            </div>
+          </section>
+        </div>
+      </div>
+    </AppShell>
   );
 }

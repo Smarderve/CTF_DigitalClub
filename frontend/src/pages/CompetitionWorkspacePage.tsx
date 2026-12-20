@@ -9,7 +9,7 @@ import type {
   SubmissionResult,
 } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
-import { PageShell, TopBar } from "../components/Layout";
+import AppShell from "../components/AppShell";
 import {
   announcementAudienceLabels,
   difficultyLabels,
@@ -254,26 +254,23 @@ export default function CompetitionWorkspacePage() {
 
   if (loading) {
     return (
-      <>
-        <TopBar />
-        <PageShell>
-          <div className="section-block" role="status">
-            <p className="muted">Loading competition workspace…</p>
+      <AppShell>
+        <div className="ctf-card" role="status">
+          <div className="ctf-card-body">
+            <p className="ctf-muted">Loading competition workspace…</p>
           </div>
-        </PageShell>
-      </>
+        </div>
+      </AppShell>
     );
   }
 
   if (error || !workspace) {
     return (
-      <>
-        <TopBar />
-        <PageShell>
-          <section className="state-panel" role="alert">
-            <p className="eyebrow error-text">Workspace unavailable</p>
-            <h1>The competition workspace could not be loaded</h1>
-            <p>{error || "This competition is not available."}</p>
+      <AppShell>
+        <div className="ctf-card" role="alert">
+          <div className="ctf-card-body ctf-state-card">
+            <h1>Workspace unavailable</h1>
+            <p className="ctf-muted">{error || "This competition is not available."}</p>
             <div className="actions">
               <button type="button" className="button" onClick={() => void load()}>
                 Try again
@@ -282,9 +279,9 @@ export default function CompetitionWorkspacePage() {
                 Back to dashboard
               </Link>
             </div>
-          </section>
-        </PageShell>
-      </>
+          </div>
+        </div>
+      </AppShell>
     );
   }
 
@@ -300,14 +297,9 @@ export default function CompetitionWorkspacePage() {
           : "Not started";
 
   return (
-    <>
-      <TopBar />
-      <PageShell>
-        <section className="workspace-hero">
+    <AppShell>
+        <section className="workspace-hero ctf-workspace-hero">
           <div className="workspace-hero-copy">
-            <p className="breadcrumb">
-              <Link to="/">Dashboard</Link> / {event.name}
-            </p>
             <div className="title-row">
               <h1>{event.name}</h1>
               <span className={statusClass(event.state)}>{eventStateLabels[event.state] ?? event.state}</span>
@@ -819,7 +811,6 @@ export default function CompetitionWorkspacePage() {
             </section>
           </div>
         )}
-      </PageShell>
-    </>
+    </AppShell>
   );
 }

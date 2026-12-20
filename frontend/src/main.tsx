@@ -6,6 +6,8 @@ import { AuthProvider } from "./auth/AuthContext";
 import "./styles.css";
 import "./features.css";
 import "./product.css";
+import "./auth.css";
+import "./dashboard.css";
 
 try {
   const saved = window.localStorage.getItem("kiut-ctf-theme");
