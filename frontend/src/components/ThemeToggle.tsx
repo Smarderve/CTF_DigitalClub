@@ -1,24 +1,7 @@
-import { useEffect, useState } from "react";
-
-type Theme = "clean" | "night";
-
-function currentTheme(): Theme {
-  if (typeof document === "undefined") return "clean";
-  return document.documentElement.dataset.theme === "night" ? "night" : "clean";
-}
+import { useTheme } from "../theme";
 
 export default function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>(() => currentTheme());
-  const isDark = theme === "night";
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try {
-      window.localStorage.setItem("kiut-ctf-theme", theme);
-    } catch {
-      // Storage can be unavailable in private browsing; the theme still applies for this visit.
-    }
-  }, [theme]);
+  const { isDark, setTheme } = useTheme();
 
   return (
     <button
@@ -28,7 +11,7 @@ export default function ThemeToggle() {
       aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
       title={isDark ? "Switch to light theme" : "Switch to dark theme"}
       className="theme-toggle"
-      onClick={() => setTheme((value) => (value === "night" ? "clean" : "night"))}
+      onClick={() => setTheme(isDark ? "clean" : "night")}
     >
       {isDark ? (
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

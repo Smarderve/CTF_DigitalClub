@@ -419,6 +419,35 @@ export interface DashboardLeaderboardEntry {
   solves: number;
 }
 
+export interface LeaderboardData {
+  event: EventPublic | null;
+  competition_status: "UPCOMING" | "ACTIVE" | "COMPLETED" | "NOT_STARTED";
+  competition_active: boolean;
+  frozen: boolean;
+  leaderboard: { results: DashboardLeaderboardEntry[]; count: number };
+  my_standing: DashboardLeaderboardEntry | null;
+  hidden_from_standings: boolean;
+  stats: { approved_participants: number; listed_participants: number };
+  ranking_rule: string;
+}
+
+export interface ChallengeResultRow {
+  rank: number;
+  username: string;
+  university: { name: string; short_name: string } | null;
+  points: number;
+  solved_at: string;
+  first_blood: boolean;
+}
+
+export interface ChallengeResultsData {
+  challenge: { id: number; title: string; category: string; difficulty: string };
+  frozen: boolean;
+  results: ChallengeResultRow[];
+  count: number;
+  message: string;
+}
+
 export interface AnnouncementItem {
   id: number;
   kind: string;
@@ -426,6 +455,15 @@ export interface AnnouncementItem {
   message: string;
   created_at: string;
   read: boolean;
+}
+
+export interface OfficialAnnouncement {
+  id: number;
+  event: { id: number; name: string; slug: string };
+  title: string;
+  body: string;
+  audience: string;
+  published_at: string | null;
 }
 
 export interface DashboardCompetition {
@@ -475,7 +513,11 @@ export interface DashboardData {
   competition_active: boolean;
   countdown_target: string | null;
   leaderboard: { results: DashboardLeaderboardEntry[]; count: number; frozen?: boolean };
+  my_standing?: DashboardLeaderboardEntry | null;
+  hidden_from_standings?: boolean;
+  performance?: { score: number; solved: number; released: number } | null;
   announcements: AnnouncementItem[];
+  official_announcements?: OfficialAnnouncement[];
   onboarding: { role: "CHALLENGER" | "GUEST"; completed: boolean; completed_at: string | null };
   ticket: { available: boolean; message: string };
   dashboard_message: string;
@@ -630,14 +672,77 @@ export interface TicketItem {
   reference: string;
   event: { id: number; name: string; slug: string };
   status: string;
+  ticket_status?: string;
   issued_at: string;
   revoked_at: string | null;
   checked_in_at: string | null;
   replacement_of_id: number | null;
   token?: string;
   qr_svg?: string;
+  qr_png_url?: string;
+  full_name?: string;
   username?: string;
+  email?: string;
   university?: string;
+  university_name?: string;
+  audience?: string;
+  participation_category?: string;
+  check_in_status?: string;
+}
+
+export interface TicketEligibility {
+  account_created: boolean;
+  email_verified: boolean;
+  ticket_eligible: boolean;
+}
+
+export interface TicketListResponse {
+  results: TicketItem[];
+  count: number;
+  message?: string;
+  eligibility?: TicketEligibility;
+}
+
+export interface CheckInResult {
+  result: string;
+  message: string;
+  ticket: TicketItem;
+  check_in_id?: number;
+  checked_in_at?: string | null;
+}
+
+export type CertificateType = "COMPETITOR_PARTICIPATION" | "WINNER" | "GUEST_ATTENDANCE";
+
+export interface OfficialCertificate {
+  id: number;
+  reference: string;
+  mode: "OFFICIAL";
+  status: string;
+  certificate_type: CertificateType;
+  certificate_type_label: string;
+  title: string;
+  category: "COMPETITOR" | "GUEST";
+  category_label: string;
+  position: 1 | 2 | 3 | null;
+  position_label: string | null;
+  participant_name: string;
+  university: string;
+  university_short_name: string;
+  event_name: string;
+  event_date: string;
+  wording: string;
+  issued_at: string;
+  designations: string[];
+}
+
+export interface OfficialCertificateState {
+  available: boolean;
+  reason: string;
+  certificates: OfficialCertificate[];
+}
+
+export interface CertificatesResponse {
+  official: OfficialCertificateState;
 }
 
 export interface AdminLeaderboardRow {

@@ -145,41 +145,44 @@ class RegistrationTests(ApiTestMixin, APITestCase):
         self.assertEqual(response.status_code, 400, response.content)
         self.assertEqual(User.objects.count(), 0)
 
-    def test_password_minimum_eight_no_composition_and_reject_common_or_numeric(self):
-        ok = self.register(
-            self.client,
-            email="simple@example.ac.tz",
-            username="simpleuser",
-            password="abcdfghi",
-            password_confirm="abcdfghi",
+    def test_weak_and_common_passwords_are_accepted_without_composition_rules(self):
+        passwords = (
+            "password",  # common
+            "12345678",  # numeric only
+            "abcdefgh",  # lowercase only
+            "this is a long passphrase with spaces and no uppercase or numbers",
+            "Strong-Pass-2026!",
         )
-        self.assertEqual(ok.status_code, 201, ok.content)
-
-        for password, expected in (
-            ("short", "too short"),
-            ("12345678", "entirely numeric"),
-            ("password", "too common"),
-        ):
+        for index, password in enumerate(passwords):
+            email = f"accepted{index}@example.ac.tz"
+            username = f"accepted{index}"
+            client = APIClient()
             response = self.register(
-                self.client,
-                email=f"{password}@example.ac.tz",
-                username=f"u{abs(hash(password)) % 100000}",
+                client,
+                email=email,
+                username=username,
                 password=password,
                 password_confirm=password,
             )
-            self.assertEqual(response.status_code, 400, response.content)
-            messages = " ".join(response.json()["error"]["details"]["fields"]["password"]).lower()
-            self.assertIn(expected, messages)
+            self.assertEqual(response.status_code, 201, (password, response.content))
+            user = User.objects.get(email=email)
+            self.assertTrue(user.password.startswith("argon2"))
+            self.assertTrue(user.check_password(password))
+            self.assertEqual(client.get("/api/v1/auth/session/").status_code, 200)
+            dashboard = client.get("/api/v1/dashboard/")
+            self.assertEqual(dashboard.status_code, 200, dashboard.content)
+            self.assertEqual(dashboard.json()["username"], username)
 
-        long_pass = "this is a long passphrase with spaces and no uppercase or numbers"
-        ok_long = self.register(
+        response = self.register(
             self.client,
-            email="long@example.ac.tz",
-            username="longpassuser",
-            password=long_pass,
-            password_confirm=long_pass,
+            email="short@example.ac.tz",
+            username="shortuser",
+            password="short",
+            password_confirm="short",
         )
-        self.assertEqual(ok_long.status_code, 201, ok_long.content)
+        self.assertEqual(response.status_code, 400, response.content)
+        messages = " ".join(response.json()["error"]["details"]["fields"]["password"]).lower()
+        self.assertIn("at least 8", messages)
 
     def test_duplicate_email_is_rejected(self):
         self.assertEqual(self.register(self.client).status_code, 201)

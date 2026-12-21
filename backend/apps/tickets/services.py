@@ -3,7 +3,10 @@
 import hashlib
 import hmac
 import io
+import re
 import secrets
+import struct
+import zlib
 
 import qrcode
 import qrcode.image.svg
@@ -35,11 +38,33 @@ def _super_admin(actor) -> bool:
     return RoleName.SUPER_ADMINISTRATOR in actor._active_role_names()
 
 
-def _token_for(ticket: Ticket) -> str:
+# New credentials are opaque: random nonce + server HMAC. No sequential ticket id is encoded.
+TOKEN_FORMAT_RE = re.compile(r"^(?:[A-Za-z0-9_-]{16,64}\.[0-9a-f]{32}|\d+\.[A-Za-z0-9_-]{16,64}\.[0-9a-f]{32})$")
+
+
+def _signed_token(ticket: Ticket) -> str:
+    signature = hmac.new(
+        settings.SECRET_KEY.encode(), f"{ticket.pk}:{ticket.token_nonce}".encode(), hashlib.sha256
+    ).hexdigest()[:32]
+    return f"{ticket.token_nonce}.{signature}"
+
+
+def _legacy_token(ticket: Ticket) -> str:
+    # Supports previously issued tickets whose stored hash used the older format.
     signature = hmac.new(
         settings.SECRET_KEY.encode(), f"{ticket.pk}:{ticket.token_nonce}".encode(), hashlib.sha256
     ).hexdigest()[:32]
     return f"{ticket.pk}.{ticket.token_nonce}.{signature}"
+
+
+def _token_for(ticket: Ticket) -> str:
+    token = _signed_token(ticket)
+    if ticket.token_hash == _token_hash(token):
+        return token
+    legacy = _legacy_token(ticket)
+    if ticket.token_hash == _token_hash(legacy):
+        return legacy
+    return token
 
 
 def _token_hash(token: str) -> str:
@@ -51,6 +76,34 @@ def _qr_svg(token: str) -> str:
     buffer = io.BytesIO()
     image.save(buffer)
     return buffer.getvalue().decode("utf-8")
+
+
+def _png_chunk(kind: bytes, data: bytes) -> bytes:
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+
+def qr_png_bytes(token: str, *, box_size: int = 24) -> bytes:
+    """Render the opaque credential to a high-resolution grayscale PNG without Pillow."""
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4)
+    qr.add_data(token)
+    qr.make(fit=True)
+    matrix = qr.get_matrix()
+    size = len(matrix) * box_size
+    raw = bytearray()
+    for row in matrix:
+        pixels = bytearray()
+        for cell in row:
+            pixels.extend((b"\x00" if cell else b"\xff") * box_size)
+        for _ in range(box_size):
+            raw.append(0)
+            raw.extend(pixels)
+    header = struct.pack(">IIBBBBB", size, size, 8, 0, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _png_chunk(b"IHDR", header)
+        + _png_chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+        + _png_chunk(b"IEND", b"")
+    )
 
 
 def ticket_reference(ticket: Ticket) -> str:
@@ -108,7 +161,38 @@ def ticket_payload(ticket: Ticket, *, reveal_token: bool = False) -> dict:
         token = _token_for(ticket)
         payload["token"] = token
         payload["qr_svg"] = _qr_svg(token)
+        payload["qr_png_url"] = f"/api/v1/tickets/{ticket.pk}/qr.png"
     return payload
+
+
+def ticket_eligibility(user) -> dict:
+    """Backend-authoritative email verification and ticket eligibility state."""
+    registration = (
+        Registration.objects.filter(user=user, status=RegistrationStatus.APPROVED)
+        .select_related("event", "university", "user")
+        .order_by("-submitted_at", "-id")
+        .first()
+    )
+    email_verified = user.email_verified_at is not None
+    account_active = bool(user.is_active and user.account_status == User.AccountStatus.ACTIVE)
+    eligible = bool(registration is not None and email_verified and account_active)
+    if not email_verified:
+        message = "Verify your email address to view your ticket."
+    elif registration is None:
+        message = "Tickets become available after registration approval."
+    elif not account_active:
+        message = "Your account must be active to view your ticket."
+    else:
+        message = ""
+    return {
+        "registration": registration,
+        "eligibility": {
+            "account_created": True,
+            "email_verified": email_verified,
+            "ticket_eligible": eligible,
+        },
+        "message": message,
+    }
 
 
 def ensure_user_ticket(user) -> Ticket | None:
@@ -130,13 +214,22 @@ def ensure_user_ticket(user) -> Ticket | None:
 
 def staff_ticket_payload(ticket: Ticket) -> dict:
     registration = ticket.registration
+    user = ticket.user
+    checked_in = ticket.status == Ticket.Status.CHECKED_IN or ticket.checked_in_at is not None
     return {
         "id": ticket.pk,
         "reference": ticket_reference(ticket),
         "status": ticket.status,
+        "ticket_status": ticket.status,
         "event": {"id": ticket.event_id, "name": ticket.event.name, "slug": ticket.event.slug},
-        "username": ticket.user.username,
+        "full_name": user.full_name,
+        "username": user.username,
+        "email": user.email,
         "university": registration.university.short_name,
+        "university_name": registration.university.name,
+        "audience": registration.audience,
+        "participation_category": "Competitor" if registration.audience == Registration.Audience.COMPETITOR else "Guest / Attendee",
+        "check_in_status": "Checked in" if checked_in else "Not checked in",
         "issued_at": ticket.issued_at.isoformat(),
         "checked_in_at": ticket.checked_in_at.isoformat() if ticket.checked_in_at else None,
     }
@@ -264,60 +357,165 @@ def approve_checkin_correction(actor, correction_id: int, *, request=None) -> Ti
 
 
 def _resolve_ticket_for_checkin(token: str | None, ticket_id: int | None) -> Ticket:
-    if token:
-        token = token.strip()
-        ticket = Ticket.objects.select_related("event", "registration__university", "user").filter(token_hash=_token_hash(token)).first()
+    if token not in (None, ""):
+        if not isinstance(token, str):
+            raise ApiError("INVALID_CREDENTIAL", "This QR code is not a valid ticket credential.", 400, {"result": "INVALID_CREDENTIAL"})
+        cleaned = token.strip()
+        if not TOKEN_FORMAT_RE.match(cleaned):
+            raise ApiError("INVALID_CREDENTIAL", "This QR code is not a valid ticket credential.", 400, {"result": "INVALID_CREDENTIAL"})
+        ticket = (
+            Ticket.objects.select_related("event", "registration__university", "user")
+            .filter(token_hash=_token_hash(cleaned))
+            .first()
+        )
         if ticket is None:
-            # Tokens are never stored raw; accept direct id.nonce.signature only by hash.
-            raise ApiError("INVALID_TICKET", "This ticket is not valid.", 400)
+            raise ApiError(
+                "UNKNOWN_TICKET",
+                "This ticket was not found. Check that you scanned a KIUT Cyber CTF ticket.",
+                404,
+                {"result": "UNKNOWN_TICKET"},
+            )
         return ticket
     if ticket_id is not None:
-        ticket = Ticket.objects.select_related("event", "registration__university", "user").filter(pk=ticket_id).first()
+        try:
+            parsed_id = int(ticket_id)
+        except (TypeError, ValueError):
+            raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"ticket_id": ["Enter a valid ticket id."]}})
+        ticket = Ticket.objects.select_related("event", "registration__university", "user").filter(pk=parsed_id).first()
         if ticket is None:
-            raise ApiError("INVALID_TICKET", "This ticket is not valid.", 400)
+            raise ApiError("UNKNOWN_TICKET", "This ticket was not found.", 404, {"result": "UNKNOWN_TICKET"})
         return ticket
     raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"token": ["Enter a ticket token or ticket id."]}})
 
 
-@transaction.atomic
-def check_in_ticket(actor, *, token: str | None = None, ticket_id: int | None = None, event_id: int | None = None, method: str = CheckIn.Method.QR, notes: str = "", request=None) -> dict:
-    _require_permission(actor, PermissionCode.CHECKIN_PERFORM)
-    reference = _resolve_ticket_for_checkin(token, ticket_id)
-    ticket = (
-        Ticket.objects.select_for_update()
-        .select_related("event", "registration__university", "user")
-        .get(pk=reference.pk)
-    )
-    if event_id is not None and ticket.event_id != int(event_id):
-        raise ApiError("WRONG_EVENT", "This ticket belongs to a different event.", 409, {"ticket_event_id": ticket.event_id})
-    if ticket.status == Ticket.Status.REVOKED:
-        raise ApiError("TICKET_REVOKED", "This ticket has been revoked.", 409)
-    if ticket.status == Ticket.Status.CHECKED_IN or CheckIn.objects.filter(ticket=ticket).exists():
-        raise ApiError("ALREADY_CHECKED_IN", "This ticket has already been checked in.", 409)
-    now = timezone.now()
-    ticket.status = Ticket.Status.CHECKED_IN
-    ticket.checked_in_at = now
-    ticket.save(update_fields=["status", "checked_in_at"])
-    checkin = CheckIn.objects.create(
-        ticket=ticket,
-        event=ticket.event,
-        registration=ticket.registration,
-        user=ticket.user,
-        method=method if method in CheckIn.Method.values else CheckIn.Method.MANUAL,
-        operator=actor,
-        checked_in_at=now,
-        notes=(notes or "")[:255],
-    )
+def _record_checkin_refusal(actor, *, ticket=None, event_id=None, code: str, result: str = "", request=None) -> None:
     audit.record(
         actor=actor,
-        action_code="ticket.checked_in",
+        action_code="ticket.checkin_refused",
         target_type="ticket",
-        target_id=ticket.pk,
-        event_id=ticket.event_id,
+        target_id=ticket.pk if ticket is not None else "",
+        event_id=event_id or (ticket.event_id if ticket is not None else None),
+        reason=code,
+        outcome="REFUSED",
         request=request,
-        after={"checkin_id": checkin.pk, "method": checkin.method, "reference": ticket_reference(ticket)},
+        after={"result": result or code, "code": code},
     )
-    return {"message": "Check-in successful.", "ticket": staff_ticket_payload(ticket), "check_in_id": checkin.pk}
+
+
+def check_in_ticket(actor, *, token: str | None = None, ticket_id: int | None = None, event_id: int | None = None, method: str = CheckIn.Method.QR, notes: str = "", request=None) -> dict:
+    _require_permission(actor, PermissionCode.CHECKIN_PERFORM)
+    try:
+        reference = _resolve_ticket_for_checkin(token, ticket_id)
+    except ApiError as exc:
+        _record_checkin_refusal(
+            actor,
+            code=exc.code,
+            result=str(exc.details.get("result", "")) if isinstance(exc.details, dict) else "",
+            request=request,
+        )
+        raise
+
+    ticket_pk = reference.pk
+    try:
+        with transaction.atomic():
+            ticket = (
+                Ticket.objects.select_for_update()
+                .select_related("event", "registration__university", "user")
+                .get(pk=ticket_pk)
+            )
+
+            def refuse(code: str, message: str, result: str, *, status_code: int = 409, extra: dict | None = None):
+                details = {"result": result, "ticket": staff_ticket_payload(ticket)}
+                if extra:
+                    details.update(extra)
+                raise ApiError(code, message, status_code, details)
+
+            if event_id is not None and ticket.event_id != int(event_id):
+                refuse("WRONG_EVENT", "This ticket belongs to a different event.", "WRONG_EVENT", extra={"ticket_event_id": ticket.event_id})
+            if ticket.status == Ticket.Status.REVOKED:
+                refuse("TICKET_REVOKED", "This ticket has been revoked.", "REVOKED")
+            existing_checkin = CheckIn.objects.filter(ticket=ticket).first()
+            if ticket.status == Ticket.Status.CHECKED_IN or existing_checkin is not None:
+                refuse(
+                    "ALREADY_CHECKED_IN",
+                    "This ticket has already been checked in.",
+                    "ALREADY_CHECKED_IN",
+                    extra={
+                        "checked_in_at": ticket.checked_in_at.isoformat() if ticket.checked_in_at else None,
+                        "check_in_id": existing_checkin.pk if existing_checkin is not None else None,
+                    },
+                )
+            registration = ticket.registration
+            user = ticket.user
+            if registration.status != RegistrationStatus.APPROVED:
+                refuse(
+                    "TICKET_INELIGIBLE",
+                    "This ticket belongs to a registration that is not approved.",
+                    "INELIGIBLE",
+                    extra={"reason": "REGISTRATION_NOT_APPROVED"},
+                )
+            if not user.is_active or user.account_status != User.AccountStatus.ACTIVE:
+                refuse(
+                    "TICKET_INELIGIBLE",
+                    "This ticket belongs to an inactive account.",
+                    "INELIGIBLE",
+                    extra={"reason": "ACCOUNT_INACTIVE"},
+                )
+            if user.email_verified_at is None:
+                refuse(
+                    "TICKET_INELIGIBLE",
+                    "This ticket belongs to an account with an unverified email address.",
+                    "INELIGIBLE",
+                    extra={"reason": "EMAIL_NOT_VERIFIED"},
+                )
+            now = timezone.now()
+            updated = Ticket.objects.filter(pk=ticket.pk, status=Ticket.Status.ACTIVE).update(
+                status=Ticket.Status.CHECKED_IN, checked_in_at=now
+            )
+            if not updated:
+                fresh = Ticket.objects.select_related("event", "registration__university", "user").get(pk=ticket.pk)
+                ticket = fresh
+                if fresh.status == Ticket.Status.REVOKED:
+                    refuse("TICKET_REVOKED", "This ticket has been revoked.", "REVOKED")
+                refuse("ALREADY_CHECKED_IN", "This ticket has already been checked in.", "ALREADY_CHECKED_IN")
+            ticket.status = Ticket.Status.CHECKED_IN
+            ticket.checked_in_at = now
+            checkin = CheckIn.objects.create(
+                ticket=ticket,
+                event=ticket.event,
+                registration=ticket.registration,
+                user=ticket.user,
+                method=method if method in CheckIn.Method.values else CheckIn.Method.MANUAL,
+                operator=actor,
+                checked_in_at=now,
+                notes=(notes or "")[:255],
+            )
+            audit.record(
+                actor=actor,
+                action_code="ticket.checked_in",
+                target_type="ticket",
+                target_id=ticket.pk,
+                event_id=ticket.event_id,
+                request=request,
+                after={"checkin_id": checkin.pk, "method": checkin.method, "reference": ticket_reference(ticket)},
+            )
+            return {
+                "result": "VALID",
+                "message": "Check-in successful.",
+                "ticket": staff_ticket_payload(ticket),
+                "check_in_id": checkin.pk,
+            }
+    except ApiError as exc:
+        if exc.code in ("WRONG_EVENT", "TICKET_REVOKED", "ALREADY_CHECKED_IN", "TICKET_INELIGIBLE"):
+            _record_checkin_refusal(
+                actor,
+                ticket=reference,
+                event_id=reference.event_id,
+                code=exc.code,
+                result=str(exc.details.get("result", "")) if isinstance(exc.details, dict) else "",
+                request=request,
+            )
+        raise
 
 
 def lookup_tickets(actor, query: str):

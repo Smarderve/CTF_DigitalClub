@@ -1,0 +1,185 @@
+{
+  "results": [
+    {
+      "name": "Participant sidebar shows exactly the seven approved items",
+      "pass": true,
+      "detail": "Home, Challenges, Leaderboard, Announcements, Tickets, Certificates, Settings"
+    },
+    {
+      "name": "Notifications is removed from the sidebar",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Header notification icon remains the single entry point",
+      "pass": true,
+      "detail": "/notifications"
+    },
+    {
+      "name": "Tickets page shows competition name",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Verified participant sees QR download button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Ticket QR preview is visible",
+      "pass": true,
+      "detail": "{\"w\":320,\"h\":320}"
+    },
+    {
+      "name": "Downloaded QR is a high-resolution PNG image",
+      "pass": true,
+      "detail": "{\"signatureOk\":true,\"width\":984,\"height\":984,\"size\":4682}"
+    },
+    {
+      "name": "Sample certificate mode is clearly marked",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Sample preview uses the generated PNG artwork",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Sample PNG download preserves landscape certificate artwork",
+      "pass": true,
+      "detail": "{\"signatureOk\":true,\"width\":2400,\"height\":1697,\"size\":1999387}"
+    },
+    {
+      "name": "Sample PDF download is landscape and contains artwork",
+      "pass": true,
+      "detail": "bytes=466505"
+    },
+    {
+      "name": "Sample PDF includes certificate title",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Official certificate uses actual registered full name and university",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Official certificate is issued by the backend with authoritative fields",
+      "pass": true,
+      "detail": "{\"ref\":\"KIUTCYBERCTF-6837683F\",\"title\":\"Certificate of Participation\"}"
+    },
+    {
+      "name": "Official certificate artwork includes backend title, category and competition",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Official PNG download preserves certificate proportions",
+      "pass": true,
+      "detail": "{\"signatureOk\":true,\"width\":2400,\"height\":1697,\"size\":1901086}"
+    },
+    {
+      "name": "Official PDF download is landscape with artwork",
+      "pass": true,
+      "detail": "bytes=383970"
+    },
+    {
+      "name": "Settings sidebar item opens the settings page",
+      "pass": true,
+      "detail": "Settings"
+    },
+    {
+      "name": "Sidebar collapse still works",
+      "pass": true,
+      "detail": "{\"collapsed\":true,\"width\":64,\"expanded\":\"false\"}"
+    },
+    {
+      "name": "Sidebar expansion still works",
+      "pass": true,
+      "detail": "{\"collapsed\":false,\"width\":232}"
+    },
+    {
+      "name": "Header notification icon opens the notification interface",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Ordinary participant is denied the admin scanner",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Unverified participant is blocked with email verification message",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Unverified participant sees no QR ticket or download button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Backend omits ticket credentials for unverified participants",
+      "pass": true,
+      "detail": "{\"results\":[],\"count\":0,\"eligibility\":{\"account_created\":true,\"email_verified\":false,\"ticket_eligible\":false},\"message\":\"Verify your email address to view your ticket. Email verification is not yet available.\"}"
+    },
+    {
+      "name": "Administrator session has check-in permission",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Scanner offers camera scanner and manual credential fallback",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Camera unavailable/unsupported state explains manual fallback",
+      "pass": true,
+      "detail": "Camera permission is requested when you start the scanner. Each ticket can be checked in once."
+    },
+    {
+      "name": "Valid scan displays full participant details",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Valid scan displays ticket and check-in status",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Repeat scan is refused as already checked in with participant details",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Invalid QR credential is rejected clearly",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Unknown ticket is rejected clearly",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Manual lookup fallback finds participant details",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Audit API probe",
+      "pass": true,
+      "detail": "probed"
+    },
+    {
+      "name": "No uncaught page exceptions during walkthrough",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "consoleErrors": []
+}

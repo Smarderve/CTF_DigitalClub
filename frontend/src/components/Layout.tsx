@@ -41,7 +41,9 @@ function primaryLinks(session: ReturnType<typeof useAuth>["session"]) {
   const links: Array<{ to: string; label: string; end?: boolean }> = [
     { to: "/", label: "Dashboard", end: true },
     { to: "/competition", label: "Challenges" },
-    { to: "/ticket", label: "Ticket" },
+    { to: "/announcements", label: "Announcements" },
+    { to: "/tickets", label: "Tickets" },
+    { to: "/certificates", label: "Certificates" },
     { to: "/applications", label: "Applications" },
     { to: "/notifications", label: "Notifications" },
   ];
@@ -166,7 +168,7 @@ export function SiteFooter() {
               <Link to="/">Dashboard</Link>
               <Link to="/applications">Applications</Link>
               <Link to="/notifications">Notifications</Link>
-              <Link to="/ticket">Ticket</Link>
+              <Link to="/tickets">Tickets</Link>
             </nav>
             <nav aria-label="Organisers">
               <p className="dc-footer-col-title">Organisers</p>
@@ -223,19 +225,14 @@ export function AuthLayout({
   return (
     <div className="ctf-auth">
       <aside className="ctf-auth-brand" aria-label="KIUT Digital Club Cyber Competition">
-        <svg className="ctf-auth-art" viewBox="0 0 760 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <circle cx="642" cy="278" r="196" fill="#13A9E3" />
-          <g fill="none" stroke="#fff" strokeWidth="1.2">
-            <circle cx="642" cy="278" r="266" opacity="0.46" />
-            <circle cx="642" cy="278" r="358" opacity="0.28" />
-            <circle cx="642" cy="278" r="468" opacity="0.16" />
-          </g>
-          <path d="M-130 842A430 430 0 0 1 300 412" fill="none" stroke="#fff" strokeWidth="1.2" opacity="0.34" />
-          <path d="M-130 940A552 552 0 0 1 422 388" fill="none" stroke="#fff" strokeWidth="1.2" opacity="0.2" />
-          <circle cx="642" cy="278" r="6" fill="#fff" />
-          <circle cx="118" cy="170" r="5" fill="#fff" opacity="0.8" />
-          <circle cx="362" cy="754" r="4" fill="#13A9E3" />
-        </svg>
+        <img
+          className="ctf-auth-mark"
+          src="/brand/kiut-giraffe-mark.webp"
+          alt=""
+          aria-hidden="true"
+          width={1536}
+          height={1024}
+        />
 
         <a href={DIGITAL_CLUB_URL} className="ctf-auth-logo" aria-label="KIUT Digital Club website">
           <span className="ctf-auth-logo-chip">

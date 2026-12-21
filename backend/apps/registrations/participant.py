@@ -306,6 +306,142 @@ def workspace_payload(user: User, slug: str) -> dict:
     }
 
 
+def _approved_event_count(event: Event) -> int:
+    return Registration.objects.filter(
+        event=event,
+        status=RegistrationStatus.APPROVED,
+        user__account_status=User.AccountStatus.ACTIVE,
+    ).count()
+
+
+def leaderboard_payload(user: User, event_slug: str | None = None) -> dict:
+    """Authenticated participant leaderboard built from authoritative public standings."""
+    from apps.events.models import Event
+    from apps.scoring import services as scoring_services
+    from common.exceptions import ApiError
+
+    event = None
+    if event_slug:
+        event = Event.objects.filter(slug=event_slug).exclude(state__in=[Event.State.DRAFT, Event.State.ARCHIVED]).first()
+        if event is None:
+            raise ApiError("NOT_FOUND", "Event not found.", 404)
+    else:
+        registration = primary_registration(user)
+        if registration is not None:
+            event = registration.event
+        if event is None:
+            event = (
+                Event.objects.exclude(state__in=[Event.State.DRAFT, Event.State.ARCHIVED])
+                .order_by("-starts_at", "-id")
+                .first()
+            )
+    now = timezone.now()
+    if event is None:
+        return {
+            "event": None,
+            "competition_status": "NOT_STARTED",
+            "competition_active": False,
+            "frozen": False,
+            "leaderboard": {"results": [], "count": 0},
+            "my_standing": None,
+            "hidden_from_standings": bool(user.public_listing_opt_out),
+            "stats": {"approved_participants": 0, "listed_participants": 0},
+            "ranking_rule": "Score, then solved challenges, then the earliest time the final score was reached.",
+        }
+
+    scoring_payload = scoring_services.public_results_payload(event)
+    standings = scoring_payload["results"]
+    my_standing = next((row for row in standings if row.get("username") == user.username), None)
+    return {
+        "event": _event_payload(event),
+        "competition_status": _competition_status(event, now),
+        "competition_active": event.state in (Event.State.ACTIVE, Event.State.FROZEN),
+        "frozen": scoring_payload["frozen"],
+        "leaderboard": {"results": standings, "count": len(standings)},
+        "my_standing": my_standing,
+        "hidden_from_standings": bool(user.public_listing_opt_out),
+        "stats": {
+            "approved_participants": _approved_event_count(event),
+            "listed_participants": len(standings),
+        },
+        "ranking_rule": "Score, then solved challenges, then the earliest time the final score was reached.",
+    }
+
+
+def challenge_results_payload(user: User, challenge_id: int) -> dict:
+    """Public solve results for one challenge, for approved participants only."""
+    from apps.challenges.models import Challenge
+    from apps.events.models import Event
+    from apps.submissions.models import Solve
+    from common.exceptions import ApiError
+
+    challenge = Challenge.objects.select_related("event").filter(pk=challenge_id).first()
+    if challenge is None:
+        raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+    event = challenge.event
+    approved = Registration.objects.filter(
+        event=event,
+        user=user,
+        status=RegistrationStatus.APPROVED,
+    ).exists()
+    if not approved or user.account_status != User.AccountStatus.ACTIVE:
+        raise ApiError("FORBIDDEN", "Your registration must be approved to view challenge results.", 403)
+    if event.state not in (Event.State.ACTIVE, Event.State.FROZEN, Event.State.COMPLETED):
+        raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
+    if challenge.state != Challenge.State.PUBLISHED or not challenge.is_released:
+        raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+
+    frozen = bool(event.scoreboard_freeze_enabled and event.results_published_at is None)
+    results: list[dict] = []
+    if not frozen:
+        solves = (
+            Solve.objects.filter(
+                event=event,
+                challenge=challenge,
+                user__account_status=User.AccountStatus.ACTIVE,
+                user__public_listing_opt_out=False,
+            )
+            .select_related("user", "user__university", "registration__university")
+            .order_by("solved_at", "id")
+        )
+        for index, solve in enumerate(solves, start=1):
+            university = (
+                solve.registration.university
+                if solve.registration_id and solve.registration
+                else solve.user.university
+            )
+            results.append(
+                {
+                    "rank": index,
+                    "username": solve.user.username,
+                    "university": (
+                        {"name": university.name, "short_name": university.short_name}
+                        if university is not None
+                        else None
+                    ),
+                    "points": solve.awarded_points,
+                    "solved_at": solve.solved_at.isoformat(),
+                    "first_blood": solve.is_first_blood,
+                }
+            )
+    return {
+        "challenge": {
+            "id": challenge.pk,
+            "title": challenge.title,
+            "category": challenge.category,
+            "difficulty": challenge.difficulty,
+        },
+        "frozen": frozen,
+        "results": results,
+        "count": len(results),
+        "message": (
+            "The live scoreboard is frozen. Results appear after the organisers publish them."
+            if frozen
+            else ""
+        ),
+    }
+
+
 def _notifications_payload(user: User) -> list[dict]:
     queryset = notification_services.notifications_for_user(user)[:5]
     return [
@@ -345,6 +481,9 @@ def dashboard_payload(user: User) -> dict:
         else None
     )
     competition_status = _competition_status(event, now)
+    scoreboard_frozen = bool(event and event.scoreboard_freeze_enabled and event.results_published_at is None)
+    all_standings = public_standings(event)
+    my_standing = next((row for row in all_standings if row.get("username") == user.username), None)
     registrations = list(
         Registration.objects.filter(user=user)
         .select_related("event", "university")
@@ -358,6 +497,15 @@ def dashboard_payload(user: User) -> dict:
     )
     onboarding_completed = bool(getattr(user, onboarding_field))
     university = user.university
+    from apps.announcements import services as announcement_services
+
+    official_announcements = []
+    if event is not None:
+        official_announcements = [
+            announcement_services.announcement_payload(item)
+            for item in announcement_services.visible_announcements(event, user)[:5]
+        ]
+
     base = {
         "role": role,
         "username": user.username,
@@ -386,11 +534,14 @@ def dashboard_payload(user: User) -> dict:
         "competition_active": competition_active,
         "countdown_target": countdown_target,
         "leaderboard": {
-            "results": public_standings(event, limit=10),
-            "count": len(public_standings(event)),
-            "frozen": bool(event and event.scoreboard_freeze_enabled and event.results_published_at is None),
+            "results": all_standings[:10],
+            "count": len(all_standings),
+            "frozen": scoreboard_frozen,
         },
+        "my_standing": my_standing,
+        "hidden_from_standings": bool(user.public_listing_opt_out),
         "announcements": _notifications_payload(user),
+        "official_announcements": official_announcements,
         "onboarding": {
             "role": role,
             "completed": onboarding_completed,
@@ -401,9 +552,11 @@ def dashboard_payload(user: User) -> dict:
             ),
         },
         "ticket": {
-            "available": approved,
+            "available": bool(approved and user.email_verified_at is not None),
             "message": (
-                "Your competition ticket is ready in your participant area."
+                "Your competition ticket is ready in Tickets."
+                if approved and user.email_verified_at is not None
+                else "Verify your email address to view your competition ticket."
                 if approved
                 else "Your ticket becomes available after your registration is approved."
             ),
@@ -438,13 +591,29 @@ def dashboard_payload(user: User) -> dict:
         dashboard_message = "Compete, submit flags and track your progress."
     challenge_items = []
     solve_history = []
+    performance = None
     if approved and event is not None and role == "CHALLENGER":
         from apps.submissions import services as submission_services
+        from apps.challenges.models import Challenge
+        from apps.scoring import services as scoring_services
+        from apps.submissions.models import Solve
 
         solve_history = [
             submission_services.submission_payload(item)
             for item in submission_services.my_submission_history(user, event=event)[:20]
         ]
+        if competition_active or event.state in (Event.State.COMPLETED, Event.State.FROZEN):
+            if not scoreboard_frozen:
+                released_total = sum(
+                    1
+                    for challenge in Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED)
+                    if challenge.is_released
+                )
+                performance = {
+                    "score": scoring_services.ledger_total(event.pk, user.pk),
+                    "solved": Solve.objects.filter(event=event, user=user).count(),
+                    "released": released_total,
+                }
     if challenges_available and event is not None:
         from apps.challenges import services as challenge_services
 
@@ -461,6 +630,7 @@ def dashboard_payload(user: User) -> dict:
                 "message": challenge_message,
                 "items": challenge_items,
             },
+            "performance": performance,
             "solve_history": solve_history,
             "certificate": {
                 "available": False,

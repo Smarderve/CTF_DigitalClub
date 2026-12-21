@@ -10,6 +10,7 @@ import type {
 } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import AppShell from "../components/AppShell";
+import ChallengeResults from "../components/ChallengeResults";
 import {
   announcementAudienceLabels,
   difficultyLabels,
@@ -698,6 +699,8 @@ export default function CompetitionWorkspacePage() {
                                   {result.first_blood ? "First blood!" : ""}
                                 </div>
                               )}
+
+                              <ChallengeResults challengeId={selected.id} />
                             </div>
                           </article>
                         ) : (

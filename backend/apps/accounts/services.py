@@ -49,6 +49,29 @@ def _normalize_email(email: str) -> str:
     return (email or "").strip().lower()
 
 
+def mark_email_verified(user: User, *, when=None) -> User:
+    """Record a confirmed email address from a future approved provider callback.
+
+    This function is the single integration point for an email verification provider.
+    It is intentionally not exposed through an HTTP endpoint: no provider has been
+    selected, so the application must not claim that email verification is available.
+    """
+    if user.email_verified_at is not None:
+        return user
+    now = when or timezone.now()
+    user.email_verified_at = now
+    user.save(update_fields=["email_verified_at", "updated_at"])
+    audit.record(
+        actor=None,
+        action_code="account.email_verified",
+        target_type="user",
+        target_id=user.pk,
+        reason="Email ownership confirmed",
+        after={"email_verified": True},
+    )
+    return user
+
+
 def _identifier_hash(identifier: str) -> str:
     cleaned = (identifier or "").strip().lower()
     return audit.hash_identifier("login:" + cleaned)

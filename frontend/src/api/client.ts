@@ -5,6 +5,9 @@ import type {
   AuditEntry,
   ChallengeItem,
   ChallengeListResponse,
+  ChallengeResultsData,
+  CertificatesResponse,
+  CheckInResult,
   CompetitionWorkspace,
   DashboardData,
   EventRegistrationOptions,
@@ -19,6 +22,7 @@ import type {
   EventPublic,
   EventStatistics,
   EventWritePayload,
+  LeaderboardData,
   LoginResponse,
   RetentionHoldItem,
   RetentionRunItem,
@@ -26,6 +30,8 @@ import type {
   SubmissionHistoryItem,
   SubmissionResult,
   TicketItem,
+  TicketListResponse,
+  OfficialCertificate,
   MfaCompleteResponse,
   MfaEnrollResponse,
   NotificationItem,
@@ -236,6 +242,12 @@ export const api = {
   getDashboard: () => request<DashboardData>("/dashboard/"),
   getCompetitionWorkspace: (slug: string) =>
     request<CompetitionWorkspace>(`/events/${encodeURIComponent(slug)}/workspace/`),
+  getLeaderboard: (eventSlug?: string) =>
+    request<LeaderboardData>(
+      "/competition/leaderboard/" + (eventSlug ? `?event=${encodeURIComponent(eventSlug)}` : ""),
+    ),
+  getChallengeResults: (challengeId: number) =>
+    request<ChallengeResultsData>(`/competition/challenges/${challengeId}/results/`),
   completeOnboarding: () =>
     request<{ role: string; completed: boolean; completed_at: string | null }>("/onboarding/complete/", {
       method: "POST",
@@ -400,8 +412,27 @@ export const api = {
 
   // Participant announcements, tickets
   getMyAnnouncements: () => request<{ results: AnnouncementItem[] }>("/my/announcements/"),
-  getMyTickets: () => request<{ results: TicketItem[]; count: number; message?: string }>("/tickets/"),
+  getMyTickets: () => request<TicketListResponse>("/tickets/"),
   getMyTicket: (id: number) => request<TicketItem>(`/tickets/${id}/`),
+  downloadTicketQr: async (id: number) => {
+    const response = await fetch(`${API_BASE}/tickets/${id}/qr.png`, { credentials: "include" });
+    if (!response.ok) {
+      let message = "The QR code could not be downloaded.";
+      try {
+        const payload = (await response.json()) as ErrorEnvelope;
+        message = payload.error?.message ?? message;
+      } catch {
+        // Keep the fallback message.
+      }
+      throw new ApiError(response.status, "DOWNLOAD_FAILED", message);
+    }
+    const blob = await response.blob();
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const match = disposition.match(/filename="?([^";]+)"?/i);
+    return { blob, filename: match?.[1] ?? `ticket-${id}-qr.png` };
+  },
+  getMyCertificates: () => request<CertificatesResponse>("/certificates/"),
+  getMyCertificate: (id: number) => request<OfficialCertificate>(`/certificates/${id}/`),
   getParticipantAnnouncements: (slug: string) =>
     request<{ results: AnnouncementItem[] }>(`/events/${encodeURIComponent(slug)}/announcements/`),
 
@@ -494,12 +525,12 @@ export const api = {
       body: JSON.stringify({}),
     }),
   checkIn: (token: string) =>
-    request<{ message: string; ticket: TicketItem; check_in_id: number }>("/checkin/", {
+    request<CheckInResult>("/checkin/", {
       method: "POST",
       body: JSON.stringify({ token }),
     }),
   manualCheckIn: (ticketId: number) =>
-    request<{ message: string; ticket: TicketItem; check_in_id: number }>("/checkin/", {
+    request<CheckInResult>("/checkin/", {
       method: "POST",
       body: JSON.stringify({ ticket_id: ticketId, method: "MANUAL" }),
     }),

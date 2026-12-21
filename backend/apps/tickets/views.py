@@ -1,3 +1,4 @@
+from django.http import HttpResponse
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
@@ -13,14 +14,31 @@ class MyTicketsView(SecureAPIView):
     permission_classes = [IsAuthenticated, SessionAccount]
 
     def get(self, request):
+        state = services.ticket_eligibility(request.user)
+        eligibility = state["eligibility"]
+        if not eligibility["email_verified"]:
+            return Response(
+                {
+                    "results": [],
+                    "count": 0,
+                    "eligibility": eligibility,
+                    "message": "Verify your email address to view your ticket. Email verification is not yet available.",
+                }
+            )
+        if not eligibility["ticket_eligible"]:
+            return Response({"results": [], "count": 0, "eligibility": eligibility, "message": state["message"]})
         ticket = services.ensure_user_ticket(request.user)
-        if ticket is None:
-            return Response({"results": [], "count": 0, "message": "Tickets become available after registration approval."})
-        history = Ticket.objects.filter(user=request.user).select_related("event")
+        registration = state["registration"]
+        history = Ticket.objects.filter(user=request.user, registration=registration).select_related("event")
         return Response(
             {
-                "results": [services.ticket_payload(item, reveal_token=(item.pk == ticket.pk and item.status == Ticket.Status.ACTIVE)) for item in history],
+                "results": [
+                    services.ticket_payload(item, reveal_token=(ticket is not None and item.pk == ticket.pk and item.status == Ticket.Status.ACTIVE))
+                    for item in history
+                ],
                 "count": history.count(),
+                "eligibility": eligibility,
+                "message": "" if ticket is not None else "Your ticket is not active.",
             }
         )
 
@@ -29,10 +47,37 @@ class MyTicketDetailView(SecureAPIView):
     permission_classes = [IsAuthenticated, SessionAccount]
 
     def get(self, request, pk: int):
-        ticket = Ticket.objects.select_related("event", "user").filter(pk=pk, user=request.user).first()
+        ticket = Ticket.objects.select_related("event", "user", "registration__university").filter(pk=pk, user=request.user).first()
         if ticket is None:
             raise ApiError("NOT_FOUND", "Ticket not found.", 404)
+        state = services.ticket_eligibility(request.user)
+        if not state["eligibility"]["email_verified"]:
+            raise ApiError("EMAIL_NOT_VERIFIED", "Verify your email address to view your ticket.", 403)
+        if not state["eligibility"]["ticket_eligible"]:
+            raise ApiError("NOT_ELIGIBLE", state["message"] or "This ticket is not available.", 403)
+        if ticket.registration_id != state["registration"].pk:
+            raise ApiError("NOT_FOUND", "Ticket not found.", 404)
         return Response(services.ticket_payload(ticket, reveal_token=(ticket.status == Ticket.Status.ACTIVE)))
+
+
+class MyTicketQrView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request, pk: int):
+        ticket = Ticket.objects.select_related("event", "user", "registration__university").filter(pk=pk, user=request.user).first()
+        if ticket is None:
+            raise ApiError("NOT_FOUND", "Ticket not found.", 404)
+        state = services.ticket_eligibility(request.user)
+        if not state["eligibility"]["email_verified"]:
+            raise ApiError("EMAIL_NOT_VERIFIED", "Verify your email address to view your ticket.", 403)
+        if not state["eligibility"]["ticket_eligible"] or ticket.registration_id != state["registration"].pk:
+            raise ApiError("NOT_ELIGIBLE", state["message"] or "This ticket is not available.", 403)
+        if ticket.status != Ticket.Status.ACTIVE:
+            raise ApiError("TICKET_NOT_ACTIVE", "Only an active ticket has a downloadable QR code.", 409)
+        content = services.qr_png_bytes(services._token_for(ticket))
+        response = HttpResponse(content, content_type="image/png")
+        response["Content-Disposition"] = f'attachment; filename="ticket-{services.ticket_reference(ticket)}-qr.png"'
+        return response
 
 
 class AdminTicketListView(SecureAPIView):

@@ -4,6 +4,7 @@ import { api, ApiError } from "../api/client";
 import type { ChallengeItem, DashboardData, SubmissionHistoryItem, SubmissionResult } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import AppShell from "../components/AppShell";
+import ChallengeResults from "../components/ChallengeResults";
 import {
   difficultyLabels,
   formatBytes,
@@ -406,6 +407,8 @@ export default function CompetitionPage() {
                             {result.first_blood ? "First blood!" : ""}
                           </div>
                         )}
+
+                        <ChallengeResults challengeId={selected.id} />
                       </div>
                     </article>
                   ) : (

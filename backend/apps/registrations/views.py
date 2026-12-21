@@ -155,6 +155,20 @@ class PublicCompetitionView(SecureAPIView):
         return Response(participant.public_competition_payload(request.query_params.get("event")))
 
 
+class ParticipantLeaderboardView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request):
+        return Response(participant.leaderboard_payload(request.user, request.query_params.get("event")))
+
+
+class ParticipantChallengeResultsView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request, pk: int):
+        return Response(participant.challenge_results_payload(request.user, pk))
+
+
 def _require_approved_challenger(user):
     role = participant.participant_role(user)
     if role != "CHALLENGER":

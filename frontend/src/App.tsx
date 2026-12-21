@@ -8,13 +8,17 @@ import CompetitionWorkspacePage from "./pages/CompetitionWorkspacePage";
 import DashboardPage from "./pages/DashboardPage";
 import DeniedPage from "./pages/DeniedPage";
 import HomePage from "./pages/HomePage";
+import LeaderboardPage from "./pages/LeaderboardPage";
 import LoginPage from "./pages/LoginPage";
 import MfaPage from "./pages/MfaPage";
 import MyApplicationsPage from "./pages/MyApplicationsPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import NotificationsPage from "./pages/NotificationsPage";
 import RegisterPage from "./pages/RegisterPage";
+import SettingsPage from "./pages/SettingsPage";
 import TicketPage from "./pages/TicketPage";
+import CertificatesPage from "./pages/CertificatesPage";
+import AnnouncementsPage from "./pages/AnnouncementsPage";
 import AdminAnnouncementsPage from "./pages/admin/AdminAnnouncementsPage";
 import AdminAuditPage from "./pages/admin/AdminAuditPage";
 import AdminChallengesPage from "./pages/admin/AdminChallengesPage";
@@ -82,10 +86,50 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/leaderboard"
+        element={
+          <Protected>
+            <LeaderboardPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <Protected>
+            <SettingsPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/tickets"
+        element={
+          <Protected>
+            <TicketPage />
+          </Protected>
+        }
+      />
+      <Route
         path="/ticket"
         element={
           <Protected>
             <TicketPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/announcements"
+        element={
+          <Protected>
+            <AnnouncementsPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/certificates"
+        element={
+          <Protected>
+            <CertificatesPage />
           </Protected>
         }
       />

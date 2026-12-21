@@ -1,0 +1,80 @@
+{
+  "results": [
+    {
+      "name": "Sample preview remains available and clearly marked SAMPLE",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Winner sees two separate certificates: participation and winner",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Backend returns exactly two certificates for winner",
+      "pass": true,
+      "detail": "[[\"COMPETITOR_PARTICIPATION\",\"KIUTCERTFINA-CD2B7CF1\",null],[\"WINNER\",\"KIUTCERTFINA-BCA656A4\",\"1st Position\"]]"
+    },
+    {
+      "name": "Winner certificate states verified 1st Position",
+      "pass": true,
+      "detail": "for achieving the 1st Position in the Capture the Flag competition at"
+    },
+    {
+      "name": "Winner preview includes verified position and artwork text",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Winner COMPETITOR_PARTICIPATION PNG download preserves layout",
+      "pass": true,
+      "detail": "{\"signatureOk\":true,\"width\":2400,\"height\":1697,\"size\":1901786}"
+    },
+    {
+      "name": "Winner COMPETITOR_PARTICIPATION PDF download is landscape with artwork",
+      "pass": true,
+      "detail": "bytes=380647"
+    },
+    {
+      "name": "Winner WINNER PNG download preserves layout",
+      "pass": true,
+      "detail": "{\"signatureOk\":true,\"width\":2400,\"height\":1697,\"size\":1887884}"
+    },
+    {
+      "name": "Winner WINNER PDF download is landscape with artwork",
+      "pass": true,
+      "detail": "bytes=368176"
+    },
+    {
+      "name": "Non-winning competitor gets one participation certificate only",
+      "pass": true,
+      "detail": "[\"COMPETITOR_PARTICIPATION\"]"
+    },
+    {
+      "name": "Attending guest gets one Guest Attendance Certificate only",
+      "pass": true,
+      "detail": "[\"GUEST_ATTENDANCE\"]"
+    },
+    {
+      "name": "Guest certificate preview uses attendance wording only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Guest attendance PNG download preserves layout",
+      "pass": true,
+      "detail": "{\"signatureOk\":true,\"width\":2400,\"height\":1697,\"size\":1887792}"
+    },
+    {
+      "name": "Guest attendance PDF download is landscape with artwork",
+      "pass": true,
+      "detail": "bytes=370377"
+    },
+    {
+      "name": "No uncaught page exceptions during certificate walkthrough",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "consoleErrors": []
+}

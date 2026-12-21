@@ -50,6 +50,9 @@ class User(AbstractBaseUser):
     consent_accepted_at = models.DateTimeField(null=True, blank=True)
     consent_version = models.CharField(max_length=20, blank=True, default="")
     public_listing_opt_out = models.BooleanField(default=False)
+    # Set only after an approved email provider confirms ownership of the address.
+    # No email provider is configured yet, so newly created accounts stay unverified.
+    email_verified_at = models.DateTimeField(null=True, blank=True)
     is_anonymized = models.BooleanField(default=False)
     onboarding_challenger_completed_at = models.DateTimeField(null=True, blank=True)
     onboarding_guest_completed_at = models.DateTimeField(null=True, blank=True)

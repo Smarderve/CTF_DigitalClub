@@ -4,12 +4,20 @@ import { api, ApiError, fieldErrors } from "../api/client";
 import type { EventRegistrationOptions, UsernameAvailability } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { AuthLayout, FieldError } from "../components/Layout";
+import PasswordStrengthMeter from "../components/PasswordStrengthMeter";
+import PhoneInput from "../components/PhoneInput";
 import { validatePasswordClient } from "../passwordValidation";
+import {
+  DEFAULT_COUNTRY,
+  normalizePhoneDigits,
+  toE164,
+  validateNationalPhone,
+  type PhoneCountry,
+} from "../phone";
 
 type Audience = "COMPETITOR" | "GUEST";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_RE = /^\+?[0-9][0-9\s().-]{6,24}$/;
 
 const FIELD_IDS: Record<string, string> = {
   first_name: "first_name",
@@ -24,6 +32,26 @@ const FIELD_IDS: Record<string, string> = {
   audience: "audience_competitor",
   consent: "consent",
 };
+
+function EyeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function EyeOffIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 3l18 18" />
+      <path d="M10.6 6.1A10.7 10.7 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-3.2 4" />
+      <path d="M6.4 7.5A16.6 16.6 0 0 0 2.5 12s3.5 6 9.5 6a9.9 9.9 0 0 0 4-.8" />
+      <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+    </svg>
+  );
+}
 
 function remainingLabel(remaining: number | null, unlimited: boolean) {
   if (unlimited || remaining === null) return "Unlimited places";
@@ -52,10 +80,12 @@ export default function RegisterPage() {
   const [lastName, setLastName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
-  const [phoneNumber, setPhoneNumber] = useState("");
+  const [phoneCountry, setPhoneCountry] = useState<PhoneCountry>(DEFAULT_COUNTRY);
+  const [phoneDigits, setPhoneDigits] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
   const [universityChoice, setUniversityChoice] = useState("");
   const [otherUniversity, setOtherUniversity] = useState("");
   const [audience, setAudience] = useState<Audience | null>(null);
@@ -63,6 +93,8 @@ export default function RegisterPage() {
 
   const [usernameState, setUsernameState] = useState<UsernameAvailability | null>(null);
   const [usernameChecking, setUsernameChecking] = useState(false);
+  const [usernameError, setUsernameError] = useState<string | null>(null);
+  const [usernameRetry, setUsernameRetry] = useState(0);
   const usernameRequest = useRef(0);
 
   const [submitting, setSubmitting] = useState(false);
@@ -91,13 +123,15 @@ export default function RegisterPage() {
   useEffect(() => {
     const cleaned = username.trim().replace(/^@/, "").toLowerCase();
     setUsernameState(null);
+    setUsernameError(null);
+    setUsernameChecking(false);
     if (!cleaned || cleaned.length < 3) {
-      setUsernameChecking(false);
+      usernameRequest.current += 1;
       return;
     }
     const requestId = ++usernameRequest.current;
-    setUsernameChecking(true);
     const timer = window.setTimeout(() => {
+      setUsernameChecking(true);
       api
         .checkUsername(cleaned)
         .then((result) => {
@@ -108,10 +142,11 @@ export default function RegisterPage() {
         .catch(() => {
           if (requestId !== usernameRequest.current) return;
           setUsernameChecking(false);
+          setUsernameError("Could not check username availability. Check your connection and try again.");
         });
-    }, 350);
+    }, 400);
     return () => window.clearTimeout(timer);
-  }, [username]);
+  }, [username, usernameRetry]);
 
   const selectedCollege = useMemo(() => {
     if (!options || universityChoice === "" || universityChoice === "other") return null;
@@ -141,16 +176,10 @@ export default function RegisterPage() {
     const cleaned = username.trim().replace(/^@/, "").toLowerCase();
     if (!cleaned) next.username = "Enter a username.";
     else if (!/^[a-z0-9_]{3,30}$/.test(cleaned)) next.username = "Use 3 to 30 letters, numbers or underscores.";
-    else if (usernameState && usernameState.username === cleaned && !usernameState.available) {
-      next.username = usernameState.message || "Username is already taken.";
-    }
 
     if (!EMAIL_RE.test(email.trim())) next.email = "Enter a valid email address.";
-    const phone = phoneNumber.trim();
-    const digits = phone.replace(/\D/g, "");
-    if (!PHONE_RE.test(phone) || digits.length < 7 || digits.length > 15) {
-      next.phone_number = "Enter a valid phone number with country code.";
-    }
+    const phoneProblem = validateNationalPhone(phoneCountry, phoneDigits);
+    if (phoneProblem) next.phone_number = phoneProblem;
 
     const passwordErrors = validatePasswordClient(password);
     if (passwordErrors.length > 0) next.password = passwordErrors.join(" ");
@@ -193,7 +222,7 @@ export default function RegisterPage() {
         last_name: lastName.trim(),
         username: username.trim().replace(/^@/, "").toLowerCase(),
         email: email.trim(),
-        phone_number: phoneNumber.trim(),
+        phone_number: toE164(phoneCountry, phoneDigits),
         password,
         password_confirm: passwordConfirm,
         university: selectedCollege ? selectedCollege.university.id : null,
@@ -244,15 +273,14 @@ export default function RegisterPage() {
   }
 
   const submitDisabled = submitting || optionsLoading || optionsError !== null || Boolean(options && !registrationOpen);
+  const usernameTaken =
+    usernameState !== null &&
+    !usernameState.available &&
+    (usernameState.message === "Username is already taken." || usernameState.message.toLowerCase().includes("taken"));
 
   return (
     <AuthLayout wide title="Create account">
       <form className="ctf-form ctf-register" onSubmit={handleSubmit} noValidate>
-        <div className="ctf-auth-switch">
-          <span>Already have an account?</span>
-          <Link to="/login">Sign in</Link>
-        </div>
-
         {error && (
           <div className="alert alert-error" role="alert">
             {error}
@@ -265,9 +293,8 @@ export default function RegisterPage() {
           </div>
         )}
 
-        <fieldset className="ctf-group">
-          <legend>Personal details</legend>
-          <div className="ctf-grid three">
+        <div className="ctf-register-fields">
+          <div className="ctf-row two">
             <div className="ctf-field">
               <label htmlFor="first_name">First name</label>
               <input
@@ -303,141 +330,158 @@ export default function RegisterPage() {
               />
               <FieldError messages={localErrors.last_name ? [localErrors.last_name] : errors.last_name} />
             </div>
+          </div>
 
-            <div className="ctf-field">
-              <label htmlFor="username">Username</label>
-              <div className="username-check">
-                <span className="input-prefix" aria-hidden="true">
-                  @
-                </span>
-                <input
-                  id="username"
-                  name="username"
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  required
-                  maxLength={30}
-                  placeholder="shadow"
-                  value={username}
-                  onChange={(e) => {
-                    setUsername(e.target.value);
-                    clearFieldError("username");
-                  }}
-                  aria-invalid={Boolean(
-                    localErrors.username || errors.username?.length || (usernameState && !usernameState.available),
-                  )}
-                />
-              </div>
-              {usernameChecking ? (
-                <p className="hint">Checking…</p>
-              ) : usernameState ? (
-                <div aria-live="polite">
-                  {usernameState.available ? (
-                    <p className="field-success">Available.</p>
-                  ) : (
-                    <>
-                      <p className="field-error">{usernameState.message || "Username is already taken."}</p>
-                      {usernameState.suggestions.length > 0 && (
+          <div className="ctf-field">
+            <label htmlFor="username">Username</label>
+            <div className="username-check">
+              <span className="input-prefix" aria-hidden="true">
+                @
+              </span>
+              <input
+                id="username"
+                name="username"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                maxLength={30}
+                placeholder="shadow"
+                value={username}
+                onChange={(e) => {
+                  setUsername(e.target.value);
+                  clearFieldError("username");
+                }}
+                aria-invalid={Boolean(localErrors.username || errors.username?.length || usernameTaken)}
+                aria-describedby="username-status"
+              />
+            </div>
+            <div id="username-status" className="ctf-username-status" aria-live="polite">
+              {usernameChecking ? <p className="ctf-username-checking">Checking…</p> : null}
+              {!usernameChecking && usernameError ? (
+                <p className="field-error">
+                  {usernameError}{" "}
+                  <button
+                    type="button"
+                    className="link-button ctf-inline-link"
+                    onClick={() => setUsernameRetry((value) => value + 1)}
+                  >
+                    Try again
+                  </button>
+                </p>
+              ) : null}
+              {!usernameChecking && !usernameError && usernameState ? (
+                usernameState.available ? (
+                  <p className="field-success">Available</p>
+                ) : (
+                  <>
+                    <p className="field-error">
+                      {usernameTaken ? "Unavailable. Username is already taken." : usernameState.message}
+                    </p>
+                    {usernameState.suggestions.length > 0 && (
+                      <div className="ctf-suggestions">
+                        <span className="ctf-suggestions-label">Suggestions</span>
                         <div className="suggestion-row" aria-label="Suggested usernames">
                           {usernameState.suggestions.map((suggestion) => (
                             <button
                               key={suggestion}
                               type="button"
                               className="suggestion-chip"
-                              onClick={() => setUsername(suggestion)}
+                              onClick={() => {
+                                setUsername(suggestion);
+                                clearFieldError("username");
+                              }}
                             >
                               {suggestion}
                             </button>
                           ))}
                         </div>
-                      )}
-                    </>
-                  )}
-                </div>
+                      </div>
+                    )}
+                  </>
+                )
               ) : null}
-              <FieldError messages={localErrors.username ? [localErrors.username] : errors.username} />
             </div>
+            <FieldError messages={localErrors.username ? [localErrors.username] : errors.username} />
           </div>
-        </fieldset>
 
-        <fieldset className="ctf-group">
-          <legend>Contact and security</legend>
-          <div className="ctf-grid two">
-            <div className="ctf-field">
-              <label htmlFor="register_email">Email address</label>
+          <div className="ctf-field">
+            <label htmlFor="register_email">Email address</label>
+            <input
+              id="register_email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              required
+              maxLength={254}
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                clearFieldError("email");
+              }}
+              aria-invalid={Boolean(localErrors.email || errors.email?.length)}
+            />
+            <FieldError messages={localErrors.email ? [localErrors.email] : errors.email} />
+          </div>
+
+          <div className="ctf-field">
+            <label htmlFor="phone_number">Phone number</label>
+            <PhoneInput
+              id="phone_number"
+              country={phoneCountry}
+              digits={phoneDigits}
+              onCountryChange={(next) => {
+                setPhoneCountry(next);
+                setPhoneDigits((value) => normalizePhoneDigits(value, next));
+                clearFieldError("phone_number");
+              }}
+              onDigitsChange={(value) => {
+                setPhoneDigits(value);
+                clearFieldError("phone_number");
+              }}
+              invalid={Boolean(localErrors.phone_number || errors.phone_number?.length)}
+            />
+            <FieldError messages={localErrors.phone_number ? [localErrors.phone_number] : errors.phone_number} />
+          </div>
+
+          <div className="ctf-field">
+            <label htmlFor="password">Password</label>
+            <div className="ctf-password">
               <input
-                id="register_email"
-                name="email"
-                type="email"
-                autoComplete="email"
+                id="password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
                 required
-                maxLength={254}
-                value={email}
+                minLength={8}
+                value={password}
                 onChange={(e) => {
-                  setEmail(e.target.value);
-                  clearFieldError("email");
+                  setPassword(e.target.value);
+                  clearFieldError("password");
                 }}
-                aria-invalid={Boolean(localErrors.email || errors.email?.length)}
+                aria-invalid={Boolean(localErrors.password || errors.password?.length)}
               />
-              <FieldError messages={localErrors.email ? [localErrors.email] : errors.email} />
+              <button
+                type="button"
+                className="ctf-password-toggle"
+                onClick={() => setShowPassword((value) => !value)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+              >
+                {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+              </button>
             </div>
+            <PasswordStrengthMeter password={password} />
+            <FieldError messages={localErrors.password ? [localErrors.password] : errors.password} />
+          </div>
 
-            <div className="ctf-field">
-              <label htmlFor="phone_number">Phone number</label>
-              <input
-                id="phone_number"
-                name="phone_number"
-                type="tel"
-                autoComplete="tel"
-                required
-                maxLength={32}
-                placeholder="+255 700 000 000"
-                value={phoneNumber}
-                onChange={(e) => {
-                  setPhoneNumber(e.target.value);
-                  clearFieldError("phone_number");
-                }}
-                aria-invalid={Boolean(localErrors.phone_number || errors.phone_number?.length)}
-              />
-              <FieldError messages={localErrors.phone_number ? [localErrors.phone_number] : errors.phone_number} />
-            </div>
-
-            <div className="ctf-field">
-              <label htmlFor="password">Password</label>
-              <div className="ctf-password">
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    clearFieldError("password");
-                  }}
-                  aria-invalid={Boolean(localErrors.password || errors.password?.length)}
-                />
-                <button
-                  type="button"
-                  className="ctf-password-toggle"
-                  onClick={() => setShowPassword((value) => !value)}
-                  aria-label={showPassword ? "Hide passwords" : "Show passwords"}
-                >
-                  {showPassword ? "Hide" : "Show"}
-                </button>
-              </div>
-              <FieldError messages={localErrors.password ? [localErrors.password] : errors.password} />
-            </div>
-
-            <div className="ctf-field">
-              <label htmlFor="password_confirm">Confirm password</label>
+          <div className="ctf-field">
+            <label htmlFor="password_confirm">Confirm password</label>
+            <div className="ctf-password">
               <input
                 id="password_confirm"
                 name="password_confirm"
-                type={showPassword ? "text" : "password"}
+                type={showPasswordConfirm ? "text" : "password"}
                 autoComplete="new-password"
                 required
                 minLength={8}
@@ -448,139 +492,141 @@ export default function RegisterPage() {
                 }}
                 aria-invalid={Boolean(localErrors.password_confirm || errors.password_confirm?.length)}
               />
-              <FieldError
-                messages={localErrors.password_confirm ? [localErrors.password_confirm] : errors.password_confirm}
-              />
-            </div>
-          </div>
-        </fieldset>
-
-        <fieldset className="ctf-group">
-          <legend>University and participation</legend>
-          <div className="ctf-grid two">
-            <div className="ctf-field ctf-span-2">
-              <label htmlFor="university">University</label>
-              <select
-                id="university"
-                name="university"
-                required
-                value={universityChoice}
-                onChange={(e) => {
-                  setUniversityChoice(e.target.value);
-                  clearFieldError("university");
-                  clearFieldError("other_university");
-                }}
-                disabled={optionsLoading || optionsError !== null || !options}
-                aria-invalid={Boolean(localErrors.university || errors.university?.length)}
+              <button
+                type="button"
+                className="ctf-password-toggle"
+                onClick={() => setShowPasswordConfirm((value) => !value)}
+                aria-label={showPasswordConfirm ? "Hide confirm password" : "Show confirm password"}
+                aria-pressed={showPasswordConfirm}
               >
-                <option value="">{optionsLoading ? "Loading universities…" : "Select your university"}</option>
-                {universityOptions.map((item) => (
-                  <option key={item.university.id} value={String(item.university.id)}>
-                    {item.university.short_name} — {item.university.name}
-                  </option>
-                ))}
-                <option value="other">Other — enter your university name</option>
-              </select>
-              {optionsError && (
-                <div className="alert alert-error alert-retry" role="alert">
-                  <span>{optionsError}</span>
-                  <button type="button" className="button button-secondary button-small" onClick={() => void loadOptions()}>
-                    Try again
-                  </button>
-                </div>
-              )}
-              <FieldError messages={localErrors.university ? [localErrors.university] : errors.university} />
+                {showPasswordConfirm ? <EyeOffIcon /> : <EyeIcon />}
+              </button>
             </div>
+            <FieldError
+              messages={localErrors.password_confirm ? [localErrors.password_confirm] : errors.password_confirm}
+            />
+          </div>
 
-            {otherSelected && (
-              <div className="ctf-field ctf-span-2 ctf-other-field">
-                <label htmlFor="other_university">University name</label>
-                <input
-                  id="other_university"
-                  name="other_university"
-                  required
-                  maxLength={150}
-                  placeholder="Enter your university or college"
-                  value={otherUniversity}
-                  onChange={(e) => {
-                    setOtherUniversity(e.target.value);
-                    clearFieldError("other_university");
-                  }}
-                  aria-invalid={Boolean(localErrors.other_university || errors.other_university?.length)}
-                />
-                <FieldError
-                  messages={localErrors.other_university ? [localErrors.other_university] : errors.other_university}
-                />
+          <div className="ctf-field">
+            <label htmlFor="university">University</label>
+            <select
+              id="university"
+              name="university"
+              required
+              value={universityChoice}
+              onChange={(e) => {
+                setUniversityChoice(e.target.value);
+                clearFieldError("university");
+                clearFieldError("other_university");
+              }}
+              disabled={optionsLoading || optionsError !== null || !options}
+              aria-invalid={Boolean(localErrors.university || errors.university?.length)}
+            >
+              <option value="">{optionsLoading ? "Loading universities…" : "Select your university"}</option>
+              {universityOptions.map((item) => (
+                <option key={item.university.id} value={String(item.university.id)}>
+                  {item.university.short_name} — {item.university.name}
+                </option>
+              ))}
+              <option value="other">Other — enter your university name</option>
+            </select>
+            {optionsError && (
+              <div className="alert alert-error alert-retry" role="alert">
+                <span>{optionsError}</span>
+                <button type="button" className="button button-secondary button-small" onClick={() => void loadOptions()}>
+                  Try again
+                </button>
               </div>
             )}
-
-            <div className="ctf-field ctf-span-2">
-              <span className="ctf-field-label" id="participation_label">
-                Participation type
-              </span>
-              <div className="ctf-choices" role="radiogroup" aria-labelledby="participation_label">
-                <button
-                  id="audience_competitor"
-                  type="button"
-                  role="radio"
-                  aria-checked={audience === "COMPETITOR"}
-                  className={`ctf-choice${audience === "COMPETITOR" ? " selected" : ""}`}
-                  disabled={Boolean(selectedCollege && !selectedCollege.challenger.available)}
-                  onClick={() => {
-                    setAudience("COMPETITOR");
-                    clearFieldError("audience");
-                  }}
-                >
-                  <span className="ctf-choice-top">
-                    <span className="ctf-radio" aria-hidden="true" />
-                    <strong>Competitor</strong>
-                    {selectedCollege && (
-                      <span className={selectedCollege.challenger.available ? "status-dot available" : "status-dot full"}>
-                        {selectedCollege.challenger.available ? "Available" : "Full"}
-                      </span>
-                    )}
-                  </span>
-                  {selectedCollege && (
-                    <span className="ctf-choice-meta">
-                      {remainingLabel(selectedCollege.challenger.remaining, selectedCollege.challenger.unlimited)}
-                    </span>
-                  )}
-                </button>
-
-                <button
-                  id="audience_guest"
-                  type="button"
-                  role="radio"
-                  aria-checked={audience === "GUEST"}
-                  className={`ctf-choice${audience === "GUEST" ? " selected" : ""}`}
-                  disabled={Boolean(selectedCollege && !selectedCollege.guest.available)}
-                  onClick={() => {
-                    setAudience("GUEST");
-                    clearFieldError("audience");
-                  }}
-                >
-                  <span className="ctf-choice-top">
-                    <span className="ctf-radio" aria-hidden="true" />
-                    <strong>Attendee</strong>
-                    {selectedCollege && (
-                      <span className={selectedCollege.guest.available ? "status-dot available" : "status-dot full"}>
-                        {selectedCollege.guest.available ? "Available" : "Full"}
-                      </span>
-                    )}
-                  </span>
-                  {selectedCollege && (
-                    <span className="ctf-choice-meta">
-                      {remainingLabel(selectedCollege.guest.remaining, selectedCollege.guest.unlimited)}
-                    </span>
-                  )}
-                </button>
-              </div>
-              <FieldError messages={localErrors.audience ? [localErrors.audience] : errors.audience} />
-            </div>
+            <FieldError messages={localErrors.university ? [localErrors.university] : errors.university} />
           </div>
-        </fieldset>
 
-        <div className="ctf-register-foot">
+          {otherSelected && (
+            <div className="ctf-field ctf-other-field">
+              <label htmlFor="other_university">University name</label>
+              <input
+                id="other_university"
+                name="other_university"
+                required
+                maxLength={150}
+                placeholder="Enter your university or college"
+                value={otherUniversity}
+                onChange={(e) => {
+                  setOtherUniversity(e.target.value);
+                  clearFieldError("other_university");
+                }}
+                aria-invalid={Boolean(localErrors.other_university || errors.other_university?.length)}
+              />
+              <FieldError
+                messages={localErrors.other_university ? [localErrors.other_university] : errors.other_university}
+              />
+            </div>
+          )}
+
+          <div className="ctf-field">
+            <span className="ctf-field-label" id="participation_label">
+              Participation type
+            </span>
+            <div className="ctf-choices" role="radiogroup" aria-labelledby="participation_label">
+              <button
+                id="audience_competitor"
+                type="button"
+                role="radio"
+                aria-checked={audience === "COMPETITOR"}
+                className={`ctf-choice${audience === "COMPETITOR" ? " selected" : ""}`}
+                disabled={Boolean(selectedCollege && !selectedCollege.challenger.available)}
+                onClick={() => {
+                  setAudience("COMPETITOR");
+                  clearFieldError("audience");
+                }}
+              >
+                <span className="ctf-choice-top">
+                  <span className="ctf-radio" aria-hidden="true" />
+                  <strong>Competitor</strong>
+                  {selectedCollege && (
+                    <span className={selectedCollege.challenger.available ? "status-dot available" : "status-dot full"}>
+                      {selectedCollege.challenger.available ? "Available" : "Full"}
+                    </span>
+                  )}
+                </span>
+                {selectedCollege && (
+                  <span className="ctf-choice-meta">
+                    {remainingLabel(selectedCollege.challenger.remaining, selectedCollege.challenger.unlimited)}
+                  </span>
+                )}
+              </button>
+
+              <button
+                id="audience_guest"
+                type="button"
+                role="radio"
+                aria-checked={audience === "GUEST"}
+                className={`ctf-choice${audience === "GUEST" ? " selected" : ""}`}
+                disabled={Boolean(selectedCollege && !selectedCollege.guest.available)}
+                onClick={() => {
+                  setAudience("GUEST");
+                  clearFieldError("audience");
+                }}
+              >
+                <span className="ctf-choice-top">
+                  <span className="ctf-radio" aria-hidden="true" />
+                  <strong>Attendee</strong>
+                  {selectedCollege && (
+                    <span className={selectedCollege.guest.available ? "status-dot available" : "status-dot full"}>
+                      {selectedCollege.guest.available ? "Available" : "Full"}
+                    </span>
+                  )}
+                </span>
+                {selectedCollege && (
+                  <span className="ctf-choice-meta">
+                    {remainingLabel(selectedCollege.guest.remaining, selectedCollege.guest.unlimited)}
+                  </span>
+                )}
+              </button>
+            </div>
+            <FieldError messages={localErrors.audience ? [localErrors.audience] : errors.audience} />
+          </div>
+
           <div className="ctf-consent-block">
             <div className="ctf-consent">
               <input
@@ -600,10 +646,14 @@ export default function RegisterPage() {
             </div>
             <FieldError messages={localErrors.consent ? [localErrors.consent] : errors.consent} />
           </div>
-          <button className="ctf-submit" type="submit" disabled={submitDisabled}>
-            {submitting ? "Creating account…" : "Create account"}
-          </button>
         </div>
+
+        <button className="ctf-submit ctf-submit-full ctf-register-submit" type="submit" disabled={submitDisabled}>
+          {submitting ? "Creating account…" : "Create account"}
+        </button>
+        <p className="ctf-auth-switch-bottom">
+          Already have an account? <Link to="/login">Sign in</Link>
+        </p>
       </form>
     </AuthLayout>
   );

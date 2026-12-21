@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "apps.scoring.apps.ScoringConfig",
     "apps.announcements.apps.AnnouncementsConfig",
     "apps.tickets.apps.TicketsConfig",
+    "apps.certificates.apps.CertificatesConfig",
     "apps.notifications.apps.NotificationsConfig",
     "apps.audit.apps.AuditConfig",
     "apps.administration.apps.AdministrationConfig",
@@ -142,13 +143,15 @@ PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.ScryptPasswordHasher",
 ]
 
+# Password acceptance is intentionally minimal: any non-empty password of at
+# least 8 characters is accepted. Common-password and numeric-only validators
+# are not enabled because password strength must never block registration.
+# The frontend shows strength as non-blocking feedback.
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
         "OPTIONS": {"min_length": 8},
     },
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
 # --- Sessions and CSRF (D-02: server-side sessions) -----------------------

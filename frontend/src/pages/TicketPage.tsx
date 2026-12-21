@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
-import type { TicketItem } from "../api/types";
-import { formatDateTime, labelFor, statusClass, ticketStatusLabels } from "../format";
+import type { TicketEligibility, TicketItem } from "../api/types";
 import AppShell from "../components/AppShell";
-import { useAuth } from "../auth/AuthContext";
+import { triggerDownload } from "../certificateDesign";
 
 export default function TicketPage() {
-  const { session } = useAuth();
   const [tickets, setTickets] = useState<TicketItem[]>([]);
+  const [eligibility, setEligibility] = useState<TicketEligibility | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [downloadError, setDownloadError] = useState("");
+  const [downloading, setDownloading] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -20,6 +20,7 @@ export default function TicketPage() {
         const data = await api.getMyTickets();
         if (cancelled) return;
         setTickets(data.results);
+        setEligibility(data.eligibility ?? null);
         setMessage(data.message ?? "");
         setError("");
       } catch (err) {
@@ -29,90 +30,120 @@ export default function TicketPage() {
       }
     };
     void load();
-    // Ticket status can change at the venue check-in desk, so keep a quiet refresh.
-    const timer = window.setInterval(() => void load(), 10000);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
     };
   }, []);
 
-  const active = tickets.find((item) => item.status === "ACTIVE" && item.qr_svg);
+  const active = tickets.find((item) => item.status === "ACTIVE" && (item.qr_svg || item.qr_png_url));
+
+  const downloadQr = async () => {
+    if (!active) return;
+    setDownloading(true);
+    setDownloadError("");
+    try {
+      const { blob, filename } = await api.downloadTicketQr(active.id);
+      triggerDownload(blob, filename);
+    } catch (err) {
+      setDownloadError(err instanceof ApiError ? err.message : "The QR code could not be downloaded.");
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <AppShell>
-        <header className="ctf-page-head">
-          <h1>My ticket</h1>
-        </header>
-        {loading && <p role="status" className="muted">Loading ticket…</p>}
-        {error && (
-          <div className="alert alert-error" role="alert">
-            {error}
+      <header className="ctf-page-head">
+        <h1>Tickets</h1>
+      </header>
+
+      {loading && (
+        <p className="ctf-muted" role="status">
+          Loading ticket…
+        </p>
+      )}
+      {!loading && error && (
+        <div className="alert alert-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      {!loading && !error && eligibility && !eligibility.email_verified && (
+        <section className="ctf-card ctf-ticket-gate" aria-label="Ticket email verification">
+          <div className="ctf-card-body">
+            <h2 className="ctf-ticket-gate-title">Email verification required</h2>
+            <p className="ctf-card-copy ctf-ticket-gate-copy">
+              {message || "Verify your email address to view your ticket. Email verification is not yet available."}
+            </p>
+            <ul className="ctf-eligibility-list">
+              <li>
+                <span>Account created</span>
+                <strong className="ctf-eligibility-done">Complete</strong>
+              </li>
+              <li>
+                <span>Email verified</span>
+                <strong className="ctf-eligibility-pending">Pending — email service not yet configured</strong>
+              </li>
+              <li>
+                <span>Ticket eligible for display</span>
+                <strong className="ctf-eligibility-pending">Waiting for email verification</strong>
+              </li>
+            </ul>
           </div>
-        )}
-        {!loading && !error && tickets.length === 0 && (
-          <div className="empty-state">
-            {message || "Your ticket becomes available after your registration is approved."}
-          </div>
-        )}
-        {active && (
-          <section className="panel ticket-panel" aria-label="Active ticket">
-            <div>
-              <p className="eyebrow">Active ticket</p>
-              <h2>{active.reference}</h2>
-              <p style={{ marginTop: 4 }}>{active.event.name}</p>
-              <p className="hint" style={{ marginTop: 10 }}>
-                Show this QR code at the venue check-in desk. Do not share your ticket code.
-              </p>
-              <p className="hint">Issued: {formatDateTime(active.issued_at)}</p>
-              {active.replacement_of_id && (
-                <p className="hint">Replacement for ticket #{active.replacement_of_id}</p>
-              )}
-              {active.checked_in_at && (
-                <p className="alert alert-success" style={{ marginTop: 12, marginBottom: 0 }}>
-                  Checked in at {formatDateTime(active.checked_in_at)}.
-                </p>
-              )}
-            </div>
-            <div className="ticket-qr" aria-label="Ticket QR code" dangerouslySetInnerHTML={{ __html: active.qr_svg ?? "" }} />
-          </section>
-        )}
-        <section className="section-block">
-          <div className="section-head">
-            <h2>Ticket history</h2>
-            <span className="muted">{tickets.length} ticket{tickets.length === 1 ? "" : "s"}</span>
-          </div>
-          {tickets.length === 0 ? (
-            <div className="empty-state">Tickets you receive appear here with their status and check-in time.</div>
-          ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Reference</th>
-                    <th>Event</th>
-                    <th>Status</th>
-                    <th>Issued</th>
-                    <th>Checked in</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {tickets.map((item) => (
-                    <tr key={item.id}>
-                      <td>{item.reference}</td>
-                      <td>{item.event.name}</td>
-                      <td>
-                        <span className={statusClass(item.status)}>{labelFor(ticketStatusLabels, item.status)}</span>
-                      </td>
-                      <td>{formatDateTime(item.issued_at)}</td>
-                      <td>{formatDateTime(item.checked_in_at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
         </section>
+      )}
+
+      {!loading && !error && eligibility && eligibility.email_verified && !eligibility.ticket_eligible && (
+        <section className="ctf-card ctf-ticket-gate" aria-label="Ticket eligibility">
+          <div className="ctf-card-body">
+            <h2 className="ctf-ticket-gate-title">Ticket not yet available</h2>
+            <p className="ctf-card-copy ctf-ticket-gate-copy">
+              {message || "Tickets become available after registration approval."}
+            </p>
+          </div>
+        </section>
+      )}
+
+      {!loading && !error && eligibility && eligibility.ticket_eligible && active && (
+        <section className="ctf-card ctf-ticket-card" aria-label="Competition ticket">
+          <div className="ctf-card-body">
+            <h2 className="ctf-ticket-event">{active.event.name}</h2>
+            {active.qr_svg ? (
+              <div
+                className="ctf-ticket-qr-image"
+                role="img"
+                aria-label="Unique competition ticket QR code"
+                dangerouslySetInnerHTML={{ __html: active.qr_svg }}
+              />
+            ) : (
+              <img
+                className="ctf-ticket-qr-image"
+                src={active.qr_png_url}
+                alt="Unique competition ticket QR code"
+                width={320}
+                height={320}
+              />
+            )}
+            <button
+              type="button"
+              className="button ctf-ticket-download"
+              disabled={downloading}
+              onClick={() => void downloadQr()}
+            >
+              {downloading ? "Preparing QR image…" : "Download QR code"}
+            </button>
+            {downloadError && (
+              <p className="field-error" role="alert">
+                {downloadError}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {!loading && !error && eligibility && eligibility.ticket_eligible && !active && (
+        <div className="empty-state">{message || "Your ticket is not active."}</div>
+      )}
     </AppShell>
   );
 }

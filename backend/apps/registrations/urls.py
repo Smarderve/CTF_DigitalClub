@@ -10,6 +10,12 @@ urlpatterns = [
     path("onboarding/complete/", views.OnboardingCompleteView.as_view(), name="onboarding-complete"),
     path("onboarding/replay/", views.OnboardingReplayView.as_view(), name="onboarding-replay"),
     path("competition/public/", views.PublicCompetitionView.as_view(), name="competition-public"),
+    path("competition/leaderboard/", views.ParticipantLeaderboardView.as_view(), name="competition-leaderboard"),
+    path(
+        "competition/challenges/<int:pk>/results/",
+        views.ParticipantChallengeResultsView.as_view(),
+        name="competition-challenge-results",
+    ),
     path("registrations/", views.RegistrationCreateView.as_view(), name="registrations-create"),
     path("me/registrations/", views.MyRegistrationsView.as_view(), name="me-registrations"),
     path("registrations/<int:pk>/", views.RegistrationDetailView.as_view(), name="registration-detail"),

@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from unittest.mock import patch
@@ -389,6 +390,129 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
         revealed = APIClient().get(f"/api/v1/competition/public/?event={self.event.slug}").json()
         self.assertFalse(revealed["scoreboard_frozen"])
         self.assertTrue(revealed["results"])
+
+    def test_participant_leaderboard_and_challenge_results_update_and_respect_privacy(self):
+        challenge_id = self.create_challenge_api()
+        self.publish_challenge(challenge_id)
+        player = self.participant_client(self.competitor)
+        player2 = self.participant_client(self.competitor2)
+        guest_client = self.participant_client(self.guest)
+
+        # Anonymous access is refused; participants get authoritative standings.
+        self.assertEqual(APIClient().get("/api/v1/competition/leaderboard/").status_code, 401)
+        board = player.get("/api/v1/competition/leaderboard/")
+        self.assertEqual(board.status_code, 200, board.content)
+        board_data = board.json()
+        self.assertEqual(board_data["event"]["slug"], self.event.slug)
+        self.assertEqual(board_data["competition_status"], "ACTIVE")
+        self.assertEqual(board_data["leaderboard"]["count"], 3)
+        self.assertFalse(board_data["frozen"])
+        dumped = json.dumps(board_data)
+        for secret in (
+            "player1@example.ac.tz",
+            "player2@example.ac.tz",
+            "spectator@example.ac.tz",
+            "REG/001",
+            "REG/002",
+        ):
+            self.assertNotIn(secret, dumped)
+
+        first = self.api_post(player, "/api/v1/competition/submissions/", {"challenge_id": challenge_id, "flag": "flag{test_flag}"})
+        self.assertTrue(first.json()["correct"])
+        board_data = player.get("/api/v1/competition/leaderboard/").json()
+        self.assertEqual(board_data["leaderboard"]["results"][0]["username"], "player1")
+        self.assertEqual(board_data["leaderboard"]["results"][0]["points"], 100)
+        self.assertEqual(board_data["leaderboard"]["results"][0]["solves"], 1)
+        self.assertEqual(board_data["my_standing"]["rank"], 1)
+
+        # Challenge-specific results list solves in order with first blood.
+        results = player.get(f"/api/v1/competition/challenges/{challenge_id}/results/")
+        self.assertEqual(results.status_code, 200, results.content)
+        result_data = results.json()
+        self.assertEqual(result_data["challenge"]["id"], challenge_id)
+        self.assertEqual(result_data["count"], 1)
+        self.assertEqual(result_data["results"][0]["username"], "player1")
+        self.assertTrue(result_data["results"][0]["first_blood"])
+        self.assertEqual(set(result_data["results"][0].keys()), {"rank", "username", "university", "points", "solved_at", "first_blood"})
+        self.assertNotIn("player1@example.ac.tz", results.content.decode())
+
+        # Guests with an approved registration may view public results.
+        self.assertEqual(guest_client.get("/api/v1/competition/leaderboard/").status_code, 200)
+        self.assertEqual(guest_client.get(f"/api/v1/competition/challenges/{challenge_id}/results/").status_code, 200)
+
+        # A second verified solve updates both the overall order and challenge results.
+        second_challenge_id = self.create_challenge_api(title="Web Two", flag="flag{two}")
+        self.publish_challenge(second_challenge_id)
+        second = self.api_post(player2, "/api/v1/competition/submissions/", {"challenge_id": second_challenge_id, "flag": "flag{two}"})
+        self.assertTrue(second.json()["correct"])
+        self.api_post(player2, "/api/v1/competition/submissions/", {"challenge_id": challenge_id, "flag": "flag{test_flag}"})
+        board_data = player.get("/api/v1/competition/leaderboard/").json()
+        self.assertEqual(board_data["leaderboard"]["results"][0]["username"], "player2")
+        self.assertEqual(board_data["leaderboard"]["results"][0]["points"], 200)
+        self.assertEqual(board_data["leaderboard"]["results"][0]["solves"], 2)
+        result_data = player.get(f"/api/v1/competition/challenges/{challenge_id}/results/").json()
+        self.assertEqual([row["username"] for row in result_data["results"]], ["player1", "player2"])
+        self.assertFalse(result_data["results"][1]["first_blood"])
+
+        # Pending or unapproved participants cannot access challenge results.
+        pending = self.make_participant(
+            "pendingresults@example.ac.tz",
+            category="COMPETITOR",
+            university=self.kiut,
+            registration_number="PENDING/777",
+        )
+        pending.account_status = User.AccountStatus.PENDING_VERIFICATION
+        pending.username = "pendingresults"
+        pending.save(update_fields=["account_status", "username"])
+        Registration.objects.create(
+            event=self.event,
+            user=pending,
+            university=self.kiut,
+            audience="COMPETITOR",
+            status=RegistrationStatus.UNDER_REVIEW,
+            registration_number="PENDING/777",
+            registration_number_normalized="PENDING/777",
+        )
+        pending_client = self.participant_client(pending)
+        self.assertEqual(pending_client.get(f"/api/v1/competition/challenges/{challenge_id}/results/").status_code, 403)
+        # Public standings are safe for any signed-in account; challenge results stay restricted.
+        self.assertEqual(pending_client.get("/api/v1/competition/leaderboard/").status_code, 200)
+        self.assertEqual(pending_client.get("/api/v1/competition/leaderboard/").json()["leaderboard"]["results"], board_data["leaderboard"]["results"])
+        self.assertEqual(pending_client.get("/api/v1/competition/leaderboard/").json()["event"], board_data["event"])
+
+        # Opted-out participants disappear from both overall and challenge standings.
+        self.competitor.public_listing_opt_out = True
+        self.competitor.save(update_fields=["public_listing_opt_out"])
+        result_data = player2.get(f"/api/v1/competition/challenges/{challenge_id}/results/").json()
+        self.assertEqual([row["username"] for row in result_data["results"]], ["player2"])
+        self.assertEqual(result_data["results"][0]["rank"], 1)
+        board_data = player.get("/api/v1/competition/leaderboard/").json()
+        self.assertNotIn("player1", {row["username"] for row in board_data["leaderboard"]["results"]})
+        self.assertIsNone(board_data["my_standing"])
+        self.assertTrue(board_data["hidden_from_standings"])
+
+        # Official announcements for the participant's audience appear on the dashboard.
+        Announcement.objects.create(
+            event=self.event,
+            title="Round update",
+            body="Challenge values are final.",
+            audience=Announcement.Audience.COMPETITORS,
+            status=Announcement.Status.PUBLISHED,
+            published_at=timezone.now(),
+        )
+        official = player.get("/api/v1/dashboard/").json()["official_announcements"]
+        self.assertEqual([item["title"] for item in official], ["Round update"])
+        self.assertEqual(guest_client.get("/api/v1/dashboard/").json()["official_announcements"], [])
+
+        # Freeze hides live results without stopping scoring.
+        self.event.scoreboard_freeze_enabled = True
+        self.event.save(update_fields=["scoreboard_freeze_enabled"])
+        frozen_board = player2.get("/api/v1/competition/leaderboard/").json()
+        self.assertTrue(frozen_board["frozen"])
+        self.assertEqual(frozen_board["leaderboard"]["results"], [])
+        frozen_results = player2.get(f"/api/v1/competition/challenges/{challenge_id}/results/").json()
+        self.assertTrue(frozen_results["frozen"])
+        self.assertEqual(frozen_results["results"], [])
 
     def test_announcements_audiences_revisions_and_notification_ownership(self):
         organiser = self.make_admin("organiser@example.ac.tz", role=RoleName.COMPETITION_MANAGER)

@@ -26,6 +26,7 @@ class Phase2TestMixin(ApiTestMixin):
         role: str | None = None,
         with_password: bool = True,
         mfa_enabled: bool = False,
+        email_verified: bool = True,
     ):
         university = university or self.make_university()
         if registration_number is None:
@@ -42,6 +43,7 @@ class Phase2TestMixin(ApiTestMixin):
             consent_accepted=True,
             consent_accepted_at=timezone.now(),
             consent_version=settings.CONSENT_VERSION,
+            email_verified_at=timezone.now() if email_verified else None,
             is_active=True,
         )
         if role:

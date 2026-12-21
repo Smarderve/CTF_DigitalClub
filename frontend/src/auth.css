@@ -22,12 +22,18 @@
   color: #fff;
 }
 
-.ctf-auth-art {
+.ctf-auth-mark {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  right: -30%;
+  bottom: -8%;
+  z-index: 0;
+  width: 165%;
+  max-width: 1100px;
+  height: auto;
+  opacity: 0.22;
+  mix-blend-mode: multiply;
   pointer-events: none;
+  user-select: none;
 }
 
 .ctf-auth-logo {
@@ -231,6 +237,96 @@
   text-underline-offset: 3px;
 }
 
+.ctf-auth-switch-bottom {
+  margin: 16px 0 0;
+  color: rgb(var(--ink-500));
+  font-size: 13px;
+  text-align: center;
+}
+
+.ctf-auth-switch-bottom a {
+  color: rgb(var(--blue-ink));
+  font-weight: 600;
+}
+
+.ctf-auth-switch-bottom a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ctf-register-fields {
+  display: grid;
+  gap: 14px;
+}
+
+.ctf-row.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.ctf-register .ctf-field input,
+.ctf-register .ctf-field select {
+  min-height: 42px;
+  width: 100%;
+}
+
+.ctf-register .ctf-field .username-check input {
+  min-height: 40px;
+}
+
+.ctf-register .ctf-field .ctf-phone input {
+  min-height: 40px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.ctf-register-submit {
+  margin-top: 18px;
+}
+
+.ctf-username-status p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.ctf-username-status .ctf-username-checking {
+  color: rgb(var(--ink-500));
+  font-size: 11.5px;
+}
+
+.ctf-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.ctf-suggestions-label {
+  color: rgb(var(--ink-500));
+  font-size: 11.5px;
+}
+
+.ctf-username-status .suggestion-row {
+  gap: 5px;
+  margin-top: 0;
+}
+
+.ctf-username-status .suggestion-chip {
+  padding: 3px 9px;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.ctf-inline-link {
+  color: rgb(var(--blue-ink));
+  font-size: 12px;
+}
+
 .ctf-group {
   min-width: 0;
   margin: 0;
@@ -369,23 +465,28 @@
 }
 
 .ctf-password input {
-  padding-right: 54px;
+  padding-right: 42px;
 }
 
 .ctf-password-toggle {
   position: absolute;
   top: 50%;
-  right: 6px;
+  right: 4px;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   transform: translateY(-50%);
-  padding: 4px 6px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
   color: rgb(var(--ink-500));
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
   cursor: pointer;
+}
+
+.ctf-password-toggle svg {
+  display: block;
 }
 
 .ctf-password-toggle:hover {
@@ -396,6 +497,74 @@
 .ctf-password-toggle:focus-visible {
   outline: 2px solid rgb(var(--brand-blue));
   outline-offset: 1px;
+}
+
+.ctf-strength {
+  display: grid;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.ctf-strength-bars {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.ctf-strength-seg {
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(var(--line));
+  transition: background-color 0.15s var(--ease);
+}
+
+.ctf-strength-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.ctf-strength-label {
+  font-weight: 600;
+  color: rgb(var(--ink-700));
+}
+
+.ctf-strength-feedback {
+  color: rgb(var(--ink-500));
+}
+
+.ctf-strength-1 .ctf-strength-seg.filled {
+  background: rgb(var(--danger));
+}
+
+.ctf-strength-1 .ctf-strength-label {
+  color: rgb(var(--danger-strong));
+}
+
+.ctf-strength-2 .ctf-strength-seg.filled {
+  background: rgb(var(--warning));
+}
+
+.ctf-strength-3 .ctf-strength-seg.filled {
+  background: rgb(var(--brand-blue));
+}
+
+.ctf-strength-3 .ctf-strength-label {
+  color: rgb(var(--blue-ink));
+}
+
+.ctf-strength-4 .ctf-strength-seg.filled,
+.ctf-strength-5 .ctf-strength-seg.filled {
+  background: rgb(var(--brand-green));
+}
+
+.ctf-strength-4 .ctf-strength-label,
+.ctf-strength-5 .ctf-strength-label {
+  color: rgb(var(--green-ink));
 }
 
 .ctf-choices {
@@ -484,13 +653,183 @@
   font-weight: 550;
 }
 
-.ctf-register-foot {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(170px, 200px);
-  gap: 20px;
-  align-items: start;
-  padding-top: 16px;
-  border-top: 1px solid rgb(var(--line));
+.ctf-phone {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  border: 1px solid rgb(var(--line-strong));
+  border-radius: 7px;
+  background: rgb(var(--surface));
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.ctf-phone:focus-within {
+  border-color: rgb(var(--brand-blue));
+  box-shadow: 0 0 0 3px rgb(var(--brand-blue) / 0.16);
+}
+
+.ctf-phone:has(input[aria-invalid="true"]) {
+  border-color: rgb(var(--danger));
+}
+
+.ctf-phone-country {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  padding: 0 10px;
+  border: 0;
+  border-right: 1px solid rgb(var(--line));
+  border-radius: 7px 0 0 7px;
+  background: rgb(var(--surface-2));
+  color: rgb(var(--ink-800));
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctf-phone-country:hover {
+  background: rgb(var(--surface-3));
+}
+
+.ctf-phone-country:focus-visible {
+  outline: 2px solid rgb(var(--brand-blue));
+  outline-offset: 1px;
+}
+
+.ctf-phone-dial {
+  font-variant-numeric: tabular-nums;
+}
+
+.ctf-phone-caret {
+  color: rgb(var(--ink-500));
+}
+
+.ctf-phone input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 0 7px 7px 0;
+  background: transparent;
+  box-shadow: none !important;
+}
+
+.ctf-flag {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(var(--surface-3));
+  box-shadow: 0 0 0 1px rgb(var(--ink-950) / 0.08);
+}
+
+.ctf-flag-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ctf-flag-code {
+  display: none;
+  color: rgb(var(--ink-700));
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.ctf-flag.ctf-flag-fallback .ctf-flag-code {
+  display: inline;
+}
+
+.ctf-phone-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 4px);
+  left: 0;
+  width: min(340px, 100%);
+  max-width: calc(100vw - 32px);
+  padding: 6px;
+  border: 1px solid rgb(var(--line-strong));
+  border-radius: 8px;
+  background: rgb(var(--surface));
+  box-shadow: 0 12px 32px rgb(12 20 28 / 0.16);
+}
+
+.ctf-phone-search {
+  width: 100%;
+  min-height: 36px;
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.ctf-phone-list {
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.ctf-phone-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: rgb(var(--ink-800));
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ctf-phone-option:hover,
+.ctf-phone-option:focus-visible {
+  background: rgb(var(--surface-2));
+}
+
+.ctf-phone-option.selected {
+  background: rgb(var(--brand-green-soft));
+  color: rgb(var(--green-ink));
+}
+
+.ctf-phone-option-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ctf-phone-option-dial {
+  color: rgb(var(--ink-500));
+  font-variant-numeric: tabular-nums;
+}
+
+.ctf-phone-option.selected .ctf-phone-option-dial {
+  color: inherit;
+}
+
+.ctf-phone-empty {
+  padding: 10px 8px;
+  color: rgb(var(--ink-500));
+  font-size: 12.5px;
 }
 
 .ctf-consent {
@@ -574,19 +913,14 @@ html[data-theme="night"] .ctf-field .username-check {
   background: rgb(var(--surface-2));
 }
 
+html[data-theme="night"] .ctf-phone input {
+  background: transparent;
+}
+
 html[data-theme="night"] .ctf-field .username-check input {
   background: transparent;
 }
 
-@media (max-width: 1100px) and (min-width: 701px) {
-  .ctf-auth-form-wrap.wide .ctf-grid.three {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .ctf-auth-form-wrap.wide .ctf-grid.three > .ctf-field:last-child {
-    grid-column: 1 / -1;
-  }
-}
 
 @media (max-width: 700px) {
   .ctf-auth {
@@ -603,6 +937,13 @@ html[data-theme="night"] .ctf-field .username-check input {
   .ctf-auth-logo-chip {
     width: 34px;
     height: 34px;
+  }
+
+  .ctf-auth-mark {
+    right: -50px;
+    bottom: -80px;
+    width: 300px;
+    opacity: 0.18;
   }
 
   .ctf-auth-brand-copy {
@@ -668,12 +1009,17 @@ html[data-theme="night"] .ctf-field .username-check input {
   }
 
   .ctf-choices {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 
-  .ctf-register-foot {
-    grid-template-columns: 1fr;
-    gap: 14px;
+  .ctf-choice {
+    min-height: 48px;
+    padding: 9px 10px;
+  }
+
+  .ctf-phone-menu {
+    width: 100%;
   }
 
   .ctf-submit {
