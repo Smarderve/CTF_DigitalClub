@@ -4,6 +4,7 @@ import { api, ApiError } from "../api/client";
 import type { CheckInResult, TicketItem } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { AccessDenied, PageShell, TopBar } from "../components/Layout";
+import ParticipantAvatar from "../components/ParticipantAvatar";
 import { formatDateTime, labelFor, statusClass, ticketStatusLabels } from "../format";
 
 type Outcome = {
@@ -249,7 +250,16 @@ export default function CheckinPage() {
             </div>
             <p>{outcome.message}</p>
             {ticket && (
-              <dl className="ctf-scan-details">
+              <>
+                <div className="ctf-scan-avatar">
+                  <ParticipantAvatar
+                    name={ticket.full_name ?? ticket.username ?? "Participant"}
+                    src={ticket.avatar_url}
+                    size="lg"
+                    alt={`${ticket.full_name ?? "Participant"} photo`}
+                  />
+                </div>
+                <dl className="ctf-scan-details">
                 <div>
                   <dt>Full name</dt>
                   <dd>{ticket.full_name ?? "—"}</dd>
@@ -261,6 +271,10 @@ export default function CheckinPage() {
                 <div>
                   <dt>Email</dt>
                   <dd>{ticket.email ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt>Phone number</dt>
+                  <dd>{ticket.phone_number ?? "—"}</dd>
                 </div>
                 <div>
                   <dt>University</dt>
@@ -285,7 +299,8 @@ export default function CheckinPage() {
                       : ""}
                   </dd>
                 </div>
-              </dl>
+                </dl>
+              </>
             )}
           </section>
         )}
@@ -375,12 +390,22 @@ export default function CheckinPage() {
                     {lookup.map((item) => (
                       <tr key={item.id}>
                         <td>
-                          {item.full_name ?? item.username}
-                          <div className="cell-sub">
-                            {item.username} · {item.email ?? ""}
-                          </div>
-                          <div className="cell-sub">
-                            {item.university ?? item.university_name ?? ""} · {item.reference}
+                          <div className="ctf-scan-lookup-person">
+                            <ParticipantAvatar
+                              name={item.full_name ?? item.username ?? "Participant"}
+                              src={item.avatar_url}
+                              size="sm"
+                            />
+                            <div>
+                              {item.full_name ?? item.username}
+                              <div className="cell-sub">
+                                {item.username} · {item.email ?? ""}
+                              </div>
+                              <div className="cell-sub">
+                                {item.phone_number ? `${item.phone_number} · ` : ""}
+                                {item.university ?? item.university_name ?? ""} · {item.reference}
+                              </div>
+                            </div>
                           </div>
                         </td>
                         <td>{item.participation_category ?? item.audience ?? "—"}</td>

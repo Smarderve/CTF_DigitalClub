@@ -25,12 +25,23 @@ class User(AbstractBaseUser):
         SUSPENDED = "SUSPENDED", "Suspended"
         DEACTIVATED = "DEACTIVATED", "Deactivated"
 
+    class Gender(models.TextChoices):
+        MALE = "MALE", "Male"
+        FEMALE = "FEMALE", "Female"
+        RATHER_NOT_SAY = "RATHER_NOT_SAY", "Rather not say"
+
     email = models.EmailField(max_length=254, unique=True)
     username = models.CharField(max_length=30, unique=True)
     first_name = models.CharField(max_length=150, blank=True, default="")
     last_name = models.CharField(max_length=150, blank=True, default="")
     full_name = models.CharField(max_length=150)
     phone_number = models.CharField(max_length=32, blank=True, default="")
+    gender = models.CharField(
+        max_length=20, choices=Gender.choices, default=Gender.RATHER_NOT_SAY
+    )
+    profile_photo = models.FileField(
+        upload_to="private/profile_photos/%Y/%m/", blank=True, default=""
+    )
     account_category = models.CharField(
         max_length=16, choices=AccountCategory.choices, default=AccountCategory.COMPETITOR
     )

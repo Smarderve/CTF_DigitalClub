@@ -151,12 +151,15 @@ def leaderboard(event: Event, *, public: bool = True, limit: int | None = None) 
     ordered = sorted(regs, key=sort_key)
     if limit is not None:
         ordered = ordered[:limit]
+    from apps.accounts.services import avatar_url_for
+
     results = []
     for index, reg in enumerate(ordered, start=1):
         user = reg.user
         row = {
             "rank": index,
             "username": user.username,
+            "avatar_url": avatar_url_for(user),
             "university": {"name": reg.university.name, "short_name": reg.university.short_name},
             "points": totals.get(user.pk, 0),
             "solves": solve_counts.get(user.pk, 0),

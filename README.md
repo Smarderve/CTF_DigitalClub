@@ -4,8 +4,8 @@ An independent Capture The Flag (CTF) competition platform for **KIUT Digital Cl
 
 KIUT Cyber CTF is a competition platform. KIUT Digital Club organises cybersecurity competitions with it. It is a separate product from the existing KIUT Digital Club website. It has its own codebase, backend, database, authentication, administration system and competition data. It has no code dependencies on the Digital Club website repository.
 
-> **Project status: Phase 2 event registration implemented.**
-> The repository contains a working Django + DRF backend and a React + TypeScript frontend for accounts, authentication, event management, university management, per-event quotas, registration applications, verification and approval, notifications and administrator MFA. Competition features (challenges, submissions, scoring, leaderboard, tickets, check-in) are **not** implemented yet.
+> **Project status: core competition platform implemented.**
+> The repository contains a working Django + DRF backend and a React + TypeScript frontend for accounts, authentication, event management, university management, per-event quotas, registration applications, verification and approval, notifications, administrator MFA, static challenges, submissions, scoring, leaderboard, tickets, check-in, certificates, participant search and profile settings. Email delivery (verification and recovery emails) remains external and not configured; tickets and check-in do not depend on email verification.
 
 - **Repository:** https://github.com/Smarderve/CTF_DigitalClub
 - **Organising institution:** KIUT Digital Club
@@ -175,8 +175,11 @@ For a quick local database without PostgreSQL, set `DB_ENGINE=sqlite` in `backen
 cd backend
 python manage.py migrate
 python manage.py seed_universities
+python manage.py seed_challenges --event kiut-cyber-competition
 python manage.py create_superadmin --email admin@example.ac.tz --full-name "Platform Administrator"
 ```
+
+`seed_challenges` needs the configured event to exist first. It creates the built-in static challenges (D-09); see [docs/modules/SEEDED_CHALLENGES.md](docs/modules/SEEDED_CHALLENGES.md) for the list, solutions and verification steps.
 
 The command asks for the administrator password. The first administrator login requires TOTP MFA enrolment with an authenticator app. Recovery codes are shown once.
 

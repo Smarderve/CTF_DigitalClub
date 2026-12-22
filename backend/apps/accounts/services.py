@@ -5,6 +5,7 @@ All rules live here; views and serializers only translate HTTP.
 
 import io
 import logging
+import uuid
 from datetime import timedelta
 
 import qrcode
@@ -17,6 +18,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core import signing
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -552,6 +554,261 @@ def change_password(request, user: User, current_password: str, new_password: st
 # Session payload
 # ---------------------------------------------------------------------------
 
+def avatar_url_for(user) -> str | None:
+    if user is None or not getattr(user, "profile_photo", None):
+        return None
+    return f"/api/v1/auth/avatar/{user.pk}/"
+
+
+def account_profile_payload(user: User) -> dict:
+    university = user.university
+    return {
+        "id": user.pk,
+        "username": user.username,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "full_name": user.full_name,
+        "email": user.email,
+        "phone_number": user.phone_number,
+        "gender": user.gender,
+        "gender_label": user.get_gender_display(),
+        "avatar_url": avatar_url_for(user),
+        "public_listing_opt_out": user.public_listing_opt_out,
+        "account_category": user.effective_category,
+        "account_status": user.account_status,
+        "university": (
+            {"id": university.pk, "name": university.name, "short_name": university.short_name, "is_unlisted": university.is_unlisted}
+            if university
+            else None
+        ),
+    }
+
+
+def update_account_profile(user: User, data: dict, *, request=None) -> dict:
+    before = {
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "username": user.username,
+        "email": user.email,
+        "phone_number": user.phone_number,
+        "gender": user.gender,
+    }
+    updatable = []
+    for field in ("first_name", "last_name", "username", "email", "phone_number", "gender"):
+        if field in data:
+            setattr(user, field, data[field])
+            updatable.append(field)
+    if "first_name" in data or "last_name" in data:
+        first = data.get("first_name", user.first_name)
+        last = data.get("last_name", user.last_name)
+        user.full_name = f"{first} {last}".strip()
+        updatable.append("full_name")
+    if not updatable:
+        return account_profile_payload(user)
+    try:
+        with transaction.atomic():
+            user.save(update_fields=updatable + ["updated_at"])
+    except IntegrityError:
+        if "username" in data and User.objects.filter(username__iexact=user.username).exclude(pk=user.pk).exists():
+            raise ApiError(
+                "VALIDATION_ERROR", "Some fields are invalid.", 400,
+                {"fields": {"username": ["Username is already taken."]}},
+            )
+        if "email" in data and User.objects.filter(email=user.email).exclude(pk=user.pk).exists():
+            raise ApiError(
+                "VALIDATION_ERROR", "Some fields are invalid.", 400,
+                {"fields": {"email": ["An account with this email address already exists."]}},
+            )
+        raise ApiError("PROFILE_UPDATE_FAILED", "Your profile could not be saved. Try again.", 409)
+    audit.record(
+        actor=user,
+        action_code="account.profile_updated",
+        target_type="user",
+        target_id=user.pk,
+        request=request,
+        before=before,
+        after={
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+            "username": user.username,
+            "email": user.email,
+            "phone_number": user.phone_number,
+            "gender": user.gender,
+        },
+    )
+    return account_profile_payload(user)
+
+
+def _detect_image_extension(content: bytes) -> tuple[str, str] | None:
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png", "image/png"
+    if content.startswith(b"\xff\xd8\xff"):
+        return ".jpg", "image/jpeg"
+    if len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return ".webp", "image/webp"
+    return None
+
+
+PROFILE_PHOTO_MAX_BYTES = 2 * 1024 * 1024
+AVATAR_CONTENT_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+
+
+def save_profile_photo(user: User, upload, *, request=None) -> dict:
+    if upload is None:
+        raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"profile_photo": ["Choose an image to upload."]}})
+    content = upload.read(PROFILE_PHOTO_MAX_BYTES + 1)
+    if len(content) > PROFILE_PHOTO_MAX_BYTES:
+        raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"profile_photo": ["The image must be 2 MB or smaller."]}})
+    detected = _detect_image_extension(content)
+    if detected is None:
+        raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"profile_photo": ["Upload a JPEG, PNG or WebP image."]}})
+    ext, _content_type = detected
+    old_name = user.profile_photo.name if user.profile_photo else ""
+    user.profile_photo.save(f"profile-{user.pk}-{uuid.uuid4().hex}{ext}", ContentFile(content), save=False)
+    user.save(update_fields=["profile_photo", "updated_at"])
+    if old_name and old_name != user.profile_photo.name:
+        try:
+            user.profile_photo.storage.delete(old_name)
+        except OSError:
+            pass
+    audit.record(
+        actor=user,
+        action_code="account.profile_photo_updated",
+        target_type="user",
+        target_id=user.pk,
+        request=request,
+        after={"photo_updated": True},
+    )
+    return account_profile_payload(user)
+
+
+def remove_profile_photo(user: User, *, request=None) -> dict:
+    if user.profile_photo:
+        old_name = user.profile_photo.name
+        user.profile_photo.delete(save=False)
+        user.profile_photo = ""
+        user.save(update_fields=["profile_photo", "updated_at"])
+        audit.record(
+            actor=user,
+            action_code="account.profile_photo_removed",
+            target_type="user",
+            target_id=user.pk,
+            request=request,
+            after={"photo_removed": True, "previous_name": old_name[-80:]},
+        )
+    return account_profile_payload(user)
+
+
+def _public_event():
+    return (
+        Event.objects.exclude(state__in=[Event.State.DRAFT, Event.State.ARCHIVED])
+        .order_by("-starts_at", "-id")
+        .first()
+    )
+
+
+def search_participants(query: str, *, limit: int = 8) -> list[dict]:
+    """Public participant lookup. Never returns email, phone or admin accounts."""
+    from django.db.models import Q
+
+    from apps.registrations.models import Registration, RegistrationStatus
+    from apps.scoring import services as scoring_services
+
+    term = (query or "").strip()
+    event = _public_event()
+    if not term or event is None:
+        return []
+    standings = scoring_services.leaderboard(event, public=True)
+    by_username = {row["username"]: row for row in standings}
+    regs = (
+        Registration.objects.filter(
+            event=event,
+            status=RegistrationStatus.APPROVED,
+            user__account_status=User.AccountStatus.ACTIVE,
+            user__public_listing_opt_out=False,
+        )
+        .exclude(user__account_category=User.AccountCategory.ADMINISTRATOR)
+        .select_related("user", "university")
+        .filter(
+            Q(user__username__icontains=term)
+            | Q(user__full_name__icontains=term)
+            | Q(university__name__icontains=term)
+            | Q(university__short_name__icontains=term)
+        )
+        .order_by("user__username", "id")
+    )
+    results = []
+    seen = set()
+    for reg in regs:
+        if reg.user_id in seen:
+            continue
+        seen.add(reg.user_id)
+        user = reg.user
+        standing = by_username.get(user.username)
+        results.append(
+            {
+                "username": user.username,
+                "full_name": user.full_name,
+                "avatar_url": avatar_url_for(user),
+                "university": {"name": reg.university.name, "short_name": reg.university.short_name},
+                "participation_category": "Attendee" if user.account_category == User.AccountCategory.GUEST else "Competitor",
+                "rank": standing["rank"] if standing else None,
+                "points": standing["points"] if standing else None,
+                "solves": standing["solves"] if standing else None,
+            }
+        )
+        if len(results) >= limit:
+            break
+    return results
+
+
+def public_participant_profile(username: str) -> dict:
+    """Public profile with only public fields and optional public standing."""
+    from django.utils import timezone as _tz
+
+    from apps.registrations.models import Registration, RegistrationStatus
+    from apps.scoring import services as scoring_services
+
+    cleaned = (username or "").strip().lstrip("@")
+    event = _public_event()
+    if not cleaned or event is None:
+        raise ApiError("NOT_FOUND", "Participant not found.", 404)
+    reg = (
+        Registration.objects.filter(
+            event=event,
+            status=RegistrationStatus.APPROVED,
+            user__username__iexact=cleaned,
+            user__account_status=User.AccountStatus.ACTIVE,
+            user__public_listing_opt_out=False,
+        )
+        .exclude(user__account_category=User.AccountCategory.ADMINISTRATOR)
+        .select_related("user", "university")
+        .order_by("id")
+        .first()
+    )
+    if reg is None:
+        raise ApiError("NOT_FOUND", "Participant not found.", 404)
+    user = reg.user
+    standing = None
+    frozen = bool(event.scoreboard_freeze_enabled and event.results_published_at is None)
+    if not frozen:
+        rows = scoring_services.leaderboard(event, public=True)
+        found = next((row for row in rows if row["username"] == user.username), None)
+        if found:
+            standing = {"rank": found["rank"], "points": found["points"], "solves": found["solves"]}
+    return {
+        "username": user.username,
+        "full_name": user.full_name,
+        "avatar_url": avatar_url_for(user),
+        "university": {"name": reg.university.name, "short_name": reg.university.short_name},
+        "participation_category": "Attendee" if user.account_category == User.AccountCategory.GUEST else "Competitor",
+        "event": {"name": event.name, "slug": event.slug},
+        "standing": standing,
+        "profile_listed": True,
+        "generated_at": _tz.now().isoformat(),
+    }
+
+
 def session_payload(user: User, request=None) -> dict:
     university = user.university
     return {
@@ -563,6 +820,8 @@ def session_payload(user: User, request=None) -> dict:
             "last_name": user.last_name,
             "full_name": user.full_name,
             "phone_number": user.phone_number,
+            "gender": user.gender,
+            "avatar_url": avatar_url_for(user),
             "display_name": user.username or user.full_name,
             "account_category": user.effective_category,
             "account_status": user.account_status,

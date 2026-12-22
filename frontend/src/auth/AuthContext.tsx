@@ -16,6 +16,7 @@ interface AuthContextValue {
   bootError: string | null;
   mfaChallenge: MfaChallenge | null;
   retryBoot: () => Promise<void>;
+  refreshSession: () => Promise<void>;
   login: (identifier: string, password: string) => Promise<{ mfaRequired: boolean }>;
   completeMfa: (result: MfaCompleteResponse) => void;
   signInWithSession: (session: Session) => void;
@@ -53,6 +54,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refreshSession();
   }, [refreshSession]);
+
+  const refreshSessionQuiet = useCallback(async () => {
+    try {
+      const current = await api.getSession();
+      setSession(current);
+      setStatus("authenticated");
+    } catch {
+      // Keep the current session on a transient refresh failure.
+    }
+  }, []);
 
   const login = useCallback(async (email: string, password: string) => {
     const result = await api.login(email, password);
@@ -105,13 +116,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       bootError,
       mfaChallenge,
       retryBoot: refreshSession,
+      refreshSession: refreshSessionQuiet,
       login,
       completeMfa,
       signInWithSession,
       logout,
       clearMfaChallenge,
     }),
-    [status, session, bootError, mfaChallenge, refreshSession, login, completeMfa, signInWithSession, logout, clearMfaChallenge],
+    [status, session, bootError, mfaChallenge, refreshSession, refreshSessionQuiet, login, completeMfa, signInWithSession, logout, clearMfaChallenge],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

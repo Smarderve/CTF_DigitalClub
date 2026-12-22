@@ -15,6 +15,8 @@ export interface AdminUniversity extends University {
   updated_at: string;
 }
 
+export type Gender = "MALE" | "FEMALE" | "RATHER_NOT_SAY";
+
 export interface SessionUser {
   id: number;
   username: string;
@@ -23,10 +25,66 @@ export interface SessionUser {
   last_name?: string;
   full_name: string;
   phone_number?: string;
+  gender?: Gender;
+  avatar_url?: string | null;
   display_name: string;
   account_category: AccountCategory;
   account_status: string;
   public_listing_opt_out: boolean;
+}
+
+export interface ProfileData {
+  id: number;
+  username: string;
+  first_name: string;
+  last_name: string;
+  full_name: string;
+  email: string;
+  phone_number: string;
+  gender: Gender;
+  gender_label: string;
+  avatar_url: string | null;
+  public_listing_opt_out: boolean;
+  account_category: AccountCategory;
+  account_status: string;
+  university: { id: number; name: string; short_name: string; is_unlisted?: boolean } | null;
+}
+
+export interface ProfileUpdatePayload {
+  first_name?: string;
+  last_name?: string;
+  username?: string;
+  email?: string;
+  phone_number?: string;
+  gender?: Gender;
+}
+
+export interface ParticipantSearchResult {
+  username: string;
+  full_name: string;
+  avatar_url: string | null;
+  university: { name: string; short_name: string };
+  participation_category: string;
+  rank: number | null;
+  points: number | null;
+  solves: number | null;
+}
+
+export interface ParticipantSearchResponse {
+  results: ParticipantSearchResult[];
+  count: number;
+}
+
+export interface PublicParticipantProfile {
+  username: string;
+  full_name: string;
+  avatar_url: string | null;
+  university: { name: string; short_name: string };
+  participation_category: string;
+  event: { name: string; slug: string };
+  standing: { rank: number; points: number; solves: number } | null;
+  profile_listed: boolean;
+  generated_at: string;
 }
 
 export interface Session {
@@ -46,6 +104,7 @@ export interface RegisterRequest {
   username: string;
   email: string;
   phone_number: string;
+  gender?: Gender;
   password: string;
   password_confirm: string;
   university: number | null;
@@ -414,6 +473,7 @@ export interface UniversityStatistics {
 export interface DashboardLeaderboardEntry {
   rank: number;
   username: string;
+  avatar_url?: string | null;
   university: { name: string; short_name: string };
   points: number;
   solves: number;
@@ -493,6 +553,8 @@ export interface DashboardData {
   full_name: string;
   email?: string;
   phone_number?: string;
+  gender?: Gender;
+  avatar_url?: string | null;
   account_status: string;
   public_listing_opt_out: boolean;
   university: { id: number; name: string; short_name: string; is_unlisted?: boolean } | null;
@@ -620,6 +682,8 @@ export interface ChallengeItem {
   hints?: ChallengeHint[];
   attachments?: ChallengeAttachment[];
   solved?: boolean;
+  release_at?: string | null;
+  first_blood_at?: string | null;
   state?: string;
   flag_configured?: boolean;
   fixed_points?: number;
@@ -683,6 +747,8 @@ export interface TicketItem {
   full_name?: string;
   username?: string;
   email?: string;
+  phone_number?: string;
+  avatar_url?: string | null;
   university?: string;
   university_name?: string;
   audience?: string;

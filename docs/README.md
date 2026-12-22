@@ -68,6 +68,7 @@ When in doubt, the decision register wins. On 2026-12-15 the project owner appro
 | [LEADERBOARD.md](modules/LEADERBOARD.md) | Ranking, tie-breaking, live updates, final results |
 | [TICKETS_AND_CHECK_IN.md](modules/TICKETS_AND_CHECK_IN.md) | QR tickets, validation states, single-use check-in |
 | [ADMINISTRATION.md](modules/ADMINISTRATION.md) | Admin modules, workflows, role separation, audit |
+| [SEEDED_CHALLENGES.md](modules/SEEDED_CHALLENGES.md) | Built-in static challenge seed, solutions and verification steps |
 
 ### Security
 

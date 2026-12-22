@@ -16,15 +16,6 @@ class MyTicketsView(SecureAPIView):
     def get(self, request):
         state = services.ticket_eligibility(request.user)
         eligibility = state["eligibility"]
-        if not eligibility["email_verified"]:
-            return Response(
-                {
-                    "results": [],
-                    "count": 0,
-                    "eligibility": eligibility,
-                    "message": "Verify your email address to view your ticket. Email verification is not yet available.",
-                }
-            )
         if not eligibility["ticket_eligible"]:
             return Response({"results": [], "count": 0, "eligibility": eligibility, "message": state["message"]})
         ticket = services.ensure_user_ticket(request.user)
@@ -51,8 +42,6 @@ class MyTicketDetailView(SecureAPIView):
         if ticket is None:
             raise ApiError("NOT_FOUND", "Ticket not found.", 404)
         state = services.ticket_eligibility(request.user)
-        if not state["eligibility"]["email_verified"]:
-            raise ApiError("EMAIL_NOT_VERIFIED", "Verify your email address to view your ticket.", 403)
         if not state["eligibility"]["ticket_eligible"]:
             raise ApiError("NOT_ELIGIBLE", state["message"] or "This ticket is not available.", 403)
         if ticket.registration_id != state["registration"].pk:
@@ -68,8 +57,6 @@ class MyTicketQrView(SecureAPIView):
         if ticket is None:
             raise ApiError("NOT_FOUND", "Ticket not found.", 404)
         state = services.ticket_eligibility(request.user)
-        if not state["eligibility"]["email_verified"]:
-            raise ApiError("EMAIL_NOT_VERIFIED", "Verify your email address to view your ticket.", 403)
         if not state["eligibility"]["ticket_eligible"] or ticket.registration_id != state["registration"].pk:
             raise ApiError("NOT_ELIGIBLE", state["message"] or "This ticket is not available.", 403)
         if ticket.status != Ticket.Status.ACTIVE:

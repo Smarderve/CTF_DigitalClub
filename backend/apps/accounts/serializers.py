@@ -26,12 +26,28 @@ class RejectUnknownFieldsMixin:
 PHONE_NUMBER_RE = re.compile(r"^\+?[0-9][0-9\s().-]{6,24}$")
 
 
+def normalize_phone_number(value: str) -> str:
+    """Normalise an accepted phone number to compact E.164 form."""
+    cleaned = " ".join((value or "").split())
+    if not PHONE_NUMBER_RE.match(cleaned):
+        raise serializers.ValidationError("Enter a valid phone number with country code.")
+    digits = re.sub(r"\D", "", cleaned)
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if not (7 <= len(digits) <= 15):
+        raise serializers.ValidationError("Enter a valid phone number with country code.")
+    return f"+{digits}"
+
+
 class RegisterSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
     first_name = serializers.CharField(max_length=150)
     last_name = serializers.CharField(max_length=150)
     username = serializers.CharField(max_length=30)
     email = serializers.EmailField(max_length=254)
     phone_number = serializers.CharField(max_length=32)
+    gender = serializers.ChoiceField(
+        choices=User.Gender.choices, required=False, default=User.Gender.RATHER_NOT_SAY
+    )
     password = serializers.CharField(write_only=True, max_length=1024, trim_whitespace=False)
     password_confirm = serializers.CharField(write_only=True, max_length=1024, trim_whitespace=False)
     university = serializers.PrimaryKeyRelatedField(
@@ -67,11 +83,7 @@ class RegisterSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
         return cleaned
 
     def validate_phone_number(self, value):
-        cleaned = " ".join((value or "").split())
-        digits = re.sub(r"\D", "", cleaned)
-        if not PHONE_NUMBER_RE.match(cleaned) or not (7 <= len(digits) <= 15):
-            raise serializers.ValidationError("Enter a valid phone number with country code.")
-        return cleaned
+        return normalize_phone_number(value)
 
     def validate_other_university(self, value):
         return " ".join((value or "").split())
@@ -116,6 +128,47 @@ class LoginSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
 
 class PublicListingPreferenceSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
     public_listing_opt_out = serializers.BooleanField()
+
+
+class ProfileUpdateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    first_name = serializers.CharField(max_length=150, required=False)
+    last_name = serializers.CharField(max_length=150, required=False)
+    username = serializers.CharField(max_length=30, required=False)
+    email = serializers.EmailField(max_length=254, required=False)
+    phone_number = serializers.CharField(max_length=32, required=False)
+    gender = serializers.ChoiceField(choices=User.Gender.choices, required=False)
+
+    def validate_first_name(self, value):
+        cleaned = " ".join((value or "").split())
+        if not cleaned:
+            raise serializers.ValidationError("Enter your first name.")
+        return cleaned
+
+    def validate_last_name(self, value):
+        cleaned = " ".join((value or "").split())
+        if not cleaned:
+            raise serializers.ValidationError("Enter your last name.")
+        return cleaned
+
+    def validate_email(self, value):
+        cleaned = (value or "").strip().lower()
+        user = self.context.get("user")
+        if user is not None and User.objects.filter(email=cleaned).exclude(pk=user.pk).exists():
+            raise serializers.ValidationError("An account with this email address already exists.")
+        return cleaned
+
+    def validate_username(self, value):
+        cleaned = usernames.normalize_username(value)
+        errors = usernames.username_errors(cleaned)
+        if errors:
+            raise serializers.ValidationError(errors)
+        user = self.context.get("user")
+        if user is not None and User.objects.filter(username__iexact=cleaned).exclude(pk=user.pk).exists():
+            raise serializers.ValidationError("Username is already taken.")
+        return cleaned
+
+    def validate_phone_number(self, value):
+        return normalize_phone_number(value)
 
 
 class MfaVerifySerializer(RejectUnknownFieldsMixin, serializers.Serializer):

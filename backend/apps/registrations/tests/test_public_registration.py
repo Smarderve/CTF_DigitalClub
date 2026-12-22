@@ -155,7 +155,7 @@ class PublicRegistrationTests(Phase2TestMixin, APITestCase):
         item = listing.json()["results"][0]
         self.assertEqual(item["university"]["name"], "Ardhi University")
         self.assertTrue(item["university"]["is_unlisted"])
-        self.assertEqual(item["applicant"]["phone_number"], "+255 700 000 000")
+        self.assertEqual(item["applicant"]["phone_number"], "+255700000000")
 
         options = self.client.get("/api/v1/registration-options/").json()
         names = [item["university"]["name"] for item in options["universities"]]

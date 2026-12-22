@@ -1026,3 +1026,109 @@ html[data-theme="night"] .ctf-field .username-check input {
     width: 100%;
   }
 }
+
+/* ===== Auth shell refinements ===== */
+.ctf-auth-brand {
+  background: linear-gradient(155deg, #06ac6a 0%, #059f68 52%, #048f68 100%);
+}
+
+.ctf-auth-composition {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ctf-auth-mark {
+  opacity: 0.13;
+}
+
+.ctf-auth-panel {
+  position: relative;
+  align-items: center;
+  justify-content: center;
+}
+
+.ctf-auth-panel-inner,
+.ctf-auth-panel-inner.wide {
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 100vh;
+  padding: 82px clamp(24px, 4.6vw, 60px) 48px;
+}
+
+.ctf-auth-utility {
+  position: absolute;
+  top: 26px;
+  left: clamp(24px, 4.6vw, 60px);
+  right: clamp(24px, 4.6vw, 60px);
+  justify-content: flex-start;
+}
+
+.ctf-auth-form-wrap,
+.ctf-auth-form-wrap.wide {
+  width: 100%;
+  max-width: 520px;
+  margin: 0;
+  padding: 0;
+}
+
+.ctf-auth-switch-bottom {
+  margin-top: 18px;
+}
+
+.ctf-choices-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ctf-gender-choice {
+  min-height: 44px;
+  padding: 9px 10px;
+}
+
+.ctf-gender-choice .ctf-choice-top {
+  align-items: center;
+}
+
+.ctf-gender-choice strong {
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+
+@media (max-width: 700px) {
+  .ctf-auth-panel {
+    display: block;
+  }
+
+  .ctf-auth-panel-inner,
+  .ctf-auth-panel-inner.wide {
+    display: flex;
+    align-items: stretch;
+    justify-content: flex-start;
+    min-height: 0;
+    padding: 16px 16px 34px;
+  }
+
+  .ctf-auth-utility {
+    position: static;
+    margin-bottom: 14px;
+  }
+
+  .ctf-auth-form-wrap,
+  .ctf-auth-form-wrap.wide {
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 8px 0 0;
+  }
+
+  .ctf-auth-composition {
+    opacity: 0.65;
+  }
+
+  .ctf-choices-three {
+    grid-template-columns: 1fr;
+  }
+}

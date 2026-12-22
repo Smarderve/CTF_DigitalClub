@@ -47,7 +47,7 @@ class TicketSecurityTests(Phase2TestMixin, APITestCase):
         )
         return user, registration
 
-    def test_ticket_requires_verified_email_is_unique_and_owner_scoped(self):
+    def test_ticket_is_available_without_email_verification_and_is_owner_scoped(self):
         unverified, reg = self.make_approved("unverified@example.ac.tz", "unverified", "REG/UNV", verified=False)
         ticket = services.issue_ticket_for_registration(reg)
         client = self.participant_client(unverified)
@@ -56,22 +56,24 @@ class TicketSecurityTests(Phase2TestMixin, APITestCase):
         blocked = client.get("/api/v1/tickets/")
         self.assertEqual(blocked.status_code, 200, blocked.content)
         data = blocked.json()
-        self.assertEqual(data["results"], [])
         self.assertEqual(
             data["eligibility"],
-            {"account_created": True, "email_verified": False, "ticket_eligible": False},
+            {"account_created": True, "email_verified": False, "ticket_eligible": True},
         )
-        self.assertIn("Verify your email address", data["message"])
-        self.assertNotIn("token", blocked.content.decode())
-        self.assertNotIn("qr_svg", blocked.content.decode())
-        self.assertEqual(client.get(f"/api/v1/tickets/{ticket.pk}/").status_code, 403)
-        self.assertEqual(client.get(f"/api/v1/tickets/{ticket.pk}/qr.png").status_code, 403)
+        self.assertEqual(data["message"], "")
+        item = data["results"][0]
+        self.assertEqual(item["full_name"], unverified.full_name)
+        self.assertEqual(item["username"], "unverified")
+        self.assertEqual(item["email"], unverified.email)
+        self.assertEqual(item["phone_number"], unverified.phone_number)
+        self.assertEqual(item["university"], "KIUT")
+        self.assertEqual(item["participation_category"], "Competitor")
+        self.assertEqual(client.get(f"/api/v1/tickets/{ticket.pk}/").status_code, 200)
+        self.assertEqual(client.get(f"/api/v1/tickets/{ticket.pk}/qr.png").status_code, 200)
 
-        # Future provider callback marks the address verified through one service.
+        # Email verification stays informational only and never blocks the ticket.
         mark_email_verified(unverified)
-        allowed = client.get("/api/v1/tickets/")
-        self.assertEqual(allowed.status_code, 200, allowed.content)
-        payload = allowed.json()
+        payload = client.get("/api/v1/tickets/").json()
         self.assertTrue(payload["eligibility"]["email_verified"])
         self.assertTrue(payload["eligibility"]["ticket_eligible"])
         item = payload["results"][0]
@@ -178,17 +180,19 @@ class TicketSecurityTests(Phase2TestMixin, APITestCase):
         self.assertEqual(revoked.json()["error"]["details"]["result"], "REVOKED")
         self.assertEqual(revoked.json()["error"]["details"]["ticket"]["full_name"], revoked_user.full_name)
 
-        # Ineligible account (email not verified) is refused even with a valid ticket credential.
+        # Ineligible account (inactive) is refused even with a valid ticket credential.
         ineligible, ineligible_reg = self.make_approved(
-            "ineligible@example.ac.tz", "ineligible", "REG/INL", verified=False
+            "ineligible@example.ac.tz", "ineligible", "REG/INL"
         )
+        ineligible.account_status = User.AccountStatus.SUSPENDED
+        ineligible.save(update_fields=["account_status"])
         ineligible_ticket = services.issue_ticket_for_registration(ineligible_reg)
         ineligible_token = services.ticket_payload(ineligible_ticket, reveal_token=True)["token"]
         refused = self.api_post(operator_client, "/api/v1/checkin/", {"token": ineligible_token})
         self.assertEqual(refused.status_code, 409)
         self.assertEqual(refused.json()["error"]["code"], "TICKET_INELIGIBLE")
         self.assertEqual(refused.json()["error"]["details"]["result"], "INELIGIBLE")
-        self.assertEqual(refused.json()["error"]["details"]["reason"], "EMAIL_NOT_VERIFIED")
+        self.assertEqual(refused.json()["error"]["details"]["reason"], "ACCOUNT_INACTIVE")
         self.assertEqual(CheckIn.objects.filter(ticket=ineligible_ticket).count(), 0)
 
         # Approved registration cancelled later also becomes ineligible.

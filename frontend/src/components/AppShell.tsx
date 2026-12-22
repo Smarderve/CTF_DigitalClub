@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import ThemeToggle from "./ThemeToggle";
+import GlobalSearch from "./GlobalSearch";
+import ParticipantAvatar from "./ParticipantAvatar";
 
 const DIGITAL_CLUB_URL =
   (import.meta.env.VITE_DIGITAL_CLUB_URL as string | undefined) ?? "https://digitalclubwebmcp.vercel.app/";
@@ -47,15 +48,6 @@ function BellIcon({ className }: IconProps) {
   );
 }
 
-function AnnouncementIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 9.5v5l11 4V5.5z" />
-      <path d="M15 8.5h2.5a3 3 0 0 1 0 6H15M7 15v4" />
-    </svg>
-  );
-}
-
 function CertificateIcon({ className }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -76,15 +68,6 @@ function TicketIcon({ className }: IconProps) {
   );
 }
 
-function ShieldIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 3.5 19 6v6c0 4.2-2.8 7-7 8.5-4.2-1.5-7-4.3-7-8.5V6z" />
-      <path d="m9 12 2 2 4-4.5" />
-    </svg>
-  );
-}
-
 function SettingsIcon({ className }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -94,9 +77,26 @@ function SettingsIcon({ className }: IconProps) {
   );
 }
 
+function SearchIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m15.5 15.5 4.5 4.5" />
+    </svg>
+  );
+}
+
+function ChevronIcon({ direction }: { direction: "left" | "right" }) {
+  return (
+    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {direction === "left" ? <path d="m14.5 6-6 6 6 6" /> : <path d="m9.5 6 6 6-6 6" />}
+    </svg>
+  );
+}
+
 function SidebarIcon({ collapsed }: { collapsed: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3" y="4" width="18" height="16" rx="2.5" />
       <path d="M9 4v16" />
       {collapsed ? <path d="m13 9 3 3-3 3" /> : <path d="m16 9-3 3 3 3" />}
@@ -124,19 +124,15 @@ type NavItem = {
   match?: string[];
 };
 
-function navItems(isAdmin: boolean): NavItem[] {
-  const items: NavItem[] = [
+function navItems(): NavItem[] {
+  return [
     { to: "/", label: "Home", icon: HomeIcon, end: true, match: ["/"] },
-    { to: "/competition", label: "Challenges", icon: FlagIcon, match: ["/competition", "/events"] },
+    { to: "/challenges", label: "Challenges", icon: FlagIcon, match: ["/challenges", "/competition", "/events"] },
     { to: "/leaderboard", label: "Leaderboard", icon: TrophyIcon, match: ["/leaderboard"] },
-    { to: "/announcements", label: "Announcements", icon: AnnouncementIcon, match: ["/announcements"] },
     { to: "/tickets", label: "Tickets", icon: TicketIcon, match: ["/tickets", "/ticket"] },
     { to: "/certificates", label: "Certificates", icon: CertificateIcon, match: ["/certificates"] },
+    { to: "/settings", label: "Settings", icon: SettingsIcon, match: ["/settings"] },
   ];
-  if (isAdmin) {
-    items.push({ to: "/admin", label: "Admin", icon: ShieldIcon, match: ["/admin", "/checkin"] });
-  }
-  return items;
 }
 
 function itemActive(item: NavItem, pathname: string) {
@@ -146,11 +142,11 @@ function itemActive(item: NavItem, pathname: string) {
 
 function pageTitle(pathname: string) {
   if (pathname === "/") return "Home";
-  if (pathname.startsWith("/competition")) return "Challenges";
+  if (pathname.startsWith("/challenges") || pathname.startsWith("/competition")) return "Challenges";
   if (pathname.startsWith("/events/")) return "Workspace";
   if (pathname.startsWith("/leaderboard")) return "Leaderboard";
+  if (pathname.startsWith("/participants/")) return "Participant profile";
   if (pathname.startsWith("/applications")) return "Applications";
-  if (pathname.startsWith("/announcements")) return "Announcements";
   if (pathname.startsWith("/notifications")) return "Notifications";
   if (pathname.startsWith("/settings")) return "Settings";
   if (pathname.startsWith("/certificates")) return "Certificates";
@@ -158,15 +154,6 @@ function pageTitle(pathname: string) {
   if (pathname.startsWith("/admin")) return "Admin";
   if (pathname.startsWith("/checkin")) return "Check-in";
   return "Cyber CTF";
-}
-
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "A";
-  return parts
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
 }
 
 function readCollapsedPreference(): boolean {
@@ -184,14 +171,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState<boolean>(readCollapsedPreference);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement | null>(null);
 
-  const items = navItems(Boolean(session?.is_administrator));
+  const items = navItems();
   const title = pageTitle(pathname);
   const fullName = session?.user.full_name || session?.user.display_name || session?.user.username || "Account";
   const email = session?.user.email ?? "";
-  const roleLabel = session?.user.account_category === "ADMINISTRATOR" ? "Administrator" : session?.user.account_category === "GUEST" ? "Attendee" : "Competitor";
-  const settingsActive = pathname === "/settings" || pathname.startsWith("/settings/");
+  const username = session?.user.username ?? "";
+  const roleLabel =
+    session?.user.account_category === "ADMINISTRATOR"
+      ? "Administrator"
+      : session?.user.account_category === "GUEST"
+        ? "Attendee"
+        : "Competitor";
 
   useEffect(() => {
     try {
@@ -204,6 +197,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     setMobileOpen(false);
     setAccountOpen(false);
+    setSearchOpen(false);
   }, [pathname]);
 
   useEffect(() => {
@@ -273,19 +267,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
       );
     });
 
-  const settingsLink = (isCollapsed: boolean, onNavigate?: () => void) => (
-    <NavLink
-      to="/settings"
-      onClick={onNavigate}
-      title={isCollapsed ? "Settings" : undefined}
-      aria-label={isCollapsed ? "Settings" : undefined}
-      className={`ctf-nav-item${settingsActive ? " active" : ""}`}
-    >
-      <SettingsIcon className="ctf-nav-icon" />
-      <span>Settings</span>
-    </NavLink>
-  );
-
   return (
     <div className={`ctf-app${collapsed ? " is-collapsed" : ""}`}>
       <aside className="ctf-app-rail" id="sidebar-navigation" aria-label="Cyber CTF navigation">
@@ -297,6 +278,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <small>Cyber CTF</small>
             </span>
           </Link>
+          <button
+            type="button"
+            className="ctf-rail-collapse"
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
+            aria-controls="sidebar-navigation"
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={toggleCollapsed}
+          >
+            <SidebarIcon collapsed={collapsed} />
+          </button>
         </div>
 
         <div className="ctf-rail-center">
@@ -304,8 +296,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
             {navLinks(collapsed)}
           </nav>
         </div>
-
-        <div className="ctf-rail-block ctf-rail-bottom">{settingsLink(collapsed)}</div>
       </aside>
 
       {mobileOpen && (
@@ -329,7 +319,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 {navLinks(false, () => setMobileOpen(false))}
               </nav>
             </div>
-            <div className="ctf-rail-block ctf-rail-bottom">{settingsLink(false, () => setMobileOpen(false))}</div>
           </aside>
         </div>
       )}
@@ -340,17 +329,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
             <div className="ctf-rail-block ctf-topbar-title">
               <button
                 type="button"
-                className="ctf-topbar-collapse"
-                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                aria-expanded={!collapsed}
-                aria-controls="sidebar-navigation"
-                title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                onClick={toggleCollapsed}
-              >
-                <SidebarIcon collapsed={collapsed} />
-              </button>
-              <button
-                type="button"
                 className="ctf-topbar-menu"
                 aria-label="Open navigation"
                 aria-expanded={mobileOpen}
@@ -358,12 +336,27 @@ export default function AppShell({ children }: { children: ReactNode }) {
               >
                 <MenuIcon open={false} />
               </button>
+              <div className="ctf-history-nav">
+                <button type="button" aria-label="Go back" title="Go back" onClick={() => navigate(-1)}>
+                  <ChevronIcon direction="left" />
+                </button>
+                <button type="button" aria-label="Go forward" title="Go forward" onClick={() => navigate(1)}>
+                  <ChevronIcon direction="right" />
+                </button>
+              </div>
               <p>{title}</p>
             </div>
 
-            <div className="ctf-rail-block ctf-topbar-theme">
-              <ThemeToggle />
-            </div>
+            <button
+              type="button"
+              className="ctf-rail-block ctf-topbar-search"
+              aria-label="Search"
+              title="Search pages and participants"
+              onClick={() => setSearchOpen(true)}
+            >
+              <SearchIcon />
+              <span>Search pages and participants</span>
+            </button>
 
             <Link to="/notifications" className="ctf-rail-block ctf-topbar-round" aria-label="Notifications" title="Notifications">
               <BellIcon />
@@ -373,13 +366,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 className="ctf-rail-block ctf-topbar-round ctf-account-trigger"
-                aria-label="Account menu"
-                title="Account menu"
+                aria-label="Profile menu"
+                title="Profile menu"
                 aria-haspopup="menu"
                 aria-expanded={accountOpen}
                 onClick={() => setAccountOpen((open) => !open)}
               >
-                <span className="ctf-avatar">{initials(fullName)}</span>
+                <ParticipantAvatar name={fullName} src={session?.user.avatar_url} size="sm" />
               </button>
               {accountOpen && (
                 <div className="ctf-account-menu" role="menu">
@@ -388,6 +381,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
                     {email && <span>{email}</span>}
                     <small>{roleLabel}</small>
                   </div>
+                  {username && (
+                    <Link to={`/participants/${username}`} role="menuitem" className="ctf-account-link" onClick={() => setAccountOpen(false)}>
+                      Public profile
+                    </Link>
+                  )}
                   <Link to="/settings" role="menuitem" className="ctf-account-link" onClick={() => setAccountOpen(false)}>
                     Account settings
                   </Link>
@@ -407,6 +405,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <div className="ctf-app-content">{children}</div>
         </main>
       </div>
+
+      <GlobalSearch open={searchOpen} session={session} onClose={() => setSearchOpen(false)} />
     </div>
   );
 }

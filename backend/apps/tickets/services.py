@@ -147,6 +147,10 @@ def issue_ticket_for_registration(registration: Registration, *, actor=None, req
 
 
 def ticket_payload(ticket: Ticket, *, reveal_token: bool = False) -> dict:
+    from apps.accounts.services import avatar_url_for
+
+    user = ticket.user
+    registration = ticket.registration
     payload = {
         "id": ticket.pk,
         "reference": ticket_reference(ticket),
@@ -156,6 +160,15 @@ def ticket_payload(ticket: Ticket, *, reveal_token: bool = False) -> dict:
         "revoked_at": ticket.revoked_at.isoformat() if ticket.revoked_at else None,
         "checked_in_at": ticket.checked_in_at.isoformat() if ticket.checked_in_at else None,
         "replacement_of_id": ticket.replacement_of_id,
+        "full_name": user.full_name,
+        "username": user.username,
+        "email": user.email,
+        "phone_number": user.phone_number,
+        "university": registration.university.short_name,
+        "university_name": registration.university.name,
+        "audience": registration.audience,
+        "participation_category": "Competitor" if registration.audience == Registration.Audience.COMPETITOR else "Guest / Attendee",
+        "avatar_url": avatar_url_for(user),
     }
     if reveal_token:
         token = _token_for(ticket)
@@ -166,7 +179,10 @@ def ticket_payload(ticket: Ticket, *, reveal_token: bool = False) -> dict:
 
 
 def ticket_eligibility(user) -> dict:
-    """Backend-authoritative email verification and ticket eligibility state."""
+    """Backend-authoritative ticket eligibility state.
+
+    Email verification is informational only. It never blocks a ticket.
+    """
     registration = (
         Registration.objects.filter(user=user, status=RegistrationStatus.APPROVED)
         .select_related("event", "university", "user")
@@ -175,10 +191,8 @@ def ticket_eligibility(user) -> dict:
     )
     email_verified = user.email_verified_at is not None
     account_active = bool(user.is_active and user.account_status == User.AccountStatus.ACTIVE)
-    eligible = bool(registration is not None and email_verified and account_active)
-    if not email_verified:
-        message = "Verify your email address to view your ticket."
-    elif registration is None:
+    eligible = bool(registration is not None and account_active)
+    if registration is None:
         message = "Tickets become available after registration approval."
     elif not account_active:
         message = "Your account must be active to view your ticket."
@@ -213,6 +227,8 @@ def ensure_user_ticket(user) -> Ticket | None:
 
 
 def staff_ticket_payload(ticket: Ticket) -> dict:
+    from apps.accounts.services import avatar_url_for
+
     registration = ticket.registration
     user = ticket.user
     checked_in = ticket.status == Ticket.Status.CHECKED_IN or ticket.checked_in_at is not None
@@ -225,6 +241,8 @@ def staff_ticket_payload(ticket: Ticket) -> dict:
         "full_name": user.full_name,
         "username": user.username,
         "email": user.email,
+        "phone_number": user.phone_number,
+        "avatar_url": avatar_url_for(user),
         "university": registration.university.short_name,
         "university_name": registration.university.name,
         "audience": registration.audience,
@@ -460,13 +478,6 @@ def check_in_ticket(actor, *, token: str | None = None, ticket_id: int | None = 
                     "This ticket belongs to an inactive account.",
                     "INELIGIBLE",
                     extra={"reason": "ACCOUNT_INACTIVE"},
-                )
-            if user.email_verified_at is None:
-                refuse(
-                    "TICKET_INELIGIBLE",
-                    "This ticket belongs to an account with an unverified email address.",
-                    "INELIGIBLE",
-                    extra={"reason": "EMAIL_NOT_VERIFIED"},
                 )
             now = timezone.now()
             updated = Ticket.objects.filter(pk=ticket.pk, status=Ticket.Status.ACTIVE).update(

@@ -3,7 +3,6 @@ import { api } from "../api/client";
 import type { OfficialCertificate, OfficialCertificateState } from "../api/types";
 import AppShell from "../components/AppShell";
 import {
-  SAMPLE_CERTIFICATE_DATA,
   buildCertificateSvg,
   downloadCertificatePdf,
   downloadCertificatePng,
@@ -132,10 +131,6 @@ export default function CertificatesPage() {
               Download PDF
             </a>
           </div>
-          <p className="ctf-muted ctf-cert-caption">
-            {SAMPLE_CERTIFICATE_DATA.eventName} · {SAMPLE_CERTIFICATE_DATA.eventDate} · Sample reference{" "}
-            {SAMPLE_CERTIFICATE_DATA.reference}
-          </p>
         </section>
       )}
 
@@ -160,10 +155,6 @@ export default function CertificatesPage() {
             <div className="ctf-card ctf-cert-unavailable" role="status">
               <div className="ctf-card-body">
                 <h2 className="ctf-ticket-gate-title">Official certificates not yet available</h2>
-                <p className="ctf-card-copy ctf-ticket-gate-copy">
-                  {official.reason ||
-                    "Official certificates become available after the competition is completed and final results are authorized."}
-                </p>
               </div>
             </div>
           )}
@@ -210,12 +201,6 @@ export default function CertificatesPage() {
                           {downloading === `${certificate.id}-pdf` ? "Preparing PDF…" : "Download PDF"}
                         </button>
                       </div>
-                      <p className="ctf-muted ctf-cert-caption">
-                        Issued by the backend to {certificate.participant_name} · {certificate.university} ·{" "}
-                        {certificate.event_name}
-                        {certificate.position_label ? ` · ${certificate.position_label}` : ""} · Reference{" "}
-                        {certificate.reference}
-                      </p>
                     </article>
                   );
                 })}

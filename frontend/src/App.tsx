@@ -3,8 +3,10 @@ import { useAuth } from "./auth/AuthContext";
 import { AuthErrorScreen, LoadingScreen, RequireAuth } from "./components/Layout";
 import AdminPage from "./pages/AdminPage";
 import CheckinPage from "./pages/CheckinPage";
-import CompetitionPage from "./pages/CompetitionPage";
+import ChallengeDetailPage from "./pages/ChallengeDetailPage";
+import ChallengesPage from "./pages/ChallengesPage";
 import CompetitionWorkspacePage from "./pages/CompetitionWorkspacePage";
+import ParticipantProfilePage from "./pages/ParticipantProfilePage";
 import DashboardPage from "./pages/DashboardPage";
 import DeniedPage from "./pages/DeniedPage";
 import HomePage from "./pages/HomePage";
@@ -18,7 +20,6 @@ import RegisterPage from "./pages/RegisterPage";
 import SettingsPage from "./pages/SettingsPage";
 import TicketPage from "./pages/TicketPage";
 import CertificatesPage from "./pages/CertificatesPage";
-import AnnouncementsPage from "./pages/AnnouncementsPage";
 import AdminAnnouncementsPage from "./pages/admin/AdminAnnouncementsPage";
 import AdminAuditPage from "./pages/admin/AdminAuditPage";
 import AdminChallengesPage from "./pages/admin/AdminChallengesPage";
@@ -77,11 +78,28 @@ function AppRoutes() {
           </Protected>
         }
       />
+      <Route path="/competition" element={<Navigate to="/challenges" replace />} />
       <Route
-        path="/competition"
+        path="/challenges"
         element={
           <Protected>
-            <CompetitionPage />
+            <ChallengesPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/challenges/:id"
+        element={
+          <Protected>
+            <ChallengeDetailPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/participants/:username"
+        element={
+          <Protected>
+            <ParticipantProfilePage />
           </Protected>
         }
       />
@@ -114,14 +132,6 @@ function AppRoutes() {
         element={
           <Protected>
             <TicketPage />
-          </Protected>
-        }
-      />
-      <Route
-        path="/announcements"
-        element={
-          <Protected>
-            <AnnouncementsPage />
           </Protected>
         }
       />

@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.contrib.auth import logout as django_logout
 from django.db import connection
+from django.http import FileResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status
@@ -16,11 +17,12 @@ from apps.accounts.serializers import (
     MfaEnrollSerializer,
     MfaVerifySerializer,
     PasswordChangeSerializer,
+    ProfileUpdateSerializer,
     PublicListingPreferenceSerializer,
     RegisterSerializer,
 )
 from common.exceptions import ApiError
-from common.permissions import ActiveAccount, SecureAPIView
+from common.permissions import ActiveAccount, SessionAccount, SecureAPIView
 
 
 class HealthView(SecureAPIView):
@@ -67,6 +69,7 @@ class RegisterView(SecureAPIView):
             username=data["username"],
             email=data["email"],
             phone_number=data["phone_number"],
+            gender=data.get("gender", User.Gender.RATHER_NOT_SAY),
             password=data["password"],
             university=data.get("university"),
             other_university=data.get("other_university", ""),
@@ -152,6 +155,84 @@ class AccountPreferencesView(SecureAPIView):
         request.user.public_listing_opt_out = serializer.validated_data["public_listing_opt_out"]
         request.user.save(update_fields=["public_listing_opt_out", "updated_at"])
         return Response({"public_listing_opt_out": request.user.public_listing_opt_out})
+
+
+class ProfileView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request):
+        return Response(services.account_profile_payload(request.user))
+
+    def patch(self, request):
+        serializer = ProfileUpdateSerializer(data=request.data, context={"user": request.user})
+        serializer.is_valid(raise_exception=True)
+        return Response(services.update_account_profile(request.user, serializer.validated_data, request=request))
+
+
+class ProfileUsernameAvailabilityView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request):
+        raw = request.query_params.get("username", "")
+        cleaned = usernames.normalize_username(raw)
+        if cleaned == request.user.username:
+            return Response({"username": cleaned, "available": True, "message": "This is your current username.", "suggestions": []})
+        available, message = usernames.username_available(cleaned)
+        suggestions = [] if available else usernames.suggest_usernames(cleaned, limit=4)
+        return Response({"username": cleaned, "available": available, "message": message, "suggestions": suggestions})
+
+
+class ProfilePhotoView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def post(self, request):
+        upload = request.FILES.get("photo") or request.FILES.get("profile_photo")
+        return Response(services.save_profile_photo(request.user, upload, request=request))
+
+    def delete(self, request):
+        return Response(services.remove_profile_photo(request.user, request=request))
+
+
+class AvatarView(SecureAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, user_id: int):
+        target = User.objects.filter(pk=user_id).first()
+        if target is None or not target.profile_photo:
+            raise ApiError("NOT_FOUND", "Profile photo not found.", 404)
+        if target.pk != request.user.pk:
+            if (
+                not target.is_active
+                or target.account_status != User.AccountStatus.ACTIVE
+                or target.public_listing_opt_out
+                or target.is_administrator
+            ):
+                raise ApiError("NOT_FOUND", "Profile photo not found.", 404)
+        extension = target.profile_photo.name.rsplit(".", 1)[-1].lower() if "." in target.profile_photo.name else ""
+        content_type = services.AVATAR_CONTENT_TYPES.get(f".{extension}", "application/octet-stream")
+        try:
+            handle = target.profile_photo.open("rb")
+        except OSError:
+            raise ApiError("NOT_FOUND", "Profile photo not found.", 404)
+        response = FileResponse(handle, content_type=content_type)
+        response["Cache-Control"] = "private, max-age=60"
+        return response
+
+
+class ParticipantSearchView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request):
+        results = services.search_participants(request.query_params.get("q", ""))
+        return Response({"results": results, "count": len(results)})
+
+
+class PublicParticipantProfileView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request, username: str):
+        return Response(services.public_participant_profile(username))
 
 
 class LogoutView(SecureAPIView):

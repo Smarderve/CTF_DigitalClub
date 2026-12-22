@@ -152,7 +152,7 @@ export default function DashboardPage() {
   const role = data.role === "GUEST" ? "Attendee" : "Competitor";
   const registration = data.registration;
   const event = data.event;
-  const workspaceLink = event ? `/events/${event.slug}/workspace` : "/competition";
+  const workspaceLink = event ? `/events/${event.slug}/workspace` : "/challenges";
   const displayName = data.full_name || data.first_name || data.username;
   const frozen = Boolean(data.leaderboard.frozen);
   const started = data.competition_status === "ACTIVE" || data.competition_status === "COMPLETED";
@@ -311,7 +311,7 @@ export default function DashboardPage() {
           <section className="ctf-card" aria-labelledby="dashboard-challenges-heading">
             <div className="ctf-card-head">
               <h2 id="dashboard-challenges-heading">Challenges</h2>
-              <Link to="/competition">{data.role === "GUEST" ? "View challenges" : "Open challenges"}</Link>
+              <Link to="/challenges">{data.role === "GUEST" ? "View challenges" : "Open challenges"}</Link>
             </div>
             {data.role === "CHALLENGER" ? (
               challenges?.available && challengeItems.length > 0 ? (

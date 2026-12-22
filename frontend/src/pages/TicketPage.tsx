@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { TicketEligibility, TicketItem } from "../api/types";
 import AppShell from "../components/AppShell";
+import ParticipantAvatar from "../components/ParticipantAvatar";
 import { triggerDownload } from "../certificateDesign";
+import { downloadTicketPdf } from "../ticketDesign";
 
 export default function TicketPage() {
   const [tickets, setTickets] = useState<TicketItem[]>([]);
@@ -11,6 +13,7 @@ export default function TicketPage() {
   const [error, setError] = useState("");
   const [downloadError, setDownloadError] = useState("");
   const [downloading, setDownloading] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -51,6 +54,20 @@ export default function TicketPage() {
     }
   };
 
+  const downloadPdf = async () => {
+    if (!active) return;
+    setDownloadingPdf(true);
+    setDownloadError("");
+    try {
+      const { blob: qrBlob } = await api.downloadTicketQr(active.id);
+      await downloadTicketPdf(active, qrBlob, `ticket-${active.reference}.pdf`);
+    } catch (err) {
+      setDownloadError(err instanceof ApiError ? err.message : "The ticket PDF could not be downloaded.");
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
   return (
     <AppShell>
       <header className="ctf-page-head">
@@ -68,32 +85,7 @@ export default function TicketPage() {
         </div>
       )}
 
-      {!loading && !error && eligibility && !eligibility.email_verified && (
-        <section className="ctf-card ctf-ticket-gate" aria-label="Ticket email verification">
-          <div className="ctf-card-body">
-            <h2 className="ctf-ticket-gate-title">Email verification required</h2>
-            <p className="ctf-card-copy ctf-ticket-gate-copy">
-              {message || "Verify your email address to view your ticket. Email verification is not yet available."}
-            </p>
-            <ul className="ctf-eligibility-list">
-              <li>
-                <span>Account created</span>
-                <strong className="ctf-eligibility-done">Complete</strong>
-              </li>
-              <li>
-                <span>Email verified</span>
-                <strong className="ctf-eligibility-pending">Pending — email service not yet configured</strong>
-              </li>
-              <li>
-                <span>Ticket eligible for display</span>
-                <strong className="ctf-eligibility-pending">Waiting for email verification</strong>
-              </li>
-            </ul>
-          </div>
-        </section>
-      )}
-
-      {!loading && !error && eligibility && eligibility.email_verified && !eligibility.ticket_eligible && (
+      {!loading && !error && eligibility && !eligibility.ticket_eligible && (
         <section className="ctf-card ctf-ticket-gate" aria-label="Ticket eligibility">
           <div className="ctf-card-body">
             <h2 className="ctf-ticket-gate-title">Ticket not yet available</h2>
@@ -104,44 +96,102 @@ export default function TicketPage() {
         </section>
       )}
 
-      {!loading && !error && eligibility && eligibility.ticket_eligible && active && (
-        <section className="ctf-card ctf-ticket-card" aria-label="Competition ticket">
-          <div className="ctf-card-body">
-            <h2 className="ctf-ticket-event">{active.event.name}</h2>
-            {active.qr_svg ? (
-              <div
-                className="ctf-ticket-qr-image"
-                role="img"
-                aria-label="Unique competition ticket QR code"
-                dangerouslySetInnerHTML={{ __html: active.qr_svg }}
+      {!loading && !error && eligibility?.ticket_eligible && active && (
+        <article className="ctf-ticket" aria-label="Competition ticket">
+          <header className="ctf-ticket-head">
+            <div>
+              <p className="ctf-ticket-brand">KIUT Digital Club · Cyber Competition</p>
+              <h2 className="ctf-ticket-event">{active.event.name}</h2>
+            </div>
+            <span className={`ctf-ticket-status${active.status === "ACTIVE" ? " active" : ""}`}>
+              {active.status === "ACTIVE" ? "Active ticket" : active.status.replace(/_/g, " ")}
+            </span>
+          </header>
+
+          <div className="ctf-ticket-body">
+            <div className="ctf-ticket-person">
+              <ParticipantAvatar
+                name={active.full_name || active.username || "Participant"}
+                src={active.avatar_url}
+                size="lg"
+                alt={`${active.full_name ?? "Participant"} photo`}
               />
-            ) : (
-              <img
-                className="ctf-ticket-qr-image"
-                src={active.qr_png_url}
-                alt="Unique competition ticket QR code"
-                width={320}
-                height={320}
-              />
-            )}
-            <button
-              type="button"
-              className="button ctf-ticket-download"
-              disabled={downloading}
-              onClick={() => void downloadQr()}
-            >
-              {downloading ? "Preparing QR image…" : "Download QR code"}
-            </button>
+              <div>
+                <h3>{active.full_name ?? active.username ?? "Participant"}</h3>
+                <p>
+                  @{active.username ?? "participant"}
+                  {active.participation_category ? ` · ${active.participation_category}` : ""}
+                </p>
+              </div>
+            </div>
+
+            <dl className="ctf-ticket-details">
+              <div>
+                <dt>University</dt>
+                <dd>{active.university_name ?? active.university ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>Email address</dt>
+                <dd>{active.email ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>Phone number</dt>
+                <dd>{active.phone_number ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>Ticket reference</dt>
+                <dd className="ctf-ticket-reference">{active.reference}</dd>
+              </div>
+            </dl>
+
+            <div className="ctf-ticket-qr-block">
+              {active.qr_svg ? (
+                <div
+                  className="ctf-ticket-qr-image"
+                  role="img"
+                  aria-label="Unique competition ticket QR code"
+                  dangerouslySetInnerHTML={{ __html: active.qr_svg }}
+                />
+              ) : (
+                <img
+                  className="ctf-ticket-qr-image"
+                  src={active.qr_png_url}
+                  alt="Unique competition ticket QR code"
+                  width={320}
+                  height={320}
+                />
+              )}
+              <p className="ctf-ticket-scan-note">Scan at the venue check-in desk.</p>
+            </div>
+
+            <div className="ctf-ticket-actions">
+              <button
+                type="button"
+                className="button button-secondary ctf-ticket-download"
+                disabled={downloading || downloadingPdf}
+                onClick={() => void downloadQr()}
+              >
+                {downloading ? "Preparing QR image…" : "Download QR code"}
+              </button>
+              <button
+                type="button"
+                className="button ctf-ticket-download"
+                disabled={downloading || downloadingPdf}
+                onClick={() => void downloadPdf()}
+              >
+                {downloadingPdf ? "Preparing ticket PDF…" : "Download ticket PDF"}
+              </button>
+            </div>
             {downloadError && (
               <p className="field-error" role="alert">
                 {downloadError}
               </p>
             )}
           </div>
-        </section>
+        </article>
       )}
 
-      {!loading && !error && eligibility && eligibility.ticket_eligible && !active && (
+      {!loading && !error && eligibility?.ticket_eligible && !active && (
         <div className="empty-state">{message || "Your ticket is not active."}</div>
       )}
     </AppShell>

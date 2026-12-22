@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import ThemeToggle from "./ThemeToggle";
 
 const DIGITAL_CLUB_URL =
   (import.meta.env.VITE_DIGITAL_CLUB_URL as string | undefined) ?? "https://digitalclubwebmcp.vercel.app/";
@@ -40,8 +39,7 @@ function primaryLinks(session: ReturnType<typeof useAuth>["session"]) {
   }
   const links: Array<{ to: string; label: string; end?: boolean }> = [
     { to: "/", label: "Dashboard", end: true },
-    { to: "/competition", label: "Challenges" },
-    { to: "/announcements", label: "Announcements" },
+    { to: "/challenges", label: "Challenges" },
     { to: "/tickets", label: "Tickets" },
     { to: "/certificates", label: "Certificates" },
     { to: "/applications", label: "Applications" },
@@ -112,7 +110,6 @@ export function TopBar() {
               Sign out
             </button>
           )}
-          <ThemeToggle />
           {!session && (
             <Link to="/register" className="button button-nav">
               Register
@@ -225,6 +222,62 @@ export function AuthLayout({
   return (
     <div className="ctf-auth">
       <aside className="ctf-auth-brand" aria-label="KIUT Digital Club Cyber Competition">
+        <svg
+          className="ctf-auth-composition"
+          viewBox="0 0 640 900"
+          preserveAspectRatio="xMidYMid slice"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id="ctfAuthLine" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#ffffff" stopOpacity="0.72" />
+              <stop offset="0.55" stopColor="#d8fff0" stopOpacity="0.3" />
+              <stop offset="1" stopColor="#b8efff" stopOpacity="0.6" />
+            </linearGradient>
+            <radialGradient id="ctfAuthGlow" cx="0.5" cy="0.5" r="0.5">
+              <stop offset="0" stopColor="#ffffff" stopOpacity="0.16" />
+              <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+            </radialGradient>
+            <pattern id="ctfAuthDots" width="34" height="34" patternUnits="userSpaceOnUse">
+              <circle cx="2" cy="2" r="1.2" fill="#ffffff" fillOpacity="0.35" />
+            </pattern>
+          </defs>
+          <rect width="640" height="900" fill="url(#ctfAuthDots)" opacity="0.5" />
+          <circle cx="470" cy="260" r="250" fill="url(#ctfAuthGlow)" />
+          <g fill="none" stroke="url(#ctfAuthLine)" strokeWidth="1.4" strokeLinecap="round">
+            <path d="M-40 628 C120 540 180 660 320 566 S520 474 700 544" />
+            <path d="M-20 734 C140 652 220 764 360 664 S540 584 680 654" opacity="0.65" />
+            <path d="M76 -30 C126 180 42 312 152 470 S224 704 142 940" opacity="0.6" />
+            <path d="M438 -20 C396 190 524 302 474 472 S426 724 522 940" opacity="0.55" />
+            <polyline points="72,424 152,374 232,424 312,374 392,424" opacity="0.75" />
+            <polyline points="126,188 206,138 286,188 366,138" opacity="0.55" />
+            <path d="M54 782 h92 v-72 h82 v-56 h96" opacity="0.7" />
+            <path d="M342 194 h70 v62 h88 v-48 h78" opacity="0.55" />
+            <path d="M494 700 l64 36 v72 l-64 36 -64 -36 v-72 z" opacity="0.45" />
+            <path d="M494 736 l34 20 v40 l-34 20 -34 -20 v-40 z" opacity="0.35" />
+            <path d="M100 560 l30 -18 30 18 v36 l-30 18 -30 -18 z" opacity="0.4" />
+          </g>
+          <g fill="#ffffff">
+            <circle cx="152" cy="374" r="4.5" />
+            <circle cx="232" cy="424" r="3.5" />
+            <circle cx="312" cy="374" r="5.5" />
+            <circle cx="392" cy="424" r="3.5" />
+            <circle cx="206" cy="138" r="4" />
+            <circle cx="286" cy="188" r="3" />
+            <circle cx="366" cy="138" r="4" />
+            <circle cx="152" cy="470" r="4" />
+            <circle cx="474" cy="472" r="4" />
+            <circle cx="324" cy="710" r="4" />
+            <circle cx="428" cy="654" r="4" opacity="0.8" />
+            <circle cx="494" cy="700" r="3" opacity="0.9" />
+            <circle cx="494" cy="772" r="3" opacity="0.9" />
+          </g>
+          <g fill="none" stroke="#ffffff" strokeWidth="1" opacity="0.55">
+            <circle cx="312" cy="374" r="11" />
+            <circle cx="474" cy="472" r="10" />
+            <circle cx="494" cy="772" r="9" />
+          </g>
+        </svg>
         <img
           className="ctf-auth-mark"
           src="/brand/kiut-giraffe-mark.webp"
@@ -264,7 +317,6 @@ export function AuthLayout({
               </svg>
               Digital Club website
             </a>
-            <ThemeToggle />
           </div>
 
           <div className={`ctf-auth-form-wrap${wide ? " wide" : ""}`}>

@@ -73,11 +73,6 @@ export default function LoginPage() {
   return (
     <AuthLayout title="Welcome back">
       <form className="ctf-form ctf-login" onSubmit={handleSubmit} noValidate>
-        <div className="ctf-auth-switch">
-          <span>New to the competition?</span>
-          <Link to="/register">Create an account</Link>
-        </div>
-
         {incoming.notice && !error && (
           <div className="alert alert-success" role="status">
             {incoming.notice}
@@ -132,6 +127,10 @@ export default function LoginPage() {
         <button className="ctf-submit ctf-submit-full" type="submit" disabled={submitting}>
           {submitting ? "Signing in…" : "Sign in"}
         </button>
+
+        <p className="ctf-auth-switch-bottom">
+          New to the competition? <Link to="/register">Create an account</Link>
+        </p>
       </form>
     </AuthLayout>
   );

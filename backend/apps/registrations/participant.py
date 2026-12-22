@@ -506,6 +506,8 @@ def dashboard_payload(user: User) -> dict:
             for item in announcement_services.visible_announcements(event, user)[:5]
         ]
 
+    from apps.accounts.services import avatar_url_for
+
     base = {
         "role": role,
         "username": user.username,
@@ -514,6 +516,8 @@ def dashboard_payload(user: User) -> dict:
         "full_name": user.full_name,
         "email": user.email,
         "phone_number": user.phone_number,
+        "gender": user.gender,
+        "avatar_url": avatar_url_for(user),
         "account_status": user.account_status,
         "public_listing_opt_out": user.public_listing_opt_out,
         "university": (
@@ -552,11 +556,9 @@ def dashboard_payload(user: User) -> dict:
             ),
         },
         "ticket": {
-            "available": bool(approved and user.email_verified_at is not None),
+            "available": bool(approved),
             "message": (
                 "Your competition ticket is ready in Tickets."
-                if approved and user.email_verified_at is not None
-                else "Verify your email address to view your competition ticket."
                 if approved
                 else "Your ticket becomes available after your registration is approved."
             ),

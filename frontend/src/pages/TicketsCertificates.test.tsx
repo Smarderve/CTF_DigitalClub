@@ -96,7 +96,6 @@ describe("participant sidebar and notification entry point", () => {
       "Home",
       "Challenges",
       "Leaderboard",
-      "Announcements",
       "Tickets",
       "Certificates",
       "Settings",
@@ -112,21 +111,48 @@ describe("participant sidebar and notification entry point", () => {
 });
 
 describe("TicketPage", () => {
-  it("blocks the real ticket and QR when the email is not verified", async () => {
+  it("shows the real digital ticket without an email verification gate", async () => {
     authState.session = participantSession;
     mocks.getMyTickets.mockResolvedValue({
-      results: [],
-      count: 0,
-      eligibility: { account_created: true, email_verified: false, ticket_eligible: false },
-      message: "Verify your email address to view your ticket. Email verification is not yet available.",
+      results: [
+        {
+          id: 13,
+          reference: "TKT-UNV1",
+          event: { id: 1, name: "KIUT Cyber CTF 2026", slug: "kiut-ctf" },
+          status: "ACTIVE",
+          issued_at: "2026-12-21T09:00:00Z",
+          revoked_at: null,
+          checked_in_at: null,
+          replacement_of_id: null,
+          qr_svg: "<svg viewBox='0 0 10 10'></svg>",
+          qr_png_url: "/api/v1/tickets/13/qr.png",
+          full_name: "Amina Hassan",
+          username: "amina",
+          email: "amina@example.ac.tz",
+          phone_number: "+255712345678",
+          university: "KIUT",
+          university_name: "Kampala International University in Tanzania",
+          participation_category: "Competitor",
+          avatar_url: null,
+        },
+      ],
+      count: 1,
+      eligibility: { account_created: true, email_verified: false, ticket_eligible: true },
+      message: "",
     });
 
     renderWithRouter(<TicketPage />);
-    expect(await screen.findByRole("heading", { name: "Email verification required" })).toBeInTheDocument();
-    expect(screen.getByText(/Pending — email service not yet configured/)).toBeInTheDocument();
-    expect(screen.getByText(/Waiting for email verification/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Download QR code/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: /QR code/i })).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "KIUT Cyber CTF 2026" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Email verification required" })).not.toBeInTheDocument();
+    expect(screen.getByText("Amina Hassan")).toBeInTheDocument();
+    expect(screen.getByText("@amina · Competitor")).toBeInTheDocument();
+    expect(screen.getByText("amina@example.ac.tz")).toBeInTheDocument();
+    expect(screen.getByText("+255712345678")).toBeInTheDocument();
+    expect(screen.getByText("Kampala International University in Tanzania")).toBeInTheDocument();
+    expect(screen.getByText("TKT-UNV1")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Unique competition ticket QR code" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download QR code" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download ticket PDF" })).toBeInTheDocument();
   });
 
   it("shows the competition name, QR image and working download for a verified participant", async () => {
@@ -250,7 +276,7 @@ describe("CertificatesPage", () => {
     renderWithRouter(<CertificatesPage />);
     fireEvent.click(await screen.findByRole("tab", { name: "Official certificates" }));
     expect(await screen.findByRole("heading", { name: "Official certificates not yet available" })).toBeInTheDocument();
-    expect(screen.getByText(/after the competition is completed/)).toBeInTheDocument();
+    expect(screen.queryByText(/after the competition is completed/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Download PNG" })).not.toBeInTheDocument();
   });
 
@@ -271,7 +297,8 @@ describe("CertificatesPage", () => {
     expect(decoded).toContain("Amina Hassan");
     expect(decoded).toContain("KIUT Cyber CTF 2026");
     expect(decoded).toContain("Competitor Participation Certificate");
-    expect(screen.getByText(/KIUTCTF-1234ABCD/)).toBeInTheDocument();
+    expect(decoded).toContain("KIUTCTF-1234ABCD");
+    expect(screen.queryByText(/Issued by the backend/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Download PNG" }));
     await waitFor(() =>
@@ -313,6 +340,7 @@ describe("CertificatesPage", () => {
     expect(winnerSrc).toContain("1st Position");
     expect(winnerSrc).toContain("for achieving the 1st Position in the Capture the Flag");
     expect(winnerSrc).toContain("competition at");
+    expect(winnerSrc).toContain("KIUTCTF-WINNER01");
     expect(screen.getByText("1st Position", { selector: ".ctf-cert-position" })).toBeInTheDocument();
 
     const winnerCard = container.querySelector('[data-certificate-type="WINNER"]') as HTMLElement;
@@ -321,8 +349,12 @@ describe("CertificatesPage", () => {
     ) as HTMLElement;
     expect(winnerCard).toBeTruthy();
     expect(participationCard).toBeTruthy();
-    expect(within(participationCard).getByText(/KIUTCTF-1234ABCD/)).toBeInTheDocument();
-    expect(within(winnerCard).getByText(/KIUTCTF-WINNER01/)).toBeInTheDocument();
+    const participationSrc = decodeURIComponent(
+      (within(participationCard).getByRole("img") as HTMLImageElement).getAttribute("src") ?? "",
+    );
+    expect(participationSrc).toContain("KIUTCTF-1234ABCD");
+    expect(within(winnerCard).queryByText(/Issued by the backend/)).not.toBeInTheDocument();
+    expect(within(participationCard).queryByText(/Issued by the backend/)).not.toBeInTheDocument();
 
     fireEvent.click(within(winnerCard).getByRole("button", { name: "Download PNG" }));
     await waitFor(() =>

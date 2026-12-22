@@ -33,7 +33,7 @@ class RegistrationTests(ApiTestMixin, APITestCase):
         self.assertEqual(data["username"], "shadow")
         self.assertEqual(data["first_name"], "Amina")
         self.assertEqual(data["last_name"], "Juma")
-        self.assertEqual(data["phone_number"], "+255 700 000 000")
+        self.assertEqual(data["phone_number"], "+255700000000")
         self.assertEqual(data["account_category"], "COMPETITOR")
         self.assertEqual(data["account_status"], "PENDING_VERIFICATION")
         self.assertEqual(data["application"]["status"], "UNDER_REVIEW")
@@ -45,7 +45,8 @@ class RegistrationTests(ApiTestMixin, APITestCase):
         self.assertEqual(user.full_name, "Amina Juma")
         self.assertEqual(user.first_name, "Amina")
         self.assertEqual(user.last_name, "Juma")
-        self.assertEqual(user.phone_number, "+255 700 000 000")
+        self.assertEqual(user.phone_number, "+255700000000")
+        self.assertEqual(user.gender, User.Gender.RATHER_NOT_SAY)
         self.assertEqual(user.username, "shadow")
         self.assertEqual(user.university_id, self.university.pk)
         self.assertEqual(user.registration_number, "")
@@ -110,7 +111,7 @@ class RegistrationTests(ApiTestMixin, APITestCase):
         body = detail.json()
         self.assertEqual(body["university"]["name"], "Mzumbe University")
         self.assertTrue(body["university"]["is_unlisted"])
-        self.assertEqual(body["applicant"]["phone_number"], "+255 700 000 000")
+        self.assertEqual(body["applicant"]["phone_number"], "+255700000000")
         self.assertEqual(body["applicant"]["first_name"], "Amina")
 
     def test_invalid_registration_rejected_with_field_errors(self):
@@ -137,6 +138,10 @@ class RegistrationTests(ApiTestMixin, APITestCase):
         response = self.register(self.client, phone_number="abc")
         self.assertEqual(response.status_code, 400)
         self.assertIn("phone_number", response.json()["error"]["details"]["fields"])
+
+        response = self.register(self.client, gender="UNKNOWN")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("gender", response.json()["error"]["details"]["fields"])
 
         # Removed event selection and old fields are rejected.
         response = self.register(self.client, event="kiut-cyber-competition")

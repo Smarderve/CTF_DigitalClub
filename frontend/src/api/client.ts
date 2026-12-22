@@ -32,6 +32,10 @@ import type {
   TicketItem,
   TicketListResponse,
   OfficialCertificate,
+  ParticipantSearchResponse,
+  ProfileData,
+  ProfileUpdatePayload,
+  PublicParticipantProfile,
   MfaCompleteResponse,
   MfaEnrollResponse,
   NotificationItem,
@@ -203,6 +207,24 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ public_listing_opt_out: publicListingOptOut }),
     }),
+  getProfile: () => request<ProfileData>("/auth/profile/"),
+  updateProfile: (payload: ProfileUpdatePayload) =>
+    request<ProfileData>("/auth/profile/", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  checkProfileUsername: (username: string) =>
+    request<UsernameAvailability>(`/auth/profile/username-available/?username=${encodeURIComponent(username)}`),
+  uploadProfilePhoto: (file: File) => {
+    const form = new FormData();
+    form.append("photo", file);
+    return request<ProfileData>("/auth/profile/photo/", { method: "POST", body: form });
+  },
+  removeProfilePhoto: () => request<ProfileData>("/auth/profile/photo/", { method: "DELETE" }),
+  searchParticipants: (query: string) =>
+    request<ParticipantSearchResponse>(`/auth/participants/search/?q=${encodeURIComponent(query)}`),
+  getParticipantProfile: (username: string) =>
+    request<PublicParticipantProfile>(`/auth/participants/${encodeURIComponent(username)}/`),
   logout: () => request<void>("/auth/logout/", { method: "POST", body: JSON.stringify({}) }),
   mfaEnroll: (challengeToken: string) =>
     request<MfaEnrollResponse>("/auth/mfa/enroll/", {

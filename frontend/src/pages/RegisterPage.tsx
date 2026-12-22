@@ -16,6 +16,7 @@ import {
 } from "../phone";
 
 type Audience = "COMPETITOR" | "GUEST";
+type Gender = "MALE" | "FEMALE" | "RATHER_NOT_SAY";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -25,6 +26,7 @@ const FIELD_IDS: Record<string, string> = {
   username: "username",
   email: "register_email",
   phone_number: "phone_number",
+  gender: "gender_female",
   password: "password",
   password_confirm: "password_confirm",
   university: "university",
@@ -82,6 +84,7 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [phoneCountry, setPhoneCountry] = useState<PhoneCountry>(DEFAULT_COUNTRY);
   const [phoneDigits, setPhoneDigits] = useState("");
+  const [gender, setGender] = useState<Gender>("RATHER_NOT_SAY");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -223,6 +226,7 @@ export default function RegisterPage() {
         username: username.trim().replace(/^@/, "").toLowerCase(),
         email: email.trim(),
         phone_number: toE164(phoneCountry, phoneDigits),
+        gender,
         password,
         password_confirm: passwordConfirm,
         university: selectedCollege ? selectedCollege.university.id : null,
@@ -442,6 +446,35 @@ export default function RegisterPage() {
               invalid={Boolean(localErrors.phone_number || errors.phone_number?.length)}
             />
             <FieldError messages={localErrors.phone_number ? [localErrors.phone_number] : errors.phone_number} />
+          </div>
+
+          <div className="ctf-field">
+            <span className="ctf-field-label" id="gender_label">
+              Gender
+            </span>
+            <div className="ctf-choices ctf-choices-three" role="radiogroup" aria-labelledby="gender_label">
+              {([
+                ["MALE", "Male"],
+                ["FEMALE", "Female"],
+                ["RATHER_NOT_SAY", "Rather not say"],
+              ] as Array<[Gender, string]>).map(([value, label]) => (
+                <button
+                  key={value}
+                  id={`gender_${value.toLowerCase()}`}
+                  type="button"
+                  role="radio"
+                  aria-checked={gender === value}
+                  className={`ctf-choice ctf-gender-choice${gender === value ? " selected" : ""}`}
+                  onClick={() => setGender(value)}
+                >
+                  <span className="ctf-choice-top">
+                    <span className="ctf-radio" aria-hidden="true" />
+                    <strong>{label}</strong>
+                  </span>
+                </button>
+              ))}
+            </div>
+            <FieldError messages={errors.gender} />
           </div>
 
           <div className="ctf-field">

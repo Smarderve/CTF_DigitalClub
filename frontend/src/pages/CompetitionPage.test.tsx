@@ -22,14 +22,14 @@ vi.mock("../auth/AuthContext", () => ({
   }),
 }));
 
-import CompetitionPage from "./CompetitionPage";
+import ChallengesPage from "./ChallengesPage";
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
 
-describe("CompetitionPage", () => {
+describe("ChallengesPage", () => {
   it("shows metadata only for guests and never fetches protected challenges", async () => {
     mocks.getDashboard.mockResolvedValue({
       role: "GUEST",
@@ -43,12 +43,12 @@ describe("CompetitionPage", () => {
 
     render(
       <MemoryRouter>
-        <CompetitionPage />
+        <ChallengesPage />
       </MemoryRouter>,
     );
 
     await waitFor(() => expect(screen.getByText("Warmup")).toBeInTheDocument());
-    expect(screen.getByText("Web")).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Web" })).toBeInTheDocument();
     expect(screen.getByText(/Guest view shows challenge names, categories and difficulty only/)).toBeInTheDocument();
     expect(mocks.getChallenges).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /Download/ })).not.toBeInTheDocument();
