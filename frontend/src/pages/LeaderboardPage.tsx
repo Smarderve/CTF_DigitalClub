@@ -70,101 +70,111 @@ export default function LeaderboardPage() {
           </div>
 
           <div className="ctf-card-body">
-            {data.frozen ? (
-              <p className="ctf-muted">
+            {data.frozen && (
+              <p className="ctf-muted ctf-leaderboard-notice">
                 The live scoreboard is frozen. Standings appear after the organisers publish the results.
               </p>
-            ) : data.competition_status === "UPCOMING" || data.competition_status === "NOT_STARTED" ? (
-              <div className="ctf-board-empty">
-                <h3>Standings are not open yet</h3>
-                <p className="ctf-muted">Scores and ranks appear when the competition begins.</p>
-              </div>
-            ) : (
-              <>
-                {data.my_standing && (
-                  <dl className="ctf-performance ctf-leaderboard-you">
-                    <div>
-                      <dt>Your position</dt>
-                      <dd>#{data.my_standing.rank}</dd>
-                    </div>
-                    <div>
-                      <dt>Your score</dt>
-                      <dd>{data.my_standing.points} pts</dd>
-                    </div>
-                    <div>
-                      <dt>Challenges solved</dt>
-                      <dd>{data.my_standing.solves}</dd>
-                    </div>
-                  </dl>
-                )}
-                {!data.my_standing && data.hidden_from_standings && (
-                  <p className="ctf-muted ctf-leaderboard-note">
-                    You are hidden from public standings. <Link to="/settings">Change this in Settings</Link>.
-                  </p>
-                )}
-
-                <p className="ctf-leaderboard-count">
-                  {data.leaderboard.count} listed participant
-                  {data.leaderboard.count === 1 ? "" : "s"}
-                </p>
-
-                <div className="ctf-leaderboard-scroll">
-                  <table className="ctf-leaderboard-table" aria-label="Competition standings">
-                    <thead>
-                      <tr>
-                        <th scope="col">Rank</th>
-                        <th scope="col">Participant</th>
-                        <th scope="col">University</th>
-                        <th scope="col" className="num">
-                          Points
-                        </th>
-                        <th scope="col" className="num">
-                          Challenges solved
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.leaderboard.results.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="ctf-leaderboard-empty">
-                            No listed participants yet.
-                          </td>
-                        </tr>
-                      ) : (
-                        data.leaderboard.results.map((row) => {
-                          const isMe = row.username === data.my_standing?.username;
-                          return (
-                            <tr key={`${row.rank}-${row.username}`} className={isMe ? "is-me" : undefined}>
-                              <td className="ctf-leaderboard-rank">#{row.rank}</td>
-                              <td>
-                                <div className="ctf-leaderboard-person">
-                                  <ParticipantAvatar
-                                    name={row.username}
-                                    src={row.avatar_url}
-                                    size="sm"
-                                  />
-                                  <Link to={`/participants/${row.username}`} className="ctf-leaderboard-link">
-                                    @{row.username}
-                                  </Link>
-                                  {isMe && <em className="ctf-you-tag">You</em>}
-                                </div>
-                              </td>
-                              <td>
-                                <span title={row.university.name}>{row.university.short_name}</span>
-                              </td>
-                              <td className="num">{row.points} pts</td>
-                              <td className="num">{row.solves}</td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                <p className="ctf-leaderboard-rule">{data.ranking_rule}</p>
-              </>
             )}
+            {!data.frozen && (data.competition_status === "UPCOMING" || data.competition_status === "NOT_STARTED") && (
+              <p className="ctf-muted ctf-leaderboard-notice">
+                The competition has not started yet. Scores and ranks update when it begins.
+              </p>
+            )}
+            {data.my_standing && !data.frozen && (
+              <dl className="ctf-performance ctf-leaderboard-you">
+                <div>
+                  <dt>Your position</dt>
+                  <dd>#{data.my_standing.rank}</dd>
+                </div>
+                <div>
+                  <dt>Your score</dt>
+                  <dd>{data.my_standing.points} pts</dd>
+                </div>
+                <div>
+                  <dt>Challenges solved</dt>
+                  <dd>{data.my_standing.solves}</dd>
+                </div>
+              </dl>
+            )}
+            {!data.my_standing && data.hidden_from_standings && (
+              <p className="ctf-muted ctf-leaderboard-note">
+                You are hidden from public standings. <Link to="/settings?section=privacy">Change this in Settings</Link>.
+              </p>
+            )}
+
+            <p className="ctf-leaderboard-count">
+              {data.leaderboard.count} listed participant
+              {data.leaderboard.count === 1 ? "" : "s"}
+            </p>
+
+            <div className="ctf-leaderboard-scroll">
+              <table className="ctf-leaderboard-table" aria-label="Competition standings">
+                <thead>
+                  <tr>
+                    <th scope="col">Rank</th>
+                    <th scope="col">Participant</th>
+                    <th scope="col">University</th>
+                    <th scope="col" className="num">
+                      Points
+                    </th>
+                    <th scope="col" className="num">
+                      Challenges solved
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.leaderboard.results.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="ctf-leaderboard-empty">
+                        {data.frozen
+                          ? "Standings are not published yet."
+                          : "No standings to show yet."}
+                      </td>
+                    </tr>
+                  ) : (
+                    data.leaderboard.results.map((row) => {
+                      const isMe = row.username === (session?.user.username ?? data.my_standing?.username);
+                      const profileUrl = `/participants/${row.username}`;
+                      return (
+                        <tr key={`${row.rank}-${row.username}`} className={isMe ? "is-me" : undefined}>
+                          <td className="ctf-leaderboard-rank">#{row.rank}</td>
+                          <td>
+                            <div className="ctf-leaderboard-person">
+                              <Link
+                                to={profileUrl}
+                                className="ctf-leaderboard-avatar-link"
+                                aria-label={`View ${row.username}'s profile`}
+                              >
+                                <ParticipantAvatar
+                                  name={row.username}
+                                  src={row.avatar_url}
+                                  size="sm"
+                                />
+                              </Link>
+                              <Link to={profileUrl} className="ctf-leaderboard-link">
+                                @{row.username}
+                              </Link>
+                              {isMe && <em className="ctf-you-tag">You</em>}
+                            </div>
+                          </td>
+                          <td>
+                            {row.university ? (
+                              <span title={row.university.name}>{row.university.short_name}</span>
+                            ) : (
+                              <span className="ctf-muted">—</span>
+                            )}
+                          </td>
+                          <td className="num">{row.points} pts</td>
+                          <td className="num">{row.solves}</td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <p className="ctf-leaderboard-rule">{data.ranking_rule}</p>
           </div>
         </section>
       )}

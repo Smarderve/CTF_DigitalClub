@@ -98,10 +98,12 @@ describe("participant sidebar and notification entry point", () => {
       "Leaderboard",
       "Tickets",
       "Certificates",
-      "Settings",
     ]);
     expect(within(nav).queryByRole("link", { name: /Notifications/ })).not.toBeInTheDocument();
-    expect(within(sidebar).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+    expect(within(nav).queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+    const settingsBlock = sidebar.querySelector(".ctf-rail-bottom") as HTMLElement;
+    expect(settingsBlock).not.toBeNull();
+    expect(within(settingsBlock).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
     const bell = screen.getByRole("link", { name: "Notifications" });
     expect(bell).toHaveAttribute("href", "/notifications");
     expect(screen.getByRole("link", { name: "Tickets" })).toHaveAttribute("href", "/tickets");

@@ -3707,3 +3707,70 @@ textarea:focus {
     gap: 8px;
   }
 }
+
+/* ===== Three approved themes, accent, text size, motion and contrast ===== */
+html[data-theme="fresh"] {
+  --canvas: 235 250 244;
+  --surface: 255 255 255;
+  --surface-2: 245 251 248;
+  --surface-3: 238 248 243;
+  --line: 207 231 224;
+  --line-strong: 173 212 201;
+  --accent: 6 172 106;
+  --accent-hover: 5 152 94;
+  --nav-hover: 214 243 230;
+  --link: 4 122 74;
+  --focus-ring: 6 172 106;
+}
+
+html[data-theme="ocean"] {
+  --canvas: 236 247 253;
+  --surface: 255 255 255;
+  --surface-2: 244 250 254;
+  --surface-3: 236 246 252;
+  --line: 203 226 239;
+  --line-strong: 168 205 226;
+  --accent: 19 169 227;
+  --accent-hover: 13 141 190;
+  --brand-green: 19 169 227;
+  --brand-green-hover: 13 141 190;
+  --brand-green-soft: 232 246 253;
+  --green-ink: 8 101 142;
+  --nav-hover: 214 243 250;
+  --link: 8 101 142;
+  --focus-ring: 19 169 227;
+}
+
+html[data-contrast="high"] {
+  --line: 152 168 180;
+  --line-strong: 100 116 128;
+  --ink-400: 96 111 123;
+  --ink-500: 70 84 96;
+  --ink-600: 48 60 70;
+  --ink-700: 28 40 50;
+}
+
+html[data-contrast="high"] .ctf-app {
+  --app-card-line: 130 150 165;
+  --app-rail-line: 110 140 160;
+}
+
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="system"] *,
+  html[data-motion="system"] *::before,
+  html[data-motion="system"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

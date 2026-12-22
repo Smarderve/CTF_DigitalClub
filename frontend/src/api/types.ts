@@ -57,6 +57,8 @@ export interface ProfileUpdatePayload {
   email?: string;
   phone_number?: string;
   gender?: Gender;
+  university?: number | null;
+  other_university?: string;
 }
 
 export interface ParticipantSearchResult {
@@ -474,7 +476,7 @@ export interface DashboardLeaderboardEntry {
   rank: number;
   username: string;
   avatar_url?: string | null;
-  university: { name: string; short_name: string };
+  university: { name: string; short_name: string } | null;
   points: number;
   solves: number;
 }

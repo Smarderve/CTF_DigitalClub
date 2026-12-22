@@ -405,10 +405,10 @@ def challenge_results_payload(user: User, challenge_id: int) -> dict:
             .order_by("solved_at", "id")
         )
         for index, solve in enumerate(solves, start=1):
-            university = (
+            university = solve.user.university or (
                 solve.registration.university
                 if solve.registration_id and solve.registration
-                else solve.user.university
+                else None
             )
             results.append(
                 {

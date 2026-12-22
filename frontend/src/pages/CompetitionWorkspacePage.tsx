@@ -86,7 +86,7 @@ function Leaderboard({ rows }: { rows: DashboardLeaderboardEntry[] }) {
             <tr key={`${row.rank}-${row.username}`}>
               <td>{row.rank}</td>
               <td>@{row.username}</td>
-              <td>{row.university.short_name}</td>
+              <td>{row.university?.short_name ?? "—"}</td>
               <td className="num">{row.points}</td>
               <td className="num">{row.solves}</td>
             </tr>

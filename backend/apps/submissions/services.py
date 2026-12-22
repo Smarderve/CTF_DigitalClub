@@ -2,10 +2,11 @@
 
 import hashlib
 import hmac
+import threading
 from datetime import timedelta
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.utils import timezone
 
@@ -39,6 +40,26 @@ def _eligible_registration(user, *, event=None, require_active_event=True):
 
 def _attempt_hash(flag: str) -> str:
     return hmac.new(settings.SECRET_KEY.encode(), (flag or "").encode(), hashlib.sha256).hexdigest()
+
+
+_SUBMISSION_LOCKS: dict[tuple[int, int], threading.Lock] = {}
+_SUBMISSION_LOCKS_GUARD = threading.Lock()
+
+
+def _submission_lock(challenge_id: int, user_id: int) -> threading.Lock:
+    """Serialize one participant's submissions for a challenge in this process.
+
+    PostgreSQL uses SELECT ... FOR UPDATE for cross-process serialization. SQLite
+    ignores that row lock, so the local process lock plus the database unique
+    constraints keep concurrent submissions from scoring twice.
+    """
+    key = (int(challenge_id), int(user_id))
+    with _SUBMISSION_LOCKS_GUARD:
+        lock = _SUBMISSION_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _SUBMISSION_LOCKS[key] = lock
+        return lock
 
 
 def _find_challenge(registration, challenge_id) -> Challenge:
@@ -109,13 +130,131 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
     ip_value = truncate_ip(client_ip(request))
     attempt_hash = _attempt_hash(flag)
 
-    with transaction.atomic():
-        locked = Challenge.objects.select_for_update().select_related("event").get(pk=challenge.pk)
-        already = Solve.objects.filter(challenge=locked, user=user).first()
-        if already is not None:
+    submission_lock = _submission_lock(challenge.pk, user.pk)
+    submission_lock.acquire()
+    try:
+        with transaction.atomic():
+            locked = Challenge.objects.select_for_update().select_related("event").get(pk=challenge.pk)
+            already = Solve.objects.filter(challenge=locked, user=user).first()
+            if already is not None:
+                submission = Submission.objects.create(
+                    event=event,
+                    challenge=locked,
+                    user=user,
+                    registration=registration,
+                    attempt_hash=attempt_hash,
+                    result=Submission.Result.DUPLICATE,
+                    points_awarded=0,
+                    ip_truncated=ip_value,
+                )
+                return {
+                    "result": Submission.Result.DUPLICATE,
+                    "correct": False,
+                    "duplicate": True,
+                    "message": "You have already solved this challenge.",
+                    "points_awarded": 0,
+                    "first_blood": False,
+                    "total_score": scoring.ledger_total(event.pk, user.pk),
+                    "submission_id": submission.pk,
+                }
+
+            if not challenge_services.flag_matches(locked, flag):
+                submission = Submission.objects.create(
+                    event=event,
+                    challenge=locked,
+                    user=user,
+                    registration=registration,
+                    attempt_hash=attempt_hash,
+                    result=Submission.Result.INCORRECT,
+                    points_awarded=0,
+                    ip_truncated=ip_value,
+                )
+                return {
+                    "result": Submission.Result.INCORRECT,
+                    "correct": False,
+                    "duplicate": False,
+                    "message": "Incorrect flag.",
+                    "points_awarded": 0,
+                    "first_blood": False,
+                    "total_score": scoring.ledger_total(event.pk, user.pk),
+                    "submission_id": submission.pk,
+                }
+
+            points, context = scoring.calculate_award(locked, locked.solve_count)
+            is_first_blood = not Solve.objects.filter(challenge=locked, is_first_blood=True).exists()
             submission = Submission.objects.create(
                 event=event,
                 challenge=locked,
+                user=user,
+                registration=registration,
+                attempt_hash=attempt_hash,
+                result=Submission.Result.CORRECT,
+                points_awarded=points,
+                ip_truncated=ip_value,
+            )
+            solve = Solve.objects.create(
+                event=event,
+                challenge=locked,
+                user=user,
+                registration=registration,
+                awarded_points=points,
+                scoring_mode=locked.points_mode,
+                scoring_context=context,
+                is_first_blood=is_first_blood,
+                solved_at=now,
+            )
+            locked.solve_count = locked.solve_count + 1
+            update_fields = ["solve_count", "updated_at"]
+            if is_first_blood:
+                locked.first_blood_at = now
+                locked.first_blood_user = user
+                update_fields += ["first_blood_at", "first_blood_user"]
+            locked.save(update_fields=update_fields)
+            total_before = scoring.ledger_total(event.pk, user.pk)
+            entry = ScoreLedger.objects.create(
+                event=event,
+                user=user,
+                registration=registration,
+                challenge=locked,
+                submission=submission,
+                entry_type=ScoreLedger.EntryType.SOLVE,
+                points=points,
+                score_after=total_before + points,
+                scoring_context=context,
+                reason="Valid flag submission",
+                unique_key=f"solve:{locked.pk}:{user.pk}",
+            )
+            audit.record(
+                actor=user,
+                action_code="submission.correct",
+                target_type="challenge",
+                target_id=locked.pk,
+                event_id=event.pk,
+                request=request,
+                after={
+                    "submission_id": submission.pk,
+                    "solve_id": solve.pk,
+                    "points": points,
+                    "first_blood": is_first_blood,
+                    "ledger_entry_id": entry.pk,
+                },
+            )
+            return {
+                "result": Submission.Result.CORRECT,
+                "correct": True,
+                "duplicate": False,
+                "message": "Correct flag!",
+                "points_awarded": points,
+                "first_blood": is_first_blood,
+                "total_score": total_before + points,
+                "submission_id": submission.pk,
+            }
+
+    except IntegrityError:
+        if Solve.objects.filter(challenge=challenge, user=user).exists():
+            submission = Submission.objects.create(
+                event=event,
+                challenge=challenge,
                 user=user,
                 registration=registration,
                 attempt_hash=attempt_hash,
@@ -133,98 +272,9 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
                 "total_score": scoring.ledger_total(event.pk, user.pk),
                 "submission_id": submission.pk,
             }
-
-        if not challenge_services.flag_matches(locked, flag):
-            submission = Submission.objects.create(
-                event=event,
-                challenge=locked,
-                user=user,
-                registration=registration,
-                attempt_hash=attempt_hash,
-                result=Submission.Result.INCORRECT,
-                points_awarded=0,
-                ip_truncated=ip_value,
-            )
-            return {
-                "result": Submission.Result.INCORRECT,
-                "correct": False,
-                "duplicate": False,
-                "message": "Incorrect flag.",
-                "points_awarded": 0,
-                "first_blood": False,
-                "total_score": scoring.ledger_total(event.pk, user.pk),
-                "submission_id": submission.pk,
-            }
-
-        points, context = scoring.calculate_award(locked, locked.solve_count)
-        is_first_blood = not Solve.objects.filter(challenge=locked, is_first_blood=True).exists()
-        submission = Submission.objects.create(
-            event=event,
-            challenge=locked,
-            user=user,
-            registration=registration,
-            attempt_hash=attempt_hash,
-            result=Submission.Result.CORRECT,
-            points_awarded=points,
-            ip_truncated=ip_value,
-        )
-        solve = Solve.objects.create(
-            event=event,
-            challenge=locked,
-            user=user,
-            registration=registration,
-            awarded_points=points,
-            scoring_mode=locked.points_mode,
-            scoring_context=context,
-            is_first_blood=is_first_blood,
-            solved_at=now,
-        )
-        locked.solve_count = locked.solve_count + 1
-        update_fields = ["solve_count", "updated_at"]
-        if is_first_blood:
-            locked.first_blood_at = now
-            locked.first_blood_user = user
-            update_fields += ["first_blood_at", "first_blood_user"]
-        locked.save(update_fields=update_fields)
-        total_before = scoring.ledger_total(event.pk, user.pk)
-        entry = ScoreLedger.objects.create(
-            event=event,
-            user=user,
-            registration=registration,
-            challenge=locked,
-            submission=submission,
-            entry_type=ScoreLedger.EntryType.SOLVE,
-            points=points,
-            score_after=total_before + points,
-            scoring_context=context,
-            reason="Valid flag submission",
-            unique_key=f"solve:{locked.pk}:{user.pk}",
-        )
-        audit.record(
-            actor=user,
-            action_code="submission.correct",
-            target_type="challenge",
-            target_id=locked.pk,
-            event_id=event.pk,
-            request=request,
-            after={
-                "submission_id": submission.pk,
-                "solve_id": solve.pk,
-                "points": points,
-                "first_blood": is_first_blood,
-                "ledger_entry_id": entry.pk,
-            },
-        )
-        return {
-            "result": Submission.Result.CORRECT,
-            "correct": True,
-            "duplicate": False,
-            "message": "Correct flag!",
-            "points_awarded": points,
-            "first_blood": is_first_blood,
-            "total_score": total_before + points,
-            "submission_id": submission.pk,
-        }
+        raise
+    finally:
+        submission_lock.release()
 
 
 def my_submission_history(user, *, event=None, event_slug=None):

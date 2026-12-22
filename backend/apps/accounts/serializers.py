@@ -137,6 +137,13 @@ class ProfileUpdateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
     email = serializers.EmailField(max_length=254, required=False)
     phone_number = serializers.CharField(max_length=32, required=False)
     gender = serializers.ChoiceField(choices=User.Gender.choices, required=False)
+    university = serializers.PrimaryKeyRelatedField(
+        queryset=University.objects.filter(active=True),
+        required=False,
+        allow_null=True,
+        error_messages={"does_not_exist": "Choose an active university."},
+    )
+    other_university = serializers.CharField(max_length=150, required=False, allow_blank=True)
 
     def validate_first_name(self, value):
         cleaned = " ".join((value or "").split())
@@ -169,6 +176,19 @@ class ProfileUpdateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
 
     def validate_phone_number(self, value):
         return normalize_phone_number(value)
+
+    def validate_other_university(self, value):
+        return " ".join((value or "").split())
+
+    def validate(self, attrs):
+        if "university" in attrs or "other_university" in attrs:
+            university = attrs.get("university")
+            other_university = attrs.get("other_university", "")
+            if bool(university) == bool(other_university):
+                raise serializers.ValidationError(
+                    {"university": ["Choose a university, or choose Other and enter its name."]}
+                )
+        return attrs
 
 
 class MfaVerifySerializer(RejectUnknownFieldsMixin, serializers.Serializer):

@@ -241,10 +241,19 @@ export function AuthLayout({
             <pattern id="ctfAuthDots" width="34" height="34" patternUnits="userSpaceOnUse">
               <circle cx="2" cy="2" r="1.2" fill="#ffffff" fillOpacity="0.35" />
             </pattern>
+            <linearGradient id="ctfAuthArc" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#ffffff" stopOpacity="0.55" />
+              <stop offset="1" stopColor="#b8efff" stopOpacity="0" />
+            </linearGradient>
           </defs>
           <rect width="640" height="900" fill="url(#ctfAuthDots)" opacity="0.5" />
           <circle cx="470" cy="260" r="250" fill="url(#ctfAuthGlow)" />
-          <g fill="none" stroke="url(#ctfAuthLine)" strokeWidth="1.4" strokeLinecap="round">
+          <g fill="none" stroke="url(#ctfAuthArc)" strokeWidth="1.2">
+            <circle cx="452" cy="286" r="196" opacity="0.55" />
+            <circle cx="452" cy="286" r="232" opacity="0.32" strokeDasharray="2 9" />
+            <path d="M-30 466 C128 408 214 492 342 430 S540 356 670 408" opacity="0.4" />
+          </g>
+          <g fill="none" stroke="url(#ctfAuthLine)" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
             <path d="M-40 628 C120 540 180 660 320 566 S520 474 700 544" />
             <path d="M-20 734 C140 652 220 764 360 664 S540 584 680 654" opacity="0.65" />
             <path d="M76 -30 C126 180 42 312 152 470 S224 704 142 940" opacity="0.6" />
@@ -256,6 +265,15 @@ export function AuthLayout({
             <path d="M494 700 l64 36 v72 l-64 36 -64 -36 v-72 z" opacity="0.45" />
             <path d="M494 736 l34 20 v40 l-34 20 -34 -20 v-40 z" opacity="0.35" />
             <path d="M100 560 l30 -18 30 18 v36 l-30 18 -30 -18 z" opacity="0.4" />
+            <path d="M18 610 h64 v-34 h46" opacity="0.42" />
+            <path d="M420 318 h52 v-44 h74 v26 h52" opacity="0.4" />
+            <path d="M292 786 v-42 h58 v-38" opacity="0.38" />
+            <path d="M560 708 l36 21 v42" opacity="0.32" />
+          </g>
+          <g fill="none" stroke="#ffffff" strokeWidth="1" opacity="0.38">
+            <path d="M18 842 h96 M18 854 h58 M18 830 h34" />
+            <path d="M574 134 v42 M590 134 v24 M558 134 v16" />
+            <path d="M32 52 l14 8 l-14 8 l-14 -8 z" />
           </g>
           <g fill="#ffffff">
             <circle cx="152" cy="374" r="4.5" />
@@ -271,11 +289,19 @@ export function AuthLayout({
             <circle cx="428" cy="654" r="4" opacity="0.8" />
             <circle cx="494" cy="700" r="3" opacity="0.9" />
             <circle cx="494" cy="772" r="3" opacity="0.9" />
+            <circle cx="18" cy="610" r="3" />
+            <circle cx="598" cy="300" r="3" opacity="0.85" />
+            <circle cx="350" cy="744" r="3" opacity="0.8" />
           </g>
           <g fill="none" stroke="#ffffff" strokeWidth="1" opacity="0.55">
             <circle cx="312" cy="374" r="11" />
             <circle cx="474" cy="472" r="10" />
             <circle cx="494" cy="772" r="9" />
+            <circle cx="598" cy="300" r="8" />
+            <circle cx="350" cy="744" r="8" />
+            <circle cx="18" cy="610" r="8" />
+            <path d="M544 720 l12 7 v14 l-12 7 -12 -7 v-14 z" opacity="0.5" />
+            <path d="M244 396 l8 5 v9 l-8 5 -8 -5 v-9 z" opacity="0.45" />
           </g>
         </svg>
         <img

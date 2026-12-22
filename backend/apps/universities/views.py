@@ -23,6 +23,7 @@ class UniversityListView(SecureAPIView):
                         "name": university.name,
                         "short_name": university.short_name,
                         "type": university.type,
+                        "is_unlisted": university.is_unlisted,
                     }
                     for university in universities
                 ]

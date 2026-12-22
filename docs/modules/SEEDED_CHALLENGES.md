@@ -52,19 +52,19 @@ cd backend
 DJANGO_SETTINGS_MODULE=config.settings.test ../.venv/Scripts/python.exe manage.py test apps.challenges.tests_seed --verbosity 1
 ```
 
-The tests verify idempotent seeding, approved categories, no flag or hash leakage in list/detail/hint/metadata responses, correct flag acceptance, duplicate submission rejection, and leaderboard point/solve updates. The global backend suite (`manage.py test`, 94 tests at the time of this change) covers the related scoring, privacy, ticket and profile behaviour.
+The tests verify idempotent seeding, approved categories, no flag or hash leakage in list/detail/hint/metadata responses, correct flag acceptance, duplicate submission rejection, concurrent duplicate protection (`tests_concurrency.py`), and leaderboard point/solve updates. The global backend suite (`manage.py test`, 96 tests at the time of this change) covers the related scoring, privacy, ticket and profile behaviour.
 
-Manual browser verification was done against a temporary SQLite database with an active event, approved competitor and guest registrations, unverified email addresses (to prove tickets do not gate on email verification), seeded challenges and a solved challenge:
+The local development SQLite database was migrated and seeded with `seed_challenges --event kiut-cyber-competition`. Its event remains `REGISTRATION_OPEN` with the configured February start date, so participant challenge endpoints intentionally return no released challenges until the event is `ACTIVE`. Browser verification used a temporary SQLite copy of that seeded database, set to an active event, with approved competitor registrations, unverified email addresses (to prove tickets do not gate on email verification), a profile photograph and a solved challenge:
 
 1. Sign in as a competitor.
-2. Open **Challenges**, filter and open a challenge detail page.
-3. Submit a correct flag; the page changes to solved and the list shows **Solved**.
-4. Open **Leaderboard**; points and solved count update from backend data and the own row is highlighted.
+2. Open **Challenges**; all six static challenges appear. Search, category and difficulty filters work, and detail pages never expose the flag.
+3. Submit a wrong flag; it is rejected with no points. Submit a correct flag; the page changes to **Solved** and a duplicate submission is rejected with zero extra points.
+4. Open **Leaderboard**; the table is visible before results and after the solve, points and solved count come from backend data, and the own row is highlighted. Avatar and username link to the public profile.
 5. Open the public participant profile from the leaderboard; no email, phone or registration number is exposed.
 6. Open **Tickets**; the digital ticket shows name, username, university, email, phone, photo/default avatar and QR without an email-verification gate. **Download QR code** and **Download ticket PDF** produce a PNG and a valid `%PDF-` file.
 7. Open **Certificates**; sample previews stay marked SAMPLE, and the official tab has no explanatory paragraphs.
-8. Open **Settings**; profile fields and photo render, saving shows a confirmation, Appearance switches light/dark, Privacy exposes the public-listing opt-out, and Security exposes the password form with eye toggles.
-9. Open header **Search**, find a participant; only avatar, name, username, university and points are shown, and selecting the result opens the public profile.
+8. Open **Settings**; General, Appearance, Account, Privacy and Security are separate sections. Profile fields and photo render and save, the university can be changed (listed or Other), and the change propagates to leaderboard, ticket, search and public profile. Appearance offers three theme previews, accent colour, text size, motion and contrast with one persistent preference store. Privacy exposes the public-listing opt-out; Security exposes the password form and current session.
+9. Open header **Search**, find a participant; only avatar, name, username, university and points are shown, and selecting the result opens the public profile. Page results navigate directly to real pages.
 10. Sign in as a guest; **Challenges** shows metadata only (title, category, difficulty).
 
-Screenshots from this verification are in `screenshots/final-verification/`.
+Screenshots from this verification are in `screenshots/corrective-verification/`.

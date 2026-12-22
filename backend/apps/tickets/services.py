@@ -146,11 +146,18 @@ def issue_ticket_for_registration(registration: Registration, *, actor=None, req
     return ticket
 
 
+def _ticket_university(user, registration):
+    from apps.accounts.services import university_for_display
+
+    return university_for_display(user, registration)
+
+
 def ticket_payload(ticket: Ticket, *, reveal_token: bool = False) -> dict:
     from apps.accounts.services import avatar_url_for
 
     user = ticket.user
     registration = ticket.registration
+    university = _ticket_university(user, registration)
     payload = {
         "id": ticket.pk,
         "reference": ticket_reference(ticket),
@@ -164,8 +171,8 @@ def ticket_payload(ticket: Ticket, *, reveal_token: bool = False) -> dict:
         "username": user.username,
         "email": user.email,
         "phone_number": user.phone_number,
-        "university": registration.university.short_name,
-        "university_name": registration.university.name,
+        "university": university.short_name if university else "",
+        "university_name": university.name if university else "",
         "audience": registration.audience,
         "participation_category": "Competitor" if registration.audience == Registration.Audience.COMPETITOR else "Guest / Attendee",
         "avatar_url": avatar_url_for(user),
@@ -231,6 +238,7 @@ def staff_ticket_payload(ticket: Ticket) -> dict:
 
     registration = ticket.registration
     user = ticket.user
+    university = _ticket_university(user, registration)
     checked_in = ticket.status == Ticket.Status.CHECKED_IN or ticket.checked_in_at is not None
     return {
         "id": ticket.pk,
@@ -243,8 +251,8 @@ def staff_ticket_payload(ticket: Ticket) -> dict:
         "email": user.email,
         "phone_number": user.phone_number,
         "avatar_url": avatar_url_for(user),
-        "university": registration.university.short_name,
-        "university_name": registration.university.name,
+        "university": university.short_name if university else "",
+        "university_name": university.name if university else "",
         "audience": registration.audience,
         "participation_category": "Competitor" if registration.audience == Registration.Audience.COMPETITOR else "Guest / Attendee",
         "check_in_status": "Checked in" if checked_in else "Not checked in",
@@ -382,7 +390,7 @@ def _resolve_ticket_for_checkin(token: str | None, ticket_id: int | None) -> Tic
         if not TOKEN_FORMAT_RE.match(cleaned):
             raise ApiError("INVALID_CREDENTIAL", "This QR code is not a valid ticket credential.", 400, {"result": "INVALID_CREDENTIAL"})
         ticket = (
-            Ticket.objects.select_related("event", "registration__university", "user")
+            Ticket.objects.select_related("event", "registration__university", "user", "user__university")
             .filter(token_hash=_token_hash(cleaned))
             .first()
         )
@@ -399,7 +407,7 @@ def _resolve_ticket_for_checkin(token: str | None, ticket_id: int | None) -> Tic
             parsed_id = int(ticket_id)
         except (TypeError, ValueError):
             raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"ticket_id": ["Enter a valid ticket id."]}})
-        ticket = Ticket.objects.select_related("event", "registration__university", "user").filter(pk=parsed_id).first()
+        ticket = Ticket.objects.select_related("event", "registration__university", "user", "user__university").filter(pk=parsed_id).first()
         if ticket is None:
             raise ApiError("UNKNOWN_TICKET", "This ticket was not found.", 404, {"result": "UNKNOWN_TICKET"})
         return ticket
@@ -438,7 +446,7 @@ def check_in_ticket(actor, *, token: str | None = None, ticket_id: int | None = 
         with transaction.atomic():
             ticket = (
                 Ticket.objects.select_for_update()
-                .select_related("event", "registration__university", "user")
+                .select_related("event", "registration__university", "user", "user__university")
                 .get(pk=ticket_pk)
             )
 
@@ -484,7 +492,7 @@ def check_in_ticket(actor, *, token: str | None = None, ticket_id: int | None = 
                 status=Ticket.Status.CHECKED_IN, checked_in_at=now
             )
             if not updated:
-                fresh = Ticket.objects.select_related("event", "registration__university", "user").get(pk=ticket.pk)
+                fresh = Ticket.objects.select_related("event", "registration__university", "user", "user__university").get(pk=ticket.pk)
                 ticket = fresh
                 if fresh.status == Ticket.Status.REVOKED:
                     refuse("TICKET_REVOKED", "This ticket has been revoked.", "REVOKED")
@@ -536,7 +544,7 @@ def lookup_tickets(actor, query: str):
         return []
     from django.db.models import Q
 
-    qs = Ticket.objects.select_related("event", "registration__university", "user").filter(event__state__in=[Event.State.PUBLISHED, Event.State.REGISTRATION_OPEN, Event.State.REGISTRATION_CLOSED, Event.State.ACTIVE, Event.State.FROZEN, Event.State.COMPLETED])
+    qs = Ticket.objects.select_related("event", "registration__university", "user", "user__university").filter(event__state__in=[Event.State.PUBLISHED, Event.State.REGISTRATION_OPEN, Event.State.REGISTRATION_CLOSED, Event.State.ACTIVE, Event.State.FROZEN, Event.State.COMPLETED])
     if query.upper().startswith("TKT-") and query[4:].isdigit():
         qs = qs.filter(pk=int(query[4:]))
     elif query.isdigit():

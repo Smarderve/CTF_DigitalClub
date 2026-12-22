@@ -144,7 +144,7 @@ class ProfileAndParticipantLookupTests(Phase2TestMixin, APITestCase):
         uploaded = self.upload_photo(PNG_BYTES, "avatar.png")
         self.assertEqual(uploaded.status_code, 200, uploaded.content)
         avatar_url = uploaded.json()["avatar_url"]
-        self.assertTrue(avatar_url.endswith(f"/auth/avatar/{self.user.pk}/"))
+        self.assertIn(f"/auth/avatar/{self.user.pk}/?v=", avatar_url)
         session = self.client.get("/api/v1/auth/session/")
         self.assertEqual(session.json()["user"]["avatar_url"], avatar_url)
 
@@ -169,6 +169,115 @@ class ProfileAndParticipantLookupTests(Phase2TestMixin, APITestCase):
         self.assertEqual(removed.status_code, 200, removed.content)
         self.assertIsNone(removed.json()["avatar_url"])
         self.assertEqual(self.client.get(avatar_url).status_code, 404)
+
+    def test_profile_university_update_persists_and_keeps_registration_and_displays_current(self):
+        from apps.registrations.models import RegistrationStatus
+        from apps.scoring import services as scoring_services
+        from apps.tickets import services as ticket_services
+        from apps.universities.models import University, UniversityAllocation
+
+        udsm = self.make_university("UDSM", "University of Dar es Salaam")
+        allocation_before = UniversityAllocation.objects.values_list(
+            "event_id", "university_id", "competitor_limit", "guest_limit"
+        ).order_by("event_id", "university_id")
+        allocation_snapshot = list(allocation_before)
+
+        response = self.client.patch(
+            "/api/v1/auth/profile/",
+            {"university": udsm.pk, "other_university": ""},
+            format="json",
+            HTTP_X_CSRFTOKEN=self.csrf_token(self.client),
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        body = response.json()
+        self.assertEqual(body["university"]["id"], udsm.pk)
+        self.assertEqual(body["university"]["short_name"], "UDSM")
+
+        self.user.refresh_from_db()
+        self.registration.refresh_from_db()
+        self.assertEqual(self.user.university_id, udsm.pk)
+        # Profile editing never changes registration approval or allocation slots.
+        self.assertEqual(self.registration.university_id, self.kiut.pk)
+        self.assertEqual(self.registration.status, RegistrationStatus.APPROVED)
+        self.assertEqual(
+            list(
+                UniversityAllocation.objects.values_list(
+                    "event_id", "university_id", "competitor_limit", "guest_limit"
+                ).order_by("event_id", "university_id")
+            ),
+            allocation_snapshot,
+        )
+
+        reloaded = self.client.get("/api/v1/auth/profile/").json()
+        self.assertEqual(reloaded["university"]["short_name"], "UDSM")
+        search = self.client.get("/api/v1/auth/participants/search/?q=profileuser").json()
+        self.assertEqual(search["results"][0]["university"]["short_name"], "UDSM")
+        profile = self.client.get("/api/v1/auth/participants/profileuser/").json()
+        self.assertEqual(profile["university"]["short_name"], "UDSM")
+        board = scoring_services.leaderboard(self.event, public=True)
+        row = next(entry for entry in board if entry["username"] == "profileuser")
+        self.assertEqual(row["university"]["short_name"], "UDSM")
+        ticket = ticket_services.issue_ticket_for_registration(self.registration)
+        self.assertEqual(ticket_services.ticket_payload(ticket)["university"], "UDSM")
+        self.assertEqual(ticket_services.staff_ticket_payload(ticket)["university"], "UDSM")
+
+        # Choosing Other creates or reuses an unlisted institution and keeps it.
+        other = self.client.patch(
+            "/api/v1/auth/profile/",
+            {"university": None, "other_university": "  Arusha Technical College  "},
+            format="json",
+            HTTP_X_CSRFTOKEN=self.csrf_token(self.client),
+        )
+        self.assertEqual(other.status_code, 200, other.content)
+        self.assertEqual(other.json()["university"]["name"], "Arusha Technical College")
+        self.assertTrue(other.json()["university"]["is_unlisted"])
+        self.assertTrue(University.objects.filter(name="Arusha Technical College", is_unlisted=True).exists())
+        self.registration.refresh_from_db()
+        self.assertEqual(self.registration.university_id, self.kiut.pk)
+
+        # The approved list endpoint marks unlisted institutions so the UI can
+        # present them through Other instead of as separate select options.
+        listed = self.client.get("/api/v1/universities/").json()["results"]
+        row_other = next(item for item in listed if item["name"] == "Arusha Technical College")
+        self.assertTrue(row_other["is_unlisted"])
+
+        both = self.client.patch(
+            "/api/v1/auth/profile/",
+            {"university": udsm.pk, "other_university": "Another college"},
+            format="json",
+            HTTP_X_CSRFTOKEN=self.csrf_token(self.client),
+        )
+        self.assertEqual(both.status_code, 400)
+
+        neither = self.client.patch(
+            "/api/v1/auth/profile/",
+            {"university": None, "other_university": ""},
+            format="json",
+            HTTP_X_CSRFTOKEN=self.csrf_token(self.client),
+        )
+        self.assertEqual(neither.status_code, 400)
+
+        # The per-university competitor registration number constraint is
+        # validated instead of returning a server error.
+        self.make_participant(
+            "udsmclash@example.ac.tz",
+            category="COMPETITOR",
+            university=udsm,
+            registration_number="REG/PROFILE",
+        )
+        clash = self.client.patch(
+            "/api/v1/auth/profile/",
+            {"university": udsm.pk, "other_university": ""},
+            format="json",
+            HTTP_X_CSRFTOKEN=self.csrf_token(self.client),
+        )
+        self.assertEqual(clash.status_code, 400)
+        self.assertIn("university", clash.json()["error"]["details"]["fields"])
+        self.user.refresh_from_db()
+        preserved = University.objects.get(name="Arusha Technical College")
+        self.assertEqual(self.user.university_id, preserved.pk)
+        self.registration.refresh_from_db()
+        self.assertEqual(self.registration.university_id, self.kiut.pk)
 
     def test_participant_search_and_public_profile_hide_private_fields_and_opt_out(self):
         response = self.client.get("/api/v1/auth/participants/search/?q=other")

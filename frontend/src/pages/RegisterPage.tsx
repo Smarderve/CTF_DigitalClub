@@ -448,34 +448,29 @@ export default function RegisterPage() {
             <FieldError messages={localErrors.phone_number ? [localErrors.phone_number] : errors.phone_number} />
           </div>
 
-          <div className="ctf-field">
-            <span className="ctf-field-label" id="gender_label">
-              Gender
-            </span>
-            <div className="ctf-choices ctf-choices-three" role="radiogroup" aria-labelledby="gender_label">
+          <fieldset className="ctf-field ctf-fieldset">
+            <legend>Gender</legend>
+            <div className="ctf-radio-inline">
               {([
                 ["MALE", "Male"],
                 ["FEMALE", "Female"],
                 ["RATHER_NOT_SAY", "Rather not say"],
               ] as Array<[Gender, string]>).map(([value, label]) => (
-                <button
-                  key={value}
-                  id={`gender_${value.toLowerCase()}`}
-                  type="button"
-                  role="radio"
-                  aria-checked={gender === value}
-                  className={`ctf-choice ctf-gender-choice${gender === value ? " selected" : ""}`}
-                  onClick={() => setGender(value)}
-                >
-                  <span className="ctf-choice-top">
-                    <span className="ctf-radio" aria-hidden="true" />
-                    <strong>{label}</strong>
-                  </span>
-                </button>
+                <label key={value} className="ctf-radio-row ctf-radio-row-inline">
+                  <input
+                    id={`gender_${value.toLowerCase()}`}
+                    type="radio"
+                    name="gender"
+                    value={value}
+                    checked={gender === value}
+                    onChange={() => setGender(value)}
+                  />
+                  <span>{label}</span>
+                </label>
               ))}
             </div>
             <FieldError messages={errors.gender} />
-          </div>
+          </fieldset>
 
           <div className="ctf-field">
             <label htmlFor="password">Password</label>
@@ -596,69 +591,71 @@ export default function RegisterPage() {
             </div>
           )}
 
-          <div className="ctf-field">
-            <span className="ctf-field-label" id="participation_label">
-              Participation type
-            </span>
-            <div className="ctf-choices" role="radiogroup" aria-labelledby="participation_label">
-              <button
-                id="audience_competitor"
-                type="button"
-                role="radio"
-                aria-checked={audience === "COMPETITOR"}
-                className={`ctf-choice${audience === "COMPETITOR" ? " selected" : ""}`}
-                disabled={Boolean(selectedCollege && !selectedCollege.challenger.available)}
-                onClick={() => {
-                  setAudience("COMPETITOR");
-                  clearFieldError("audience");
-                }}
+          <fieldset className="ctf-field ctf-fieldset">
+            <legend>Participation type</legend>
+            <div className="ctf-audience-options">
+              <label
+                className={`ctf-audience-option${audience === "COMPETITOR" ? " is-selected" : ""}`}
               >
-                <span className="ctf-choice-top">
-                  <span className="ctf-radio" aria-hidden="true" />
+                <input
+                  id="audience_competitor"
+                  type="radio"
+                  name="audience"
+                  value="COMPETITOR"
+                  checked={audience === "COMPETITOR"}
+                  disabled={Boolean(selectedCollege && !selectedCollege.challenger.available)}
+                  onChange={() => {
+                    setAudience("COMPETITOR");
+                    clearFieldError("audience");
+                  }}
+                />
+                <span className="ctf-audience-copy">
                   <strong>Competitor</strong>
                   {selectedCollege && (
-                    <span className={selectedCollege.challenger.available ? "status-dot available" : "status-dot full"}>
-                      {selectedCollege.challenger.available ? "Available" : "Full"}
-                    </span>
+                    <small>
+                      {remainingLabel(selectedCollege.challenger.remaining, selectedCollege.challenger.unlimited)}
+                    </small>
                   )}
                 </span>
                 {selectedCollege && (
-                  <span className="ctf-choice-meta">
-                    {remainingLabel(selectedCollege.challenger.remaining, selectedCollege.challenger.unlimited)}
+                  <span className={selectedCollege.challenger.available ? "status-dot available" : "status-dot full"}>
+                    {selectedCollege.challenger.available ? "Available" : "Full"}
                   </span>
                 )}
-              </button>
+              </label>
 
-              <button
-                id="audience_guest"
-                type="button"
-                role="radio"
-                aria-checked={audience === "GUEST"}
-                className={`ctf-choice${audience === "GUEST" ? " selected" : ""}`}
-                disabled={Boolean(selectedCollege && !selectedCollege.guest.available)}
-                onClick={() => {
-                  setAudience("GUEST");
-                  clearFieldError("audience");
-                }}
+              <label
+                className={`ctf-audience-option${audience === "GUEST" ? " is-selected" : ""}`}
               >
-                <span className="ctf-choice-top">
-                  <span className="ctf-radio" aria-hidden="true" />
+                <input
+                  id="audience_guest"
+                  type="radio"
+                  name="audience"
+                  value="GUEST"
+                  checked={audience === "GUEST"}
+                  disabled={Boolean(selectedCollege && !selectedCollege.guest.available)}
+                  onChange={() => {
+                    setAudience("GUEST");
+                    clearFieldError("audience");
+                  }}
+                />
+                <span className="ctf-audience-copy">
                   <strong>Attendee</strong>
                   {selectedCollege && (
-                    <span className={selectedCollege.guest.available ? "status-dot available" : "status-dot full"}>
-                      {selectedCollege.guest.available ? "Available" : "Full"}
-                    </span>
+                    <small>
+                      {remainingLabel(selectedCollege.guest.remaining, selectedCollege.guest.unlimited)}
+                    </small>
                   )}
                 </span>
                 {selectedCollege && (
-                  <span className="ctf-choice-meta">
-                    {remainingLabel(selectedCollege.guest.remaining, selectedCollege.guest.unlimited)}
+                  <span className={selectedCollege.guest.available ? "status-dot available" : "status-dot full"}>
+                    {selectedCollege.guest.available ? "Available" : "Full"}
                   </span>
                 )}
-              </button>
+              </label>
             </div>
             <FieldError messages={localErrors.audience ? [localErrors.audience] : errors.audience} />
-          </div>
+          </fieldset>
 
           <div className="ctf-consent-block">
             <div className="ctf-consent">

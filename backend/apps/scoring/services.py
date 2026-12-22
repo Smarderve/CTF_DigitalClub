@@ -116,7 +116,7 @@ def leaderboard(event: Event, *, public: bool = True, limit: int | None = None) 
             status=RegistrationStatus.APPROVED,
             user__account_status=User.AccountStatus.ACTIVE,
         )
-        .select_related("user", "university")
+        .select_related("user", "user__university", "university")
         .order_by("id")
     )
     if public:
@@ -160,7 +160,11 @@ def leaderboard(event: Event, *, public: bool = True, limit: int | None = None) 
             "rank": index,
             "username": user.username,
             "avatar_url": avatar_url_for(user),
-            "university": {"name": reg.university.name, "short_name": reg.university.short_name},
+            "university": (
+                {"name": (user.university or reg.university).name, "short_name": (user.university or reg.university).short_name}
+                if (user.university or reg.university) is not None
+                else None
+            ),
             "points": totals.get(user.pk, 0),
             "solves": solve_counts.get(user.pk, 0),
         }

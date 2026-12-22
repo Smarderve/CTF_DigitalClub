@@ -1132,3 +1132,127 @@ html[data-theme="night"] .ctf-field .username-check input {
     grid-template-columns: 1fr;
   }
 }
+
+/* Conventional radio controls for registration */
+.ctf-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ctf-fieldset > legend {
+  margin: 0 0 6px;
+  padding: 0;
+  color: rgb(var(--ink-700));
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ctf-field input[type="radio"],
+.ctf-field input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  accent-color: rgb(var(--brand-green));
+}
+
+.ctf-radio-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  padding-top: 1px;
+}
+
+.ctf-radio-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: rgb(var(--ink-800));
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.ctf-radio-row input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: rgb(var(--brand-green));
+}
+
+.ctf-audience-options {
+  overflow: hidden;
+  border: 1px solid rgb(var(--line-strong));
+  border-radius: 8px;
+  background: rgb(var(--surface));
+}
+
+.ctf-audience-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-top: 1px solid rgb(var(--line));
+  cursor: pointer;
+}
+
+.ctf-audience-option:first-child {
+  border-top: 0;
+}
+
+.ctf-audience-option:hover {
+  background: rgb(var(--surface-2));
+}
+
+.ctf-audience-option.is-selected {
+  background: rgb(var(--brand-green-soft));
+}
+
+.ctf-audience-option:has(input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ctf-audience-option input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: rgb(var(--brand-green));
+}
+
+.ctf-audience-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ctf-audience-copy strong {
+  color: rgb(var(--ink-950));
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ctf-audience-copy small {
+  color: rgb(var(--ink-500));
+  font-size: 11.5px;
+}
+
+.ctf-audience-option .status-dot.available {
+  color: rgb(var(--green-ink));
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.ctf-audience-option .status-dot.full {
+  color: rgb(var(--danger-strong));
+  font-size: 11.5px;
+  font-weight: 600;
+}

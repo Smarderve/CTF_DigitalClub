@@ -557,7 +557,26 @@ def change_password(request, user: User, current_password: str, new_password: st
 def avatar_url_for(user) -> str | None:
     if user is None or not getattr(user, "profile_photo", None):
         return None
-    return f"/api/v1/auth/avatar/{user.pk}/"
+    # The photo storage name changes on every upload, so the version query
+    # invalidates browser caches after a replace or remove.
+    filename = user.profile_photo.name.rsplit("/", 1)[-1]
+    version = filename.rsplit(".", 1)[0][-12:]
+    return f"/api/v1/auth/avatar/{user.pk}/?v={version}"
+
+
+def university_for_display(user, registration=None) -> University | None:
+    """Current account university, falling back to the registration record."""
+    university = getattr(user, "university", None)
+    if university is None and registration is not None:
+        university = registration.university
+    return university
+
+
+def university_display_payload(user, registration=None) -> dict | None:
+    university = university_for_display(user, registration)
+    if university is None:
+        return None
+    return {"name": university.name, "short_name": university.short_name}
 
 
 def account_profile_payload(user: User) -> dict:
@@ -592,6 +611,7 @@ def update_account_profile(user: User, data: dict, *, request=None) -> dict:
         "email": user.email,
         "phone_number": user.phone_number,
         "gender": user.gender,
+        "university_id": user.university_id,
     }
     updatable = []
     for field in ("first_name", "last_name", "username", "email", "phone_number", "gender"):
@@ -603,11 +623,51 @@ def update_account_profile(user: User, data: dict, *, request=None) -> dict:
         last = data.get("last_name", user.last_name)
         user.full_name = f"{first} {last}".strip()
         updatable.append("full_name")
-    if not updatable:
+    university_provided = "university" in data or "other_university" in data
+    if not updatable and not university_provided:
         return account_profile_payload(user)
+
+    def _registration_number_conflict(university: University) -> bool:
+        if not user.registration_number_normalized or user.account_category != User.AccountCategory.COMPETITOR:
+            return False
+        return (
+            User.objects.filter(
+                university=university,
+                registration_number_normalized=user.registration_number_normalized,
+                account_category=User.AccountCategory.COMPETITOR,
+            )
+            .exclude(pk=user.pk)
+            .exists()
+        )
+
     try:
         with transaction.atomic():
+            if university_provided:
+                from apps.registrations.registration_flow import _resolve_university
+
+                resolved, _created = _resolve_university(
+                    data.get("university"), data.get("other_university", "")
+                )
+                if _registration_number_conflict(resolved):
+                    raise ApiError(
+                        "VALIDATION_ERROR",
+                        "Some fields are invalid.",
+                        400,
+                        {
+                            "fields": {
+                                "university": [
+                                    "This registration number is already registered at that university."
+                                ]
+                            }
+                        },
+                    )
+                # Only the account profile changes. Registration approval,
+                # allocation, and reserved competition slots stay untouched.
+                user.university = resolved
+                updatable.append("university")
             user.save(update_fields=updatable + ["updated_at"])
+    except ApiError:
+        raise
     except IntegrityError:
         if "username" in data and User.objects.filter(username__iexact=user.username).exclude(pk=user.pk).exists():
             raise ApiError(
@@ -618,6 +678,11 @@ def update_account_profile(user: User, data: dict, *, request=None) -> dict:
             raise ApiError(
                 "VALIDATION_ERROR", "Some fields are invalid.", 400,
                 {"fields": {"email": ["An account with this email address already exists."]}},
+            )
+        if university_provided and _registration_number_conflict(user.university):
+            raise ApiError(
+                "VALIDATION_ERROR", "Some fields are invalid.", 400,
+                {"fields": {"university": ["This registration number is already registered at that university."]}},
             )
         raise ApiError("PROFILE_UPDATE_FAILED", "Your profile could not be saved. Try again.", 409)
     audit.record(
@@ -634,6 +699,7 @@ def update_account_profile(user: User, data: dict, *, request=None) -> dict:
             "email": user.email,
             "phone_number": user.phone_number,
             "gender": user.gender,
+            "university_id": user.university_id,
         },
     )
     return account_profile_payload(user)
@@ -728,10 +794,12 @@ def search_participants(query: str, *, limit: int = 8) -> list[dict]:
             user__public_listing_opt_out=False,
         )
         .exclude(user__account_category=User.AccountCategory.ADMINISTRATOR)
-        .select_related("user", "university")
+        .select_related("user", "user__university", "university")
         .filter(
             Q(user__username__icontains=term)
             | Q(user__full_name__icontains=term)
+            | Q(user__university__name__icontains=term)
+            | Q(user__university__short_name__icontains=term)
             | Q(university__name__icontains=term)
             | Q(university__short_name__icontains=term)
         )
@@ -750,7 +818,7 @@ def search_participants(query: str, *, limit: int = 8) -> list[dict]:
                 "username": user.username,
                 "full_name": user.full_name,
                 "avatar_url": avatar_url_for(user),
-                "university": {"name": reg.university.name, "short_name": reg.university.short_name},
+                "university": university_display_payload(user, reg),
                 "participation_category": "Attendee" if user.account_category == User.AccountCategory.GUEST else "Competitor",
                 "rank": standing["rank"] if standing else None,
                 "points": standing["points"] if standing else None,
@@ -782,7 +850,7 @@ def public_participant_profile(username: str) -> dict:
             user__public_listing_opt_out=False,
         )
         .exclude(user__account_category=User.AccountCategory.ADMINISTRATOR)
-        .select_related("user", "university")
+        .select_related("user", "user__university", "university")
         .order_by("id")
         .first()
     )
@@ -800,7 +868,7 @@ def public_participant_profile(username: str) -> dict:
         "username": user.username,
         "full_name": user.full_name,
         "avatar_url": avatar_url_for(user),
-        "university": {"name": reg.university.name, "short_name": reg.university.short_name},
+        "university": university_display_payload(user, reg),
         "participation_category": "Attendee" if user.account_category == User.AccountCategory.GUEST else "Competitor",
         "event": {"name": event.name, "slug": event.slug},
         "standing": standing,

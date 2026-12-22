@@ -131,9 +131,15 @@ function navItems(): NavItem[] {
     { to: "/leaderboard", label: "Leaderboard", icon: TrophyIcon, match: ["/leaderboard"] },
     { to: "/tickets", label: "Tickets", icon: TicketIcon, match: ["/tickets", "/ticket"] },
     { to: "/certificates", label: "Certificates", icon: CertificateIcon, match: ["/certificates"] },
-    { to: "/settings", label: "Settings", icon: SettingsIcon, match: ["/settings"] },
   ];
 }
+
+const SETTINGS_ITEM: NavItem = {
+  to: "/settings",
+  label: "Settings",
+  icon: SettingsIcon,
+  match: ["/settings"],
+};
 
 function itemActive(item: NavItem, pathname: string) {
   if (item.end) return pathname === item.to;
@@ -267,6 +273,22 @@ export default function AppShell({ children }: { children: ReactNode }) {
       );
     });
 
+  const settingsLink = (isCollapsed: boolean, onNavigate?: () => void) => {
+    const Icon = SETTINGS_ITEM.icon;
+    return (
+      <NavLink
+        to={SETTINGS_ITEM.to}
+        onClick={onNavigate}
+        title={isCollapsed ? SETTINGS_ITEM.label : undefined}
+        aria-label={isCollapsed ? SETTINGS_ITEM.label : undefined}
+        className={`ctf-settings-link${itemActive(SETTINGS_ITEM, pathname) ? " active" : ""}`}
+      >
+        <Icon className="ctf-nav-icon" />
+        <span>{SETTINGS_ITEM.label}</span>
+      </NavLink>
+    );
+  };
+
   return (
     <div className={`ctf-app${collapsed ? " is-collapsed" : ""}`}>
       <aside className="ctf-app-rail" id="sidebar-navigation" aria-label="Cyber CTF navigation">
@@ -296,6 +318,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
             {navLinks(collapsed)}
           </nav>
         </div>
+
+        <div className="ctf-rail-block ctf-rail-bottom">
+          {settingsLink(collapsed)}
+        </div>
       </aside>
 
       {mobileOpen && (
@@ -318,6 +344,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <nav className="ctf-rail-block ctf-rail-nav" aria-label="Mobile dashboard navigation">
                 {navLinks(false, () => setMobileOpen(false))}
               </nav>
+            </div>
+            <div className="ctf-rail-block ctf-rail-bottom ctf-drawer-bottom">
+              {settingsLink(false, () => setMobileOpen(false))}
             </div>
           </aside>
         </div>
