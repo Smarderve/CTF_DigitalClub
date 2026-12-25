@@ -35,6 +35,7 @@ class Challenge(models.Model):
     slug = models.SlugField(max_length=100)
     description = models.TextField(blank=True, default="")
     public_writeup = models.TextField(blank=True, default="")
+    solution_guide = models.TextField(blank=True, default="")
     category = models.CharField(max_length=60, default="General")
     difficulty = models.CharField(max_length=12, choices=Difficulty.choices, default=Difficulty.EASY)
     points_mode = models.CharField(max_length=12, choices=PointsMode.choices, default=PointsMode.FIXED)

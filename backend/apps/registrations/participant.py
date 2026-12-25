@@ -6,6 +6,13 @@ from apps.accounts.models import User
 from apps.events.models import Event
 from apps.notifications import services as notification_services
 from apps.registrations.models import Registration, RegistrationStatus
+from common.policy import (
+    account_can_participate,
+    active_account_statuses,
+    approved_registration_statuses,
+    event_is_playable,
+    registration_is_approved,
+)
 
 
 def participant_role(user: User) -> str:
@@ -39,6 +46,7 @@ def _event_payload(event: Event | None) -> dict | None:
         "registration_open": event.registration_window_open(),
         "registration_message": event.registration_window_reason(),
         "scoreboard_freeze_enabled": event.scoreboard_freeze_enabled,
+        "first_blood_bonus_points": event.first_blood_bonus_points,
     }
 
 
@@ -88,8 +96,8 @@ def public_competition_payload(event_slug: str | None = None) -> dict:
     if event is not None:
         approved_total = Registration.objects.filter(
             event=event,
-            status=RegistrationStatus.APPROVED,
-            user__account_status=User.AccountStatus.ACTIVE,
+            status__in=approved_registration_statuses(),
+            user__account_status__in=active_account_statuses(),
         ).count()
     public_event = _event_payload(event) if event else None
     scoring_payload = {"results": [], "activity": [], "first_bloods": [], "frozen": False}
@@ -114,10 +122,10 @@ def public_competition_payload(event_slug: str | None = None) -> dict:
 
 
 def _competition_status(event: Event | None, now) -> str:
-    if event and event.state in (Event.State.ACTIVE, Event.State.FROZEN):
-        return "ACTIVE"
     if event and event.state == Event.State.COMPLETED:
         return "COMPLETED"
+    if event and event_is_playable(event):
+        return "ACTIVE"
     if event and event.starts_at and event.starts_at > now:
         return "UPCOMING"
     return "NOT_STARTED"
@@ -126,11 +134,10 @@ def _competition_status(event: Event | None, now) -> str:
 def _competition_entry(user: User, registration: Registration) -> dict:
     event = registration.event
     approved = bool(
-        registration.status == RegistrationStatus.APPROVED
-        and user.account_status == User.AccountStatus.ACTIVE
+        registration_is_approved(registration) and account_can_participate(user)
     )
     now = timezone.now()
-    active = event.state in (Event.State.ACTIVE, Event.State.FROZEN)
+    active = event_is_playable(event)
     return {
         "event": _event_payload(event),
         "registration": _registration_payload(registration),
@@ -169,11 +176,11 @@ def workspace_payload(user: User, slug: str) -> dict:
     role = participant_role(user)
     approved = bool(
         registration is not None
-        and registration.status == RegistrationStatus.APPROVED
-        and user.account_status == User.AccountStatus.ACTIVE
+        and registration_is_approved(registration)
+        and account_can_participate(user)
     )
     now = timezone.now()
-    competition_active = event.state in (Event.State.ACTIVE, Event.State.FROZEN)
+    competition_active = event_is_playable(event)
     competition_status = _competition_status(event, now)
     scoring_payload = scoring_services.public_results_payload(event)
     standings = scoring_payload["results"]
@@ -182,7 +189,7 @@ def workspace_payload(user: User, slug: str) -> dict:
     challenge_items: list[dict] = []
     challenge_metadata: list[dict] = []
     released_total = 0
-    if event.state in (Event.State.ACTIVE, Event.State.FROZEN, Event.State.COMPLETED):
+    if event_is_playable(event) or event.state == Event.State.COMPLETED:
         released_total = sum(
             1
             for challenge in Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED)
@@ -298,8 +305,8 @@ def workspace_payload(user: User, slug: str) -> dict:
         "stats": {
             "approved_participants": RegistrationModel.objects.filter(
                 event=event,
-                status=RegistrationStatus.APPROVED,
-                user__account_status=User.AccountStatus.ACTIVE,
+                status__in=approved_registration_statuses(),
+                user__account_status__in=active_account_statuses(),
             ).count(),
             "listed_participants": len(standings),
         },
@@ -309,8 +316,8 @@ def workspace_payload(user: User, slug: str) -> dict:
 def _approved_event_count(event: Event) -> int:
     return Registration.objects.filter(
         event=event,
-        status=RegistrationStatus.APPROVED,
-        user__account_status=User.AccountStatus.ACTIVE,
+        status__in=approved_registration_statuses(),
+        user__account_status__in=active_account_statuses(),
     ).count()
 
 
@@ -355,7 +362,7 @@ def leaderboard_payload(user: User, event_slug: str | None = None) -> dict:
     return {
         "event": _event_payload(event),
         "competition_status": _competition_status(event, now),
-        "competition_active": event.state in (Event.State.ACTIVE, Event.State.FROZEN),
+        "competition_active": event_is_playable(event),
         "frozen": scoring_payload["frozen"],
         "leaderboard": {"results": standings, "count": len(standings)},
         "my_standing": my_standing,
@@ -382,11 +389,11 @@ def challenge_results_payload(user: User, challenge_id: int) -> dict:
     approved = Registration.objects.filter(
         event=event,
         user=user,
-        status=RegistrationStatus.APPROVED,
+        status__in=approved_registration_statuses(),
     ).exists()
-    if not approved or user.account_status != User.AccountStatus.ACTIVE:
+    if not approved or not account_can_participate(user):
         raise ApiError("FORBIDDEN", "Your registration must be approved to view challenge results.", 403)
-    if event.state not in (Event.State.ACTIVE, Event.State.FROZEN, Event.State.COMPLETED):
+    if not event_is_playable(event) and event.state != Event.State.COMPLETED:
         raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
     if challenge.state != Challenge.State.PUBLISHED or not challenge.is_released:
         raise ApiError("NOT_FOUND", "Challenge not found.", 404)
@@ -398,7 +405,7 @@ def challenge_results_payload(user: User, challenge_id: int) -> dict:
             Solve.objects.filter(
                 event=event,
                 challenge=challenge,
-                user__account_status=User.AccountStatus.ACTIVE,
+                user__account_status__in=active_account_statuses(),
                 user__public_listing_opt_out=False,
             )
             .select_related("user", "user__university", "registration__university")
@@ -468,12 +475,10 @@ def dashboard_payload(user: User) -> dict:
     )
     approved = bool(
         registration
-        and registration.status == RegistrationStatus.APPROVED
-        and user.account_status == User.AccountStatus.ACTIVE
+        and registration_is_approved(registration)
+        and account_can_participate(user)
     )
-    competition_active = bool(
-        event and event.state in (Event.State.ACTIVE, Event.State.FROZEN)
-    )
+    competition_active = bool(event and event_is_playable(event))
     starts_at = event.starts_at if event else None
     countdown_target = (
         starts_at.isoformat()

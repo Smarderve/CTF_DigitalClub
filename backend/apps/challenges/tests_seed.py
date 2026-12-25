@@ -45,6 +45,9 @@ class SeededChallengeFlowTests(Phase2TestMixin, APITestCase):
             "Reverse Engineering",
             "Binary Exploitation",
             "OSINT",
+            "Steganography",
+            "Linux / System",
+            "Networking",
             "Miscellaneous",
         }
         categories = set(Challenge.objects.filter(event=self.event).values_list("category", flat=True))

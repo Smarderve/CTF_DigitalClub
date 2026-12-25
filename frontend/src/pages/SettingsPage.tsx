@@ -1012,7 +1012,7 @@ export default function SettingsPage() {
                     </div>
                     <div className="ctf-settings-session-action">
                       <button type="button" className="button button-secondary button-small" onClick={() => void handleSignOut()}>
-                        Sign out
+                        Log out
                       </button>
                     </div>
                   </div>

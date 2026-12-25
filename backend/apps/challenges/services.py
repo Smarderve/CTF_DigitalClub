@@ -19,8 +19,9 @@ from apps.events.models import Event
 from apps.registrations.models import RegistrationStatus
 from apps.scoring import services as scoring
 from common.exceptions import ApiError
+from common.policy import account_can_participate, approved_registration_statuses, event_is_playable, registration_is_approved
 
-ALLOWED_ATTACHMENT_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".zip", ".txt", ".md", ".csv", ".json", ".py", ".pcap", ".log"}
+ALLOWED_ATTACHMENT_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".zip", ".txt", ".md", ".csv", ".json", ".py", ".pcap", ".wav", ".log"}
 BLOCKED_EXTENSIONS = {".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".js", ".php", ".jsp", ".html", ".htm", ".svg"}
 
 
@@ -152,6 +153,7 @@ def admin_challenge_payload(challenge: Challenge) -> dict:
         "slug": challenge.slug,
         "description": challenge.description,
         "public_writeup": challenge.public_writeup,
+        "solution_guide": challenge.solution_guide,
         "category": challenge.category,
         "difficulty": challenge.difficulty,
         "points_mode": challenge.points_mode,
@@ -230,6 +232,7 @@ def create_challenge(actor, data: dict, *, request=None) -> Challenge:
         slug=_unique_slug(event.pk, data.get("slug") or title),
         description=data.get("description", "") or "",
         public_writeup=data.get("public_writeup", "") or "",
+        solution_guide=data.get("solution_guide", "") or "",
         category=category,
         difficulty=difficulty,
         points_mode=points_mode,
@@ -266,7 +269,7 @@ def update_challenge(actor, challenge_id: int, data: dict, *, request=None) -> C
         raise ApiError("EVENT_ARCHIVED", "Archived event challenges cannot be changed.", 409)
     before = admin_challenge_payload(challenge)
     errors = {}
-    for field in ("title", "description", "public_writeup", "category"):
+    for field in ("title", "description", "public_writeup", "solution_guide", "category"):
         if field in data and data[field] is not None:
             value = str(data[field])
             if field == "title":
@@ -538,11 +541,11 @@ def update_hint(actor, hint_id: int, data: dict, *, request=None) -> Hint:
 def _approved_challenger(user, event: Event | None = None):
     if user.account_category == User.AccountCategory.GUEST:
         raise ApiError("FORBIDDEN", "Guests cannot access challenge content.", 403)
-    queryset = user.event_registrations.select_related("event").filter(status=RegistrationStatus.APPROVED)
+    queryset = user.event_registrations.select_related("event").filter(status__in=approved_registration_statuses())
     if event is not None:
         queryset = queryset.filter(event=event)
     registration = queryset.order_by("-submitted_at", "-id").first()
-    if registration is None or user.account_status != User.AccountStatus.ACTIVE:
+    if registration is None or not registration_is_approved(registration) or not account_can_participate(user):
         if event is not None:
             raise ApiError("FORBIDDEN", "Your registration must be approved for this competition before you can access challenges.", 403)
         raise ApiError("FORBIDDEN", "Your registration must be approved before you can access challenges.", 403)
@@ -552,7 +555,7 @@ def _approved_challenger(user, event: Event | None = None):
 def released_challenges_for_user(user, event: Event | None = None):
     registration = _approved_challenger(user, event=event)
     event = registration.event
-    if event.state not in (Event.State.ACTIVE, Event.State.FROZEN):
+    if not event_is_playable(event):
         raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
     now = timezone.now()
     qs = (
@@ -584,7 +587,7 @@ def get_released_challenge(user, challenge_id: int):
     else:
         registration = _approved_challenger(user, event=candidate.event)
     event = registration.event
-    if event.state not in (Event.State.ACTIVE, Event.State.FROZEN):
+    if not event_is_playable(event):
         raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
     if (
         candidate.state != Challenge.State.PUBLISHED

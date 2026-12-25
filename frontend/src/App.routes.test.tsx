@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -42,38 +42,43 @@ function renderAt(path: string) {
 
 afterEach(() => {
   cleanup();
+  window.sessionStorage.clear();
   vi.clearAllMocks();
 });
+
+async function findHeading(name: string) {
+  return waitFor(() => screen.getByRole("heading", { name }), { timeout: 3500 });
+}
 
 describe("Application routes", () => {
   it("sends anonymous visitors at / to the sign-in page", async () => {
     renderAt("/");
-    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    expect(await findHeading("Welcome back")).toBeInTheDocument();
   });
 
   it("renders the registration page at /register without event loading", async () => {
     renderAt("/register");
-    expect(await screen.findByRole("heading", { name: "Create account" })).toBeInTheDocument();
+    expect(await findHeading("Create account")).toBeInTheDocument();
     expect(screen.queryByText(/Loading event/i)).not.toBeInTheDocument();
   });
 
   it("renders the sign-in page at /login", async () => {
     renderAt("/login");
-    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    expect(await findHeading("Welcome back")).toBeInTheDocument();
   });
 
   it("does not render a public events directory at /events", async () => {
     renderAt("/events");
-    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(await findHeading("Page not found")).toBeInTheDocument();
   });
 
   it("protects /admin and sends anonymous visitors to sign in", async () => {
     renderAt("/admin");
-    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    expect(await findHeading("Welcome back")).toBeInTheDocument();
   });
 
   it("renders the not-found page for unknown routes", async () => {
     renderAt("/does-not-exist");
-    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(await findHeading("Page not found")).toBeInTheDocument();
   });
 });

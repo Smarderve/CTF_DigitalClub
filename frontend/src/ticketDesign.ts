@@ -340,3 +340,16 @@ export async function downloadTicketPdf(
   const canvas = await renderTicketCanvas(ticket, qrBlob, avatarImage);
   triggerDownload(buildTicketPdf(canvas, `${ticket.event.name} — ${ticket.reference}`), filename);
 }
+
+
+export async function downloadTicketPng(
+  ticket: TicketItem,
+  qrBlob: Blob,
+  filename: string,
+): Promise<void> {
+  const avatarImage = await loadAvatar(ticket);
+  const canvas = await renderTicketCanvas(ticket, qrBlob, avatarImage);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("Ticket PNG could not be rendered.");
+  triggerDownload(blob, filename);
+}

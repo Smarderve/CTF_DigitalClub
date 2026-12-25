@@ -112,7 +112,7 @@ async function rawRequest<T>(path: string, options: RequestInit = {}): Promise<T
       credentials: "include",
     });
   } catch {
-    throw new ApiError(0, "NETWORK_ERROR", "Cannot reach the server. Check your connection and try again.");
+    throw new ApiError(0, "NETWORK_ERROR", "Unable to connect. Please try again.");
   }
 
   if (response.status === 204) return undefined as T;
@@ -156,7 +156,7 @@ async function request<T>(path: string, options: RequestInit = {}, allowCsrfRetr
     try {
       await fetch(`${API_BASE}/auth/session/`, { credentials: "include" });
     } catch {
-      throw new ApiError(0, "NETWORK_ERROR", "Cannot reach the server. Check your connection and try again.");
+      throw new ApiError(0, "NETWORK_ERROR", "Unable to connect. Please try again.");
     }
   }
   try {

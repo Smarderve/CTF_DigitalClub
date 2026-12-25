@@ -36,6 +36,7 @@ from apps.audit.models import AuditLog
 from apps.events.models import Event
 from apps.universities.models import University
 from common.exceptions import ApiError
+from common.policy import active_account_statuses, approved_registration_statuses, development_mode
 
 logger = logging.getLogger("apps.accounts")
 MFA_CHALLENGE_SALT = "kiut-ctf.mfa.challenge"
@@ -347,7 +348,12 @@ def authenticate_password(request, identifier: str, password: str) -> dict:
             request=request,
             outcome=AuditLog.Outcome.REFUSED,
         )
-        raise ApiError("INVALID_CREDENTIALS", "Incorrect username, email or password.", 401)
+        message = (
+            "No account exists with that username or email address."
+            if development_mode()
+            else "Incorrect username, email or password."
+        )
+        raise ApiError("INVALID_CREDENTIALS", message, 401)
 
     if not user.check_password(password):
         _record_attempt(identifier, ip, LoginAttempt.Outcome.INVALID_CREDENTIALS)
@@ -359,7 +365,12 @@ def authenticate_password(request, identifier: str, password: str) -> dict:
             request=request,
             outcome=AuditLog.Outcome.REFUSED,
         )
-        raise ApiError("INVALID_CREDENTIALS", "Incorrect username, email or password.", 401)
+        message = (
+            "Incorrect password. Check the password and try again."
+            if development_mode()
+            else "Incorrect username, email or password."
+        )
+        raise ApiError("INVALID_CREDENTIALS", message, 401)
 
     allowed_statuses = (User.AccountStatus.ACTIVE, User.AccountStatus.PENDING_VERIFICATION)
     if not user.is_active or user.account_status not in allowed_statuses:
@@ -822,8 +833,8 @@ def search_participants(query: str, *, limit: int = 8) -> list[dict]:
     regs = (
         Registration.objects.filter(
             event=event,
-            status=RegistrationStatus.APPROVED,
-            user__account_status=User.AccountStatus.ACTIVE,
+            status__in=approved_registration_statuses(),
+            user__account_status__in=active_account_statuses(),
             user__public_listing_opt_out=False,
         )
         .exclude(user__account_category=User.AccountCategory.ADMINISTRATOR)
@@ -877,9 +888,9 @@ def public_participant_profile(username: str) -> dict:
     reg = (
         Registration.objects.filter(
             event=event,
-            status=RegistrationStatus.APPROVED,
+            status__in=approved_registration_statuses(),
             user__username__iexact=cleaned,
-            user__account_status=User.AccountStatus.ACTIVE,
+            user__account_status__in=active_account_statuses(),
             user__public_listing_opt_out=False,
         )
         .exclude(user__account_category=User.AccountCategory.ADMINISTRATOR)
@@ -934,6 +945,7 @@ def session_payload(user: User, request=None) -> dict:
             else None
         ),
         "registration_number": user.registration_number if user.account_category == User.AccountCategory.COMPETITOR else "",
+        "development_mode": development_mode(),
         "is_administrator": user.is_administrator,
         "permissions": user.get_permission_codes() if user.is_administrator else [],
         "mfa_enabled": user.mfa_enabled,

@@ -15,6 +15,10 @@ from .base import *  # noqa: F401,F403
 
 DEBUG = False
 
+if env_bool("KIUT_DEVELOPMENT_MODE", False):  # noqa: F405
+    raise ValueError("KIUT_DEVELOPMENT_MODE must not be enabled in production.")
+DEVELOPMENT_MODE = False
+
 if env_bool("DJANGO_DEBUG", False):  # noqa: F405
     raise ValueError("DJANGO_DEBUG must be false in production.")
 

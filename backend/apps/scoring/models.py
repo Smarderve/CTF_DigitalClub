@@ -9,6 +9,7 @@ class ScoreLedger(models.Model):
 
     class EntryType(models.TextChoices):
         SOLVE = "SOLVE", "Solve"
+        FIRST_BLOOD = "FIRST_BLOOD", "First blood bonus"
         ADJUSTMENT = "ADJUSTMENT", "Adjustment"
         RULE_REVALUATION = "RULE_REVALUATION", "Rule revaluation"
 

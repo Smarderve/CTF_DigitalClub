@@ -6,6 +6,8 @@ import tempfile
 from .base import *  # noqa: F401,F403
 
 DEBUG = False
+# Tests keep the production-like approval policy unless a test overrides it.
+DEVELOPMENT_MODE = False
 SECRET_KEY = "test-secret-key-not-for-production-use-0123456789abcdef"
 ALLOWED_HOSTS = ["testserver", "localhost", "127.0.0.1"]
 DATABASES = {

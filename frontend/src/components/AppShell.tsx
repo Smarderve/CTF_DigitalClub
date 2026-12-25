@@ -1,4 +1,22 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Icon } from "@iconify/react";
+import houseIcon from "@iconify-icons/lucide/house";
+import flagIcon from "@iconify-icons/lucide/flag";
+import trophyIcon from "@iconify-icons/lucide/trophy";
+import ticketIcon from "@iconify-icons/lucide/ticket";
+import awardIcon from "@iconify-icons/lucide/award";
+import settingsIcon from "@iconify-icons/lucide/settings";
+import bellIcon from "@iconify-icons/lucide/bell";
+import searchIcon from "@iconify-icons/lucide/search";
+import chevronLeftIcon from "@iconify-icons/lucide/chevron-left";
+import chevronRightIcon from "@iconify-icons/lucide/chevron-right";
+import panelLeftCloseIcon from "@iconify-icons/lucide/panel-left-close";
+import panelLeftOpenIcon from "@iconify-icons/lucide/panel-left-open";
+import menuIcon from "@iconify-icons/lucide/menu";
+import xIcon from "@iconify-icons/lucide/x";
+import logOutIcon from "@iconify-icons/lucide/log-out";
+import userRoundIcon from "@iconify-icons/lucide/user-round";
+import externalLinkIcon from "@iconify-icons/lucide/external-link";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import GlobalSearch from "./GlobalSearch";
@@ -10,110 +28,52 @@ const SIDEBAR_STORAGE_KEY = "kiut-ctf-sidebar-collapsed";
 
 type IconProps = { className?: string };
 
+function ShellIcon({ icon, className, size = 20 }: { icon: unknown; className?: string; size?: number }) {
+  return <Icon icon={icon as never} className={className} width={size} height={size} aria-hidden="true" />;
+}
+
 function HomeIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M3.5 10.5 12 3.5l8.5 7" />
-      <path d="M5.5 9.5v10h13v-10M9.5 19.5v-5.5h5v5.5" />
-    </svg>
-  );
+  return <ShellIcon icon={houseIcon} className={className} />;
 }
 
 function FlagIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M5.5 21V4" />
-      <path d="M5.5 5h11l-2 3.5 2 3.5h-11" />
-      <path d="M3.5 21h5" />
-    </svg>
-  );
+  return <ShellIcon icon={flagIcon} className={className} />;
 }
 
 function TrophyIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M7 4h10v4.5a5 5 0 0 1-10 0z" />
-      <path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3" />
-      <path d="M12 13.5V17M8.5 20h7M9.5 17h5v3h-5z" />
-    </svg>
-  );
+  return <ShellIcon icon={trophyIcon} className={className} />;
 }
 
 function BellIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M6 9.5a6 6 0 0 1 12 0c0 3.5 1.5 5 2 5.5H4c.5-.5 2-2 2-5.5Z" />
-      <path d="M10 18.5a2.2 2.2 0 0 0 4 0" />
-    </svg>
-  );
+  return <ShellIcon icon={bellIcon} className={className} />;
 }
 
 function CertificateIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M6 3.5h12v11H6z" />
-      <path d="M9 7.5h6M9 10.5h4" />
-      <circle cx="15.5" cy="16.5" r="2.5" />
-      <path d="m14 19-1 3 2.5-1.5L18 22l-1-3" />
-    </svg>
-  );
+  return <ShellIcon icon={awardIcon} className={className} />;
 }
 
 function TicketIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M3.5 7.5h17v3a2 2 0 0 0 0 3v3h-17v-3a2 2 0 0 0 0-3z" />
-      <path d="M14.5 7.5v9" strokeDasharray="2 2" />
-    </svg>
-  );
+  return <ShellIcon icon={ticketIcon} className={className} />;
 }
 
 function SettingsIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19 13.5v-3l-2-.6a6 6 0 0 0-.6-1.4l1-1.8-2.1-2.1-1.8 1a6 6 0 0 0-1.4-.6L11.5 3h-3l-.6 2a6 6 0 0 0-1.4.6l-1.8-1L2.6 6.7l1 1.8A6 6 0 0 0 3 9.9l-2 .6v3l2 .6a6 6 0 0 0 .6 1.4l-1 1.8 2.1 2.1 1.8-1a6 6 0 0 0 1.4.6l.6 2h3l.6-2a6 6 0 0 0 1.4-.6l1.8 1 2.1-2.1-1-1.8a6 6 0 0 0 .6-1.4z" transform="translate(2 0) scale(0.83)" />
-    </svg>
-  );
+  return <ShellIcon icon={settingsIcon} className={className} />;
 }
 
 function SearchIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-      <circle cx="10.5" cy="10.5" r="6.5" />
-      <path d="m15.5 15.5 4.5 4.5" />
-    </svg>
-  );
+  return <ShellIcon icon={searchIcon} className={className} size={18} />;
 }
 
 function ChevronIcon({ direction }: { direction: "left" | "right" }) {
-  return (
-    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {direction === "left" ? <path d="m14.5 6-6 6 6 6" /> : <path d="m9.5 6 6 6-6 6" />}
-    </svg>
-  );
+  return <ShellIcon icon={direction === "left" ? chevronLeftIcon : chevronRightIcon} size={19} />;
 }
 
 function SidebarIcon({ collapsed }: { collapsed: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="4" width="18" height="16" rx="2.5" />
-      <path d="M9 4v16" />
-      {collapsed ? <path d="m13 9 3 3-3 3" /> : <path d="m16 9-3 3 3 3" />}
-    </svg>
-  );
+  return <ShellIcon icon={collapsed ? panelLeftOpenIcon : panelLeftCloseIcon} size={18} />;
 }
 
 function MenuIcon({ open }: { open: boolean }) {
-  return open ? (
-    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-      <path d="M6 6l12 12M18 6 6 18" />
-    </svg>
-  ) : (
-    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-      <path d="M4 7h16M4 12h16M4 17h16" />
-    </svg>
-  );
+  return <ShellIcon icon={open ? xIcon : menuIcon} size={19} />;
 }
 
 type NavItem = {
@@ -265,6 +225,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           onClick={onNavigate}
           title={isCollapsed ? item.label : undefined}
           aria-label={isCollapsed ? item.label : undefined}
+          data-tooltip={isCollapsed ? item.label : undefined}
           className={`ctf-nav-item${itemActive(item, pathname) ? " active" : ""}`}
         >
           <Icon className="ctf-nav-icon" />
@@ -281,6 +242,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         onClick={onNavigate}
         title={isCollapsed ? SETTINGS_ITEM.label : undefined}
         aria-label={isCollapsed ? SETTINGS_ITEM.label : undefined}
+        data-tooltip={isCollapsed ? SETTINGS_ITEM.label : undefined}
         className={`ctf-settings-link${itemActive(SETTINGS_ITEM, pathname) ? " active" : ""}`}
       >
         <Icon className="ctf-nav-icon" />
@@ -307,6 +269,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             aria-expanded={!collapsed}
             aria-controls="sidebar-navigation"
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            data-tooltip={collapsed ? "Expand sidebar" : undefined}
             onClick={toggleCollapsed}
           >
             <SidebarIcon collapsed={collapsed} />
@@ -412,17 +375,21 @@ export default function AppShell({ children }: { children: ReactNode }) {
                   </div>
                   {username && (
                     <Link to={`/participants/${username}`} role="menuitem" className="ctf-account-link" onClick={() => setAccountOpen(false)}>
-                      Public profile
+                      <ShellIcon icon={userRoundIcon} size={16} />
+                      <span>Public profile</span>
                     </Link>
                   )}
                   <Link to="/settings" role="menuitem" className="ctf-account-link" onClick={() => setAccountOpen(false)}>
-                    Account settings
+                    <ShellIcon icon={settingsIcon} size={16} />
+                    <span>Account settings</span>
                   </Link>
                   <a href={DIGITAL_CLUB_URL} role="menuitem" className="ctf-account-link">
-                    Digital Club website
+                    <ShellIcon icon={externalLinkIcon} size={16} />
+                    <span>Digital Club website</span>
                   </a>
                   <button type="button" role="menuitem" className="ctf-account-link ctf-account-signout" onClick={() => void handleLogout()}>
-                    Sign out
+                    <ShellIcon icon={logOutIcon} size={16} />
+                    <span>Log out</span>
                   </button>
                 </div>
               )}

@@ -1,8 +1,13 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
+import { Icon } from "@iconify/react";
+import circleAlertIcon from "@iconify-icons/lucide/circle-alert";
+import xIcon from "@iconify-icons/lucide/x";
+import eyeIcon from "@iconify-icons/lucide/eye";
+import eyeOffIcon from "@iconify-icons/lucide/eye-off";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, fieldErrors } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
-import { AuthLayout } from "../components/Layout";
 
 const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -26,22 +31,29 @@ function validateLogin(identifierValue: string, passwordValue: string): LoginFie
 }
 
 function EyeIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  );
+  return <Icon icon={eyeIcon as never} width={18} height={18} aria-hidden="true" />;
 }
 
 function EyeOffIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M3 3l18 18" />
-      <path d="M10.6 6.1A10.7 10.7 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-3.2 4" />
-      <path d="M6.4 7.5A16.6 16.6 0 0 0 2.5 12s3.5 6 9.5 6a9.9 9.9 0 0 0 4-.8" />
-      <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
-    </svg>
+  return <Icon icon={eyeOffIcon as never} width={18} height={18} aria-hidden="true" />;
+}
+
+function LoginToast({ message, onDismiss }: { message: string; onDismiss: () => void }) {
+  useEffect(() => {
+    const timer = window.setTimeout(onDismiss, 7000);
+    return () => window.clearTimeout(timer);
+  }, [message, onDismiss]);
+  return createPortal(
+    <div className="ctf-toast" role="alert" aria-live="assertive">
+      <span className="ctf-toast-icon" aria-hidden="true">
+        <Icon icon={circleAlertIcon as never} width={18} height={18} />
+      </span>
+      <p className="ctf-toast-message">{message}</p>
+      <button type="button" className="ctf-toast-close" aria-label="Dismiss notification" onClick={onDismiss}>
+        <Icon icon={xIcon as never} width={15} height={15} aria-hidden="true" />
+      </button>
+    </div>,
+    document.body,
   );
 }
 
@@ -52,7 +64,7 @@ interface LoginLocationState {
   notice?: string;
 }
 
-export default function LoginPage() {
+export default function LoginForm() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -82,7 +94,7 @@ export default function LoginPage() {
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 0 || err.code === "NETWORK_ERROR") {
-          setError("Cannot reach the server. Check your connection and try again.");
+          setError("Unable to connect. Please try again.");
         } else if (err.status >= 500 || err.code === "SERVICE_UNAVAILABLE") {
           setError("The service is temporarily unavailable. Wait a moment and try again.");
         } else if (err.code === "VALIDATION_ERROR") {
@@ -94,10 +106,10 @@ export default function LoginPage() {
           if (passwordMessage) nextFieldErrors.password = passwordMessage;
           setErrors(nextFieldErrors);
           if (!identifierMessage && !passwordMessage) {
-            setError("Check your sign-in details and try again.");
+            setError("Check your login details and try again.");
           }
         } else if (err.code === "INVALID_CREDENTIALS") {
-          setError("Incorrect username, email or password.");
+          setError(err.message || "Incorrect username or password.");
         } else if (err.code === "RATE_LIMITED") {
           setError("Too many failed attempts. Wait a few minutes before trying again.");
         } else if (err.code === "CSRF_FAILED") {
@@ -105,10 +117,10 @@ export default function LoginPage() {
         } else if (err.code === "ACCOUNT_INACTIVE") {
           setError("This account is not active. Contact the organisers.");
         } else {
-          setError("Sign in could not be completed. Try again.");
+          setError("Login could not be completed. Try again.");
         }
       } else {
-        setError("Cannot reach the server. Check your connection and try again.");
+        setError("Unable to connect. Please try again.");
       }
     } finally {
       setSubmitting(false);
@@ -116,10 +128,11 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthLayout title="Welcome back">
+    <>
+      {error && <LoginToast message={error} onDismiss={() => setError(null)} />}
       <form className="ctf-form ctf-login" onSubmit={handleSubmit} noValidate>
         {incoming.notice && !error && (
-          <div className="alert alert-success" role="status">
+          <div className="ctf-login-notice" role="status">
             {incoming.notice}
           </div>
         )}
@@ -186,20 +199,14 @@ export default function LoginPage() {
           )}
         </div>
 
-        {error && (
-          <div className="alert alert-error ctf-login-error" role="alert">
-            {error}
-          </div>
-        )}
-
         <button className="ctf-submit ctf-submit-full" type="submit" disabled={submitting}>
-          {submitting ? "Signing in…" : "Sign in"}
+          {submitting ? "Logging in…" : "Login"}
         </button>
 
         <p className="ctf-auth-switch-bottom">
-          New to the competition? <Link to="/register">Create an account</Link>
+          Don't have an account? <Link to="/register">Register</Link>
         </p>
       </form>
-    </AuthLayout>
+    </>
   );
 }

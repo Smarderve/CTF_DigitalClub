@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, ApiError, fieldErrors } from "../api/client";
 import type { EventRegistrationOptions, UsernameAvailability } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
-import { AuthLayout, FieldError } from "../components/Layout";
+import { FieldError } from "../components/Layout";
 import PasswordStrengthMeter from "../components/PasswordStrengthMeter";
 import PhoneInput from "../components/PhoneInput";
 import { validatePasswordClient } from "../passwordValidation";
@@ -70,7 +70,7 @@ function focusFirstError(fields: Record<string, string>) {
   }
 }
 
-export default function RegisterPage() {
+export default function RegisterForm() {
   const navigate = useNavigate();
   const { signInWithSession } = useAuth();
 
@@ -240,7 +240,7 @@ export default function RegisterPage() {
       } else {
         navigate("/login", {
           replace: true,
-          state: { identifier: result.username, notice: "Account created. Sign in to open your dashboard." },
+          state: { identifier: result.username, notice: "Account created. Login to open your dashboard." },
         });
       }
     } catch (err) {
@@ -283,8 +283,7 @@ export default function RegisterPage() {
     (usernameState.message === "Username is already taken." || usernameState.message.toLowerCase().includes("taken"));
 
   return (
-    <AuthLayout wide title="Create account">
-      <form className="ctf-form ctf-register" onSubmit={handleSubmit} noValidate>
+    <form className="ctf-form ctf-register" onSubmit={handleSubmit} noValidate>
         {error && (
           <div className="alert alert-error" role="alert">
             {error}
@@ -448,93 +447,6 @@ export default function RegisterPage() {
             <FieldError messages={localErrors.phone_number ? [localErrors.phone_number] : errors.phone_number} />
           </div>
 
-          <fieldset className="ctf-field ctf-fieldset">
-            <legend>Gender</legend>
-            <div className="ctf-radio-inline">
-              {([
-                ["MALE", "Male"],
-                ["FEMALE", "Female"],
-                ["RATHER_NOT_SAY", "Rather not say"],
-              ] as Array<[Gender, string]>).map(([value, label]) => (
-                <label key={value} className="ctf-radio-row ctf-radio-row-inline">
-                  <input
-                    id={`gender_${value.toLowerCase()}`}
-                    type="radio"
-                    name="gender"
-                    value={value}
-                    checked={gender === value}
-                    onChange={() => setGender(value)}
-                  />
-                  <span>{label}</span>
-                </label>
-              ))}
-            </div>
-            <FieldError messages={errors.gender} />
-          </fieldset>
-
-          <div className="ctf-field">
-            <label htmlFor="password">Password</label>
-            <div className="ctf-password">
-              <input
-                id="password"
-                name="password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="new-password"
-                required
-                minLength={8}
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  clearFieldError("password");
-                }}
-                aria-invalid={Boolean(localErrors.password || errors.password?.length)}
-              />
-              <button
-                type="button"
-                className="ctf-password-toggle"
-                onClick={() => setShowPassword((value) => !value)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                aria-pressed={showPassword}
-              >
-                {showPassword ? <EyeOffIcon /> : <EyeIcon />}
-              </button>
-            </div>
-            <PasswordStrengthMeter password={password} />
-            <FieldError messages={localErrors.password ? [localErrors.password] : errors.password} />
-          </div>
-
-          <div className="ctf-field">
-            <label htmlFor="password_confirm">Confirm password</label>
-            <div className="ctf-password">
-              <input
-                id="password_confirm"
-                name="password_confirm"
-                type={showPasswordConfirm ? "text" : "password"}
-                autoComplete="new-password"
-                required
-                minLength={8}
-                value={passwordConfirm}
-                onChange={(e) => {
-                  setPasswordConfirm(e.target.value);
-                  clearFieldError("password_confirm");
-                }}
-                aria-invalid={Boolean(localErrors.password_confirm || errors.password_confirm?.length)}
-              />
-              <button
-                type="button"
-                className="ctf-password-toggle"
-                onClick={() => setShowPasswordConfirm((value) => !value)}
-                aria-label={showPasswordConfirm ? "Hide confirm password" : "Show confirm password"}
-                aria-pressed={showPasswordConfirm}
-              >
-                {showPasswordConfirm ? <EyeOffIcon /> : <EyeIcon />}
-              </button>
-            </div>
-            <FieldError
-              messages={localErrors.password_confirm ? [localErrors.password_confirm] : errors.password_confirm}
-            />
-          </div>
-
           <div className="ctf-field">
             <label htmlFor="university">University</label>
             <select
@@ -590,6 +502,30 @@ export default function RegisterPage() {
               />
             </div>
           )}
+
+          <fieldset className="ctf-field ctf-fieldset">
+            <legend>Gender</legend>
+            <div className="ctf-radio-inline">
+              {([
+                ["MALE", "Male"],
+                ["FEMALE", "Female"],
+                ["RATHER_NOT_SAY", "Rather not say"],
+              ] as Array<[Gender, string]>).map(([value, label]) => (
+                <label key={value} className="ctf-radio-row ctf-radio-row-inline">
+                  <input
+                    id={`gender_${value.toLowerCase()}`}
+                    type="radio"
+                    name="gender"
+                    value={value}
+                    checked={gender === value}
+                    onChange={() => setGender(value)}
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+            <FieldError messages={errors.gender} />
+          </fieldset>
 
           <fieldset className="ctf-field ctf-fieldset">
             <legend>Participation type</legend>
@@ -657,6 +593,69 @@ export default function RegisterPage() {
             <FieldError messages={localErrors.audience ? [localErrors.audience] : errors.audience} />
           </fieldset>
 
+          <div className="ctf-field">
+            <label htmlFor="password">Password</label>
+            <div className="ctf-password">
+              <input
+                id="password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  clearFieldError("password");
+                }}
+                aria-invalid={Boolean(localErrors.password || errors.password?.length)}
+              />
+              <button
+                type="button"
+                className="ctf-password-toggle"
+                onClick={() => setShowPassword((value) => !value)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+              >
+                {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+              </button>
+            </div>
+            <PasswordStrengthMeter password={password} />
+            <FieldError messages={localErrors.password ? [localErrors.password] : errors.password} />
+          </div>
+
+          <div className="ctf-field">
+            <label htmlFor="password_confirm">Confirm password</label>
+            <div className="ctf-password">
+              <input
+                id="password_confirm"
+                name="password_confirm"
+                type={showPasswordConfirm ? "text" : "password"}
+                autoComplete="new-password"
+                required
+                minLength={8}
+                value={passwordConfirm}
+                onChange={(e) => {
+                  setPasswordConfirm(e.target.value);
+                  clearFieldError("password_confirm");
+                }}
+                aria-invalid={Boolean(localErrors.password_confirm || errors.password_confirm?.length)}
+              />
+              <button
+                type="button"
+                className="ctf-password-toggle"
+                onClick={() => setShowPasswordConfirm((value) => !value)}
+                aria-label={showPasswordConfirm ? "Hide confirm password" : "Show confirm password"}
+                aria-pressed={showPasswordConfirm}
+              >
+                {showPasswordConfirm ? <EyeOffIcon /> : <EyeIcon />}
+              </button>
+            </div>
+            <FieldError
+              messages={localErrors.password_confirm ? [localErrors.password_confirm] : errors.password_confirm}
+            />
+          </div>
+
           <div className="ctf-consent-block">
             <div className="ctf-consent">
               <input
@@ -682,9 +681,8 @@ export default function RegisterPage() {
           {submitting ? "Creating account…" : "Create account"}
         </button>
         <p className="ctf-auth-switch-bottom">
-          Already have an account? <Link to="/login">Sign in</Link>
+          Already have an account? <Link to="/login">Login</Link>
         </p>
       </form>
-    </AuthLayout>
   );
 }

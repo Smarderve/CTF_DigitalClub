@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   triggerDownload: vi.fn(),
   downloadCertificatePng: vi.fn(async () => {}),
   downloadCertificatePdf: vi.fn(async () => {}),
+  downloadTicketPng: vi.fn(async () => {}),
+  downloadTicketPdf: vi.fn(async () => {}),
 }));
 
 const authState = vi.hoisted(() => ({ session: null as null | Record<string, unknown> }));
@@ -46,6 +48,11 @@ vi.mock("../certificateDesign", async (importOriginal) => {
     downloadCertificatePdf: mocks.downloadCertificatePdf,
   };
 });
+
+vi.mock("../ticketDesign", () => ({
+  downloadTicketPng: mocks.downloadTicketPng,
+  downloadTicketPdf: mocks.downloadTicketPdf,
+}));
 
 import AppShell from "../components/AppShell";
 import TicketPage from "./TicketPage";
@@ -153,7 +160,7 @@ describe("TicketPage", () => {
     expect(screen.getByText("Kampala International University in Tanzania")).toBeInTheDocument();
     expect(screen.getByText("TKT-UNV1")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Unique competition ticket QR code" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Download QR code" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download ticket PNG" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Download ticket PDF" })).toBeInTheDocument();
   });
 
@@ -185,9 +192,15 @@ describe("TicketPage", () => {
     renderWithRouter(<TicketPage />);
     expect(await screen.findByRole("heading", { name: "KIUT Cyber CTF 2026" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Unique competition ticket QR code" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Download QR code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download ticket PNG" }));
     await waitFor(() => expect(mocks.downloadTicketQr).toHaveBeenCalledWith(12));
-    expect(mocks.triggerDownload).toHaveBeenCalledWith(expect.any(Blob), "ticket-TKT-ABCD-qr.png");
+    await waitFor(() =>
+      expect(mocks.downloadTicketPng).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 12, reference: "TKT-ABCD" }),
+        expect.any(Blob),
+        "ticket-TKT-ABCD.png",
+      ),
+    );
   });
 });
 

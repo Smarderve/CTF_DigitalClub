@@ -21,6 +21,7 @@ from apps.events.models import Event
 from apps.registrations.models import Registration, RegistrationStatus
 from apps.tickets.models import CheckIn, Ticket, TicketCorrectionRequest
 from common.exceptions import ApiError
+from common.policy import account_can_participate, approved_registration_statuses, registration_is_approved
 
 
 def _require_permission(actor, code: str) -> None:
@@ -128,7 +129,7 @@ def _create_ticket(event, registration, user, *, issued_by=None, replacement_of=
 
 @transaction.atomic
 def issue_ticket_for_registration(registration: Registration, *, actor=None, request=None) -> Ticket:
-    if registration.status != RegistrationStatus.APPROVED:
+    if not registration_is_approved(registration):
         raise ApiError("NOT_ELIGIBLE", "Only approved registrations receive tickets.", 409)
     existing = Ticket.objects.filter(registration=registration, status=Ticket.Status.ACTIVE).first()
     if existing:
@@ -191,13 +192,13 @@ def ticket_eligibility(user) -> dict:
     Email verification is informational only. It never blocks a ticket.
     """
     registration = (
-        Registration.objects.filter(user=user, status=RegistrationStatus.APPROVED)
+        Registration.objects.filter(user=user, status__in=approved_registration_statuses())
         .select_related("event", "university", "user")
         .order_by("-submitted_at", "-id")
         .first()
     )
     email_verified = user.email_verified_at is not None
-    account_active = bool(user.is_active and user.account_status == User.AccountStatus.ACTIVE)
+    account_active = account_can_participate(user)
     eligible = bool(registration is not None and account_active)
     if registration is None:
         message = "Tickets become available after registration approval."
@@ -218,7 +219,7 @@ def ticket_eligibility(user) -> dict:
 
 def ensure_user_ticket(user) -> Ticket | None:
     registration = (
-        Registration.objects.filter(user=user, status=RegistrationStatus.APPROVED)
+        Registration.objects.filter(user=user, status__in=approved_registration_statuses())
         .select_related("event", "user")
         .order_by("-submitted_at", "-id")
         .first()
@@ -269,7 +270,7 @@ def reissue_ticket(actor, registration_id: int, *, request=None) -> Ticket:
     )
     if registration is None:
         raise ApiError("NOT_FOUND", "Registration not found.", 404)
-    if registration.status != RegistrationStatus.APPROVED:
+    if not registration_is_approved(registration):
         raise ApiError("NOT_ELIGIBLE", "Only approved registrations receive tickets.", 409)
     tickets = list(Ticket.objects.select_for_update().filter(registration=registration).order_by("issued_at", "id"))
     if any(ticket.status == Ticket.Status.CHECKED_IN for ticket in tickets):
@@ -473,14 +474,14 @@ def check_in_ticket(actor, *, token: str | None = None, ticket_id: int | None = 
                 )
             registration = ticket.registration
             user = ticket.user
-            if registration.status != RegistrationStatus.APPROVED:
+            if not registration_is_approved(registration):
                 refuse(
                     "TICKET_INELIGIBLE",
                     "This ticket belongs to a registration that is not approved.",
                     "INELIGIBLE",
                     extra={"reason": "REGISTRATION_NOT_APPROVED"},
                 )
-            if not user.is_active or user.account_status != User.AccountStatus.ACTIVE:
+            if not account_can_participate(user):
                 refuse(
                     "TICKET_INELIGIBLE",
                     "This ticket belongs to an inactive account.",

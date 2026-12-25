@@ -201,6 +201,7 @@ SECURE_REFERRER_POLICY = "same-origin"
 SESSION_COOKIE_DOMAIN = None
 
 # --- Application policy ---------------------------------------------------
+DEVELOPMENT_MODE = env_bool("KIUT_DEVELOPMENT_MODE", False)
 CONSENT_VERSION = os.environ.get("CONSENT_VERSION", "2026-12")
 LOGIN_MAX_FAILURES = env_int("DJANGO_LOGIN_MAX_FAILURES", 5)
 LOGIN_FAILURE_WINDOW_SECONDS = env_int("DJANGO_LOGIN_FAILURE_WINDOW_SECONDS", 15 * 60)

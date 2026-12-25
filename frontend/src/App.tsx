@@ -1,6 +1,8 @@
+import { useCallback, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { AuthErrorScreen, LoadingScreen, RequireAuth } from "./components/Layout";
+import AuthExperience from "./pages/AuthExperience";
 import AdminPage from "./pages/AdminPage";
 import CheckinPage from "./pages/CheckinPage";
 import ChallengeDetailPage from "./pages/ChallengeDetailPage";
@@ -12,12 +14,10 @@ import DeniedPage from "./pages/DeniedPage";
 import ForcePasswordChangePage from "./pages/ForcePasswordChangePage";
 import HomePage from "./pages/HomePage";
 import LeaderboardPage from "./pages/LeaderboardPage";
-import LoginPage from "./pages/LoginPage";
 import MfaPage from "./pages/MfaPage";
 import MyApplicationsPage from "./pages/MyApplicationsPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import NotificationsPage from "./pages/NotificationsPage";
-import RegisterPage from "./pages/RegisterPage";
 import SettingsPage from "./pages/SettingsPage";
 import TicketPage from "./pages/TicketPage";
 import CertificatesPage from "./pages/CertificatesPage";
@@ -44,10 +44,39 @@ function HomeRoute() {
   return session.is_administrator ? <HomePage /> : <DashboardPage />;
 }
 
+const REVEAL_STORAGE_KEY = "kiut-ctf-logo-revealed";
+
+function readRevealSeen(): boolean {
+  try {
+    return window.sessionStorage.getItem(REVEAL_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 function AppRoutes() {
   const { status, bootError, retryBoot, session } = useAuth();
   const location = useLocation();
-  if (status === "loading") return <LoadingScreen />;
+  const [revealSeen, setRevealSeen] = useState(readRevealSeen);
+  const [revealDone, setRevealDone] = useState(() => readRevealSeen());
+
+  const handleRevealDone = useCallback(() => {
+    setRevealDone(true);
+    setRevealSeen(true);
+    try {
+      window.sessionStorage.setItem(REVEAL_STORAGE_KEY, "1");
+    } catch {
+      // The reveal still works for this page view.
+    }
+  }, []);
+
+  if (!revealSeen) {
+    if (status === "loading" || !revealDone) {
+      return <LoadingScreen onDone={handleRevealDone} />;
+    }
+  } else if (status === "loading") {
+    return <LoadingScreen quick />;
+  }
   if (status === "error") return <AuthErrorScreen message={bootError ?? "Cannot check your session."} onRetry={() => void retryBoot()} />;
   if (
     status === "authenticated" &&
@@ -59,8 +88,10 @@ function AppRoutes() {
 
   return (
     <Routes>
-      <Route path="/register" element={<RegisterPage />} />
-      <Route path="/login" element={<LoginPage />} />
+      <Route element={<AuthExperience />}>
+        <Route path="/register" element={null} />
+        <Route path="/login" element={null} />
+      </Route>
       <Route path="/mfa" element={<MfaPage />} />
       <Route path="/denied" element={<DeniedPage />} />
       <Route

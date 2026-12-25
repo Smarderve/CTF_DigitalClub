@@ -4150,3 +4150,48 @@
     grid-template-columns: 1fr;
   }
 }
+
+
+/* Iconify rail tooltips: show the exact section name for collapsed icons. */
+.ctf-app.is-collapsed .ctf-app-rail,
+.ctf-app.is-collapsed .ctf-app-rail .ctf-rail-center,
+.ctf-app.is-collapsed .ctf-app-rail .ctf-rail-nav,
+.ctf-app.is-collapsed .ctf-app-rail .ctf-rail-block {
+  overflow: visible;
+}
+.ctf-app.is-collapsed .ctf-app-rail [data-tooltip] {
+  position: relative;
+}
+.ctf-app.is-collapsed .ctf-app-rail [data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%) translateX(-4px);
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease, transform 120ms ease;
+  z-index: 80;
+}
+.ctf-app.is-collapsed .ctf-app-rail [data-tooltip]:hover::after,
+.ctf-app.is-collapsed .ctf-app-rail [data-tooltip]:focus-visible::after {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+}
+.ctf-account-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ctf-account-link svg {
+  flex: none;
+}

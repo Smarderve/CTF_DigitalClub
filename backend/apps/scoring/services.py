@@ -15,6 +15,7 @@ from apps.registrations.models import Registration, RegistrationStatus
 from apps.scoring.models import ScoreAdjustment, ScoreLedger
 from apps.submissions.models import Solve
 from common.exceptions import ApiError
+from common.policy import active_account_statuses, approved_registration_statuses
 
 STRATEGY_KEY = "logarithmic_decay"
 RULE_VERSION = "ADR-006-v1"
@@ -113,8 +114,8 @@ def leaderboard(event: Event, *, public: bool = True, limit: int | None = None) 
     registrations = (
         Registration.objects.filter(
             event=event,
-            status=RegistrationStatus.APPROVED,
-            user__account_status=User.AccountStatus.ACTIVE,
+            status__in=approved_registration_statuses(),
+            user__account_status__in=active_account_statuses(),
         )
         .select_related("user", "user__university", "university")
         .order_by("id")

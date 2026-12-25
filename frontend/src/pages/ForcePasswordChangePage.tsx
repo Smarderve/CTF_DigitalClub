@@ -112,7 +112,7 @@ export default function ForcePasswordChangePage() {
         </button>
         <div className="form-foot">
           <button type="button" className="link-button" onClick={() => void handleSignOut()}>
-            Sign out
+            Log out
           </button>
         </div>
       </form>

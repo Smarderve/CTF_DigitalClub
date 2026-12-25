@@ -11,17 +11,18 @@ from apps.events.models import Event
 from apps.registrations.models import RegistrationStatus
 from apps.registrations.participant import participant_role
 from common.exceptions import ApiError
+from common.policy import account_can_participate, approved_registration_statuses, event_is_playable, registration_is_approved
 from common.permissions import RequiresAnyAdminAccess, SessionAccount, SecureAPIView, require_permission
 
 
 def _eligible(user, event=None):
     if participant_role(user) != "CHALLENGER":
         raise ApiError("FORBIDDEN", "This area is only available to challengers.", 403)
-    queryset = user.event_registrations.select_related("event").filter(status=RegistrationStatus.APPROVED)
+    queryset = user.event_registrations.select_related("event").filter(status__in=approved_registration_statuses())
     if event is not None:
         queryset = queryset.filter(event=event)
     registration = queryset.order_by("-submitted_at", "-id").first()
-    if registration is None or user.account_status != "ACTIVE":
+    if registration is None or not registration_is_approved(registration) or not account_can_participate(user):
         if event is not None:
             raise ApiError("FORBIDDEN", "Your registration must be approved for this competition before you can access challenges.", 403)
         raise ApiError("FORBIDDEN", "Your registration must be approved before you can access challenges.", 403)
@@ -51,7 +52,7 @@ class ChallengesView(SecureAPIView):
                 raise ApiError("NOT_FOUND", "Event not found.", 404)
         registration = _eligible(request.user, event=event)
         event = registration.event
-        if event.state not in (Event.State.ACTIVE, Event.State.FROZEN):
+        if not event_is_playable(event):
             return Response({"available": False, "message": "The challenges will become available when the competition begins.", "challenges": []})
         _, challenges = services.released_challenges_for_user(request.user, event=event)
         return Response(
@@ -108,7 +109,7 @@ class AttachmentDownloadView(SecureAPIView):
         attachment = ChallengeAttachment.objects.filter(pk=attachment_pk, challenge=challenge, removed_at__isnull=True).first()
         if attachment is None or not attachment.file:
             raise ApiError("NOT_FOUND", "Attachment not found.", 404)
-        if registration.event.state not in (Event.State.ACTIVE, Event.State.FROZEN):
+        if not event_is_playable(registration.event):
             raise ApiError("ATTACHMENT_UNAVAILABLE", "Attachments are only available while the event is active.", 409)
         try:
             handle = attachment.file.open("rb")

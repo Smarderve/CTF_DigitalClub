@@ -35,11 +35,11 @@ export default function MfaPage() {
         if (err instanceof ApiError) {
           setEnrollError(
             err.code === "INVALID_CHALLENGE"
-              ? "This verification session has expired. Sign in again."
+              ? "This verification session has expired. Login again."
               : err.message,
           );
         } else {
-          setEnrollError("MFA enrolment could not be started. Sign in again.");
+          setEnrollError("MFA enrolment could not be started. Login again.");
         }
       })
       .finally(() => setEnrolling(false));
@@ -121,12 +121,12 @@ export default function MfaPage() {
 
   if (!mfaChallenge) {
     return (
-      <AuthLayout title="Verification required." intro="Start again from the sign-in page to receive a fresh verification challenge.">
+      <AuthLayout title="Verification required." intro="Start again from the login page to receive a fresh verification challenge.">
         <div className="form-panel">
           <h2>No verification in progress</h2>
-          <p className="muted">Your verification challenge is kept only in memory. If you refreshed the page, sign in again.</p>
+          <p className="muted">Your verification challenge is kept only in memory. If you refreshed the page, login again.</p>
           <Link className="button" to="/login" onClick={clearMfaChallenge}>
-            Back to sign in
+            Back to login
           </Link>
         </div>
       </AuthLayout>
@@ -151,7 +151,7 @@ export default function MfaPage() {
             <div className="alert alert-error" role="alert">
               {enrollError}{" "}
               <Link to="/login" onClick={clearMfaChallenge}>
-                Sign in again
+                Login again
               </Link>
             </div>
           )}
@@ -254,7 +254,7 @@ export default function MfaPage() {
         )}
 
         <button className="button button-full" type="submit" disabled={submitting}>
-          {submitting ? "Verifying…" : "Verify and sign in"}
+                      {submitting ? "Verifying…" : "Verify and login"}
         </button>
 
         <div className="form-foot">
@@ -262,7 +262,7 @@ export default function MfaPage() {
             {useRecovery ? "Use an authenticator code instead" : "Use a recovery code instead"}
           </button>
           <Link to="/login" onClick={clearMfaChallenge}>
-            Sign in again
+            Login again
           </Link>
         </div>
       </form>

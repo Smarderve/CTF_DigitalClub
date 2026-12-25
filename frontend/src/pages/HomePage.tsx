@@ -34,7 +34,7 @@ export default function HomePage() {
       await logout();
       navigate("/login", { replace: true });
     } catch (err) {
-      setLogoutError(err instanceof ApiError ? err.message : "Sign out could not be completed.");
+      setLogoutError(err instanceof ApiError ? err.message : "Log out could not be completed.");
     } finally {
       setLoggingOut(false);
     }

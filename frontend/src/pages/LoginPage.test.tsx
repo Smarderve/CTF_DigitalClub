@@ -32,7 +32,7 @@ function fill(identifier: string, password: string) {
 describe("LoginPage validation and errors", () => {
   it("shows field-level required errors for empty inputs without calling the API", () => {
     renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Login" }));
 
     expect(screen.getByText("Enter your username or email address.")).toBeInTheDocument();
     expect(screen.getByText("Enter your password.")).toBeInTheDocument();
@@ -44,7 +44,7 @@ describe("LoginPage validation and errors", () => {
   it("identifies a malformed email address before submitting", () => {
     renderPage();
     fill("amina@", "Correct-Horse-Battery-9");
-    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Login" }));
 
     expect(screen.getByText("Enter a valid email address.")).toBeInTheDocument();
     expect(screen.queryByText("Enter your password.")).not.toBeInTheDocument();
@@ -57,7 +57,7 @@ describe("LoginPage validation and errors", () => {
     );
     renderPage();
     fill("amina@example.ac.tz", "Wrong-Password-1234");
-    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Login" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Incorrect username, email or password.");
     expect(screen.queryByText(/not registered/i)).not.toBeInTheDocument();
@@ -65,14 +65,14 @@ describe("LoginPage validation and errors", () => {
 
   it("shows a retry message instead of invalid credentials when the network fails", async () => {
     mocks.login.mockRejectedValue(
-      new ApiError(0, "NETWORK_ERROR", "Cannot reach the server. Check your connection and try again."),
+      new ApiError(0, "NETWORK_ERROR", "Unable to connect. Please try again."),
     );
     renderPage();
     fill("amina", "Correct-Horse-Battery-9");
-    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Login" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Cannot reach the server. Check your connection and try again.",
+      "Unable to connect. Please try again.",
     );
     expect(screen.queryByText(/incorrect username/i)).not.toBeInTheDocument();
   });
@@ -83,7 +83,7 @@ describe("LoginPage validation and errors", () => {
     );
     renderPage();
     fill("amina", "Correct-Horse-Battery-9");
-    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Login" }));
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent(

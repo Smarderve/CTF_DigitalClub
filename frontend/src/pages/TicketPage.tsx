@@ -3,8 +3,7 @@ import { api, ApiError } from "../api/client";
 import type { TicketEligibility, TicketItem } from "../api/types";
 import AppShell from "../components/AppShell";
 import ParticipantAvatar from "../components/ParticipantAvatar";
-import { triggerDownload } from "../certificateDesign";
-import { downloadTicketPdf } from "../ticketDesign";
+import { downloadTicketPdf, downloadTicketPng } from "../ticketDesign";
 
 export default function TicketPage() {
   const [tickets, setTickets] = useState<TicketItem[]>([]);
@@ -40,15 +39,15 @@ export default function TicketPage() {
 
   const active = tickets.find((item) => item.status === "ACTIVE" && (item.qr_svg || item.qr_png_url));
 
-  const downloadQr = async () => {
+  const downloadPng = async () => {
     if (!active) return;
     setDownloading(true);
     setDownloadError("");
     try {
-      const { blob, filename } = await api.downloadTicketQr(active.id);
-      triggerDownload(blob, filename);
+      const { blob: qrBlob } = await api.downloadTicketQr(active.id);
+      await downloadTicketPng(active, qrBlob, `ticket-${active.reference}.png`);
     } catch (err) {
-      setDownloadError(err instanceof ApiError ? err.message : "The QR code could not be downloaded.");
+      setDownloadError(err instanceof ApiError ? err.message : "The ticket PNG could not be downloaded.");
     } finally {
       setDownloading(false);
     }
@@ -169,9 +168,9 @@ export default function TicketPage() {
                 type="button"
                 className="button button-secondary ctf-ticket-download"
                 disabled={downloading || downloadingPdf}
-                onClick={() => void downloadQr()}
+                onClick={() => void downloadPng()}
               >
-                {downloading ? "Preparing QR image…" : "Download QR code"}
+                {downloading ? "Preparing QR image…" : "Download ticket PNG"}
               </button>
               <button
                 type="button"

@@ -20,20 +20,21 @@ from apps.scoring import services as scoring
 from apps.scoring.models import ScoreLedger
 from apps.submissions.models import Solve, Submission
 from common.exceptions import ApiError
+from common.policy import account_can_participate, approved_registration_statuses, event_is_playable, registration_is_approved
 
 
 def _eligible_registration(user, *, event=None, require_active_event=True):
     if user.account_category == User.AccountCategory.GUEST:
         raise ApiError("FORBIDDEN", "Guests cannot submit flags.", 403)
-    queryset = user.event_registrations.select_related("event").filter(status=RegistrationStatus.APPROVED)
+    queryset = user.event_registrations.select_related("event").filter(status__in=approved_registration_statuses())
     if event is not None:
         queryset = queryset.filter(event=event)
     registration = queryset.order_by("-submitted_at", "-id").first()
-    if registration is None or user.account_status != User.AccountStatus.ACTIVE:
+    if registration is None or not registration_is_approved(registration) or not account_can_participate(user):
         if event is not None:
             raise ApiError("FORBIDDEN", "Your registration must be approved for this competition before you can submit flags.", 403)
         raise ApiError("FORBIDDEN", "Your registration must be approved before you can submit flags.", 403)
-    if require_active_event and registration.event.state not in (Event.State.ACTIVE, Event.State.FROZEN):
+    if require_active_event and not event_is_playable(registration.event):
         raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
     return registration
 
@@ -210,6 +211,8 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
                 locked.first_blood_user = user
                 update_fields += ["first_blood_at", "first_blood_user"]
             locked.save(update_fields=update_fields)
+            bonus_points = int(getattr(event, "first_blood_bonus_points", 0) or 0)
+            bonus_awarded = bonus_points if is_first_blood and bonus_points > 0 else 0
             total_before = scoring.ledger_total(event.pk, user.pk)
             entry = ScoreLedger.objects.create(
                 event=event,
@@ -224,6 +227,27 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
                 reason="Valid flag submission",
                 unique_key=f"solve:{locked.pk}:{user.pk}",
             )
+            bonus_entry = None
+            if bonus_awarded:
+                bonus_entry = ScoreLedger.objects.create(
+                    event=event,
+                    user=user,
+                    registration=registration,
+                    challenge=locked,
+                    submission=submission,
+                    entry_type=ScoreLedger.EntryType.FIRST_BLOOD,
+                    points=bonus_awarded,
+                    score_after=total_before + points + bonus_awarded,
+                    scoring_context={
+                        "strategy_key": "first_blood",
+                        "rule_version": scoring.RULE_VERSION,
+                        "base_points": points,
+                        "first_blood_bonus_points": bonus_awarded,
+                        "solve_id": solve.pk,
+                    },
+                    reason="First blood bonus",
+                    unique_key=f"first_blood:{locked.pk}",
+                )
             audit.record(
                 actor=user,
                 action_code="submission.correct",
@@ -236,7 +260,9 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
                     "solve_id": solve.pk,
                     "points": points,
                     "first_blood": is_first_blood,
+                    "first_blood_bonus": bonus_awarded,
                     "ledger_entry_id": entry.pk,
+                    "first_blood_ledger_entry_id": bonus_entry.pk if bonus_entry else None,
                 },
             )
             return {
@@ -244,9 +270,11 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
                 "correct": True,
                 "duplicate": False,
                 "message": "Correct flag!",
-                "points_awarded": points,
+                "points_awarded": points + bonus_awarded,
+                "base_points": points,
                 "first_blood": is_first_blood,
-                "total_score": total_before + points,
+                "first_blood_bonus": bonus_awarded,
+                "total_score": total_before + points + bonus_awarded,
                 "submission_id": submission.pk,
             }
 
