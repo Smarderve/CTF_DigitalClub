@@ -55,7 +55,48 @@ class AuthenticationTests(ApiTestMixin, APITestCase):
         self.assertEqual(wrong_password.json()["error"]["code"], "INVALID_CREDENTIALS")
         self.assertEqual(unknown_email.json()["error"]["code"], "INVALID_CREDENTIALS")
         self.assertEqual(wrong_password.json()["error"]["message"], unknown_email.json()["error"]["message"])
+        self.assertEqual(wrong_password.json()["error"]["message"], "Incorrect username, email or password.")
         self.assertEqual(self.client.get("/api/v1/auth/session/").status_code, 401)
+
+    def test_login_validation_reports_missing_fields_and_malformed_email(self):
+        missing_identifier = self.api_post(
+            self.client, "/api/v1/auth/login/", {"identifier": "", "password": "Correct-Horse-Battery-9"}
+        )
+        self.assertEqual(missing_identifier.status_code, 400)
+        self.assertEqual(missing_identifier.json()["error"]["code"], "VALIDATION_ERROR")
+        self.assertEqual(
+            missing_identifier.json()["error"]["details"]["fields"]["identifier"],
+            ["Enter your username or email address."],
+        )
+
+        missing_password = self.api_post(
+            self.client, "/api/v1/auth/login/", {"identifier": "amina@example.ac.tz", "password": ""}
+        )
+        self.assertEqual(missing_password.status_code, 400)
+        self.assertEqual(
+            missing_password.json()["error"]["details"]["fields"]["password"],
+            ["Enter your password."],
+        )
+
+        malformed_email = self.api_post(
+            self.client, "/api/v1/auth/login/", {"identifier": "amina@", "password": "Correct-Horse-Battery-9"}
+        )
+        self.assertEqual(malformed_email.status_code, 400)
+        self.assertEqual(malformed_email.json()["error"]["code"], "VALIDATION_ERROR")
+        self.assertEqual(
+            malformed_email.json()["error"]["details"]["fields"]["identifier"],
+            ["Enter a valid email address."],
+        )
+
+    def test_unknown_username_and_wrong_password_share_the_same_auth_response(self):
+        unknown_username = self.login(self.client, "nobody_here", "Wrong-Password-1234")
+        wrong_password = self.login(self.client, "amina", "Wrong-Password-1234")
+        self.assertEqual(unknown_username.status_code, 401)
+        self.assertEqual(wrong_password.status_code, 401)
+        self.assertEqual(unknown_username.json()["error"]["code"], "INVALID_CREDENTIALS")
+        self.assertEqual(wrong_password.json()["error"]["code"], "INVALID_CREDENTIALS")
+        self.assertEqual(unknown_username.json()["error"]["message"], wrong_password.json()["error"]["message"])
+        self.assertNotIn("registered", unknown_username.json()["error"]["message"].lower())
 
     def test_logout_invalidates_session(self):
         self.assertEqual(self.login(self.client, "amina@example.ac.tz", "Correct-Horse-Battery-9").status_code, 200)

@@ -335,7 +335,7 @@ def authenticate_password(request, identifier: str, password: str) -> dict:
             request=request,
             outcome=AuditLog.Outcome.REFUSED,
         )
-        raise ApiError("INVALID_CREDENTIALS", "Invalid username, email or password.", 401)
+        raise ApiError("INVALID_CREDENTIALS", "Incorrect username, email or password.", 401)
 
     if not user.check_password(password):
         _record_attempt(identifier, ip, LoginAttempt.Outcome.INVALID_CREDENTIALS)
@@ -347,7 +347,7 @@ def authenticate_password(request, identifier: str, password: str) -> dict:
             request=request,
             outcome=AuditLog.Outcome.REFUSED,
         )
-        raise ApiError("INVALID_CREDENTIALS", "Invalid username, email or password.", 401)
+        raise ApiError("INVALID_CREDENTIALS", "Incorrect username, email or password.", 401)
 
     allowed_statuses = (User.AccountStatus.ACTIVE, User.AccountStatus.PENDING_VERIFICATION)
     if not user.is_active or user.account_status not in allowed_statuses:

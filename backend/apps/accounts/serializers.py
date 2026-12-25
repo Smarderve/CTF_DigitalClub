@@ -2,6 +2,7 @@ import re
 
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from rest_framework import serializers
 
 from apps.accounts import usernames
@@ -116,13 +117,31 @@ class RegisterSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
 
 
 class LoginSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
-    identifier = serializers.CharField(max_length=254)
-    password = serializers.CharField(max_length=1024, trim_whitespace=False)
+    identifier = serializers.CharField(
+        max_length=254,
+        error_messages={
+            "required": "Enter your username or email address.",
+            "blank": "Enter your username or email address.",
+        },
+    )
+    password = serializers.CharField(
+        max_length=1024,
+        trim_whitespace=False,
+        error_messages={
+            "required": "Enter your password.",
+            "blank": "Enter your password.",
+        },
+    )
 
     def validate_identifier(self, value):
         cleaned = (value or "").strip()
         if not cleaned:
             raise serializers.ValidationError("Enter your username or email address.")
+        if "@" in cleaned:
+            try:
+                validate_email(cleaned)
+            except DjangoValidationError:
+                raise serializers.ValidationError("Enter a valid email address.")
         return cleaned.lower()
 
 

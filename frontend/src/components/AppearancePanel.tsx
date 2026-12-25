@@ -28,39 +28,74 @@ function RefreshIcon() {
 }
 
 function ThemePreview({ tokens }: { tokens: ThemePreviewTokens }) {
-  const navStyle = {
-    backgroundColor: tokens.nav,
-    border: `1px solid ${tokens.border}`,
-  };
   return (
     <span
       className="ctf-theme-preview"
       style={{ backgroundColor: tokens.page, borderColor: tokens.border }}
       aria-hidden="true"
     >
-      <span className="ctf-theme-preview-rail" style={navStyle}>
-        <span className="ctf-theme-preview-logo" style={{ backgroundColor: tokens.accent }} />
-        <span className="ctf-theme-preview-nav" style={{ backgroundColor: tokens.accent }} />
+      <span
+        className="ctf-theme-preview-rail"
+        style={{ backgroundColor: tokens.sidebar, borderColor: tokens.border }}
+      >
+        <span
+          className="ctf-theme-preview-logo"
+          style={{
+            background: `linear-gradient(135deg, ${tokens.brandGreen} 0 50%, ${tokens.brandBlue} 50% 100%)`,
+          }}
+        />
+        <span
+          className="ctf-theme-preview-nav is-active"
+          style={{ backgroundColor: tokens.activeBg, borderLeftColor: tokens.brandGreen }}
+        />
         <span className="ctf-theme-preview-nav is-muted" style={{ backgroundColor: tokens.muted }} />
         <span className="ctf-theme-preview-nav is-muted" style={{ backgroundColor: tokens.muted }} />
-        <span className="ctf-theme-preview-nav is-bottom" style={{ backgroundColor: tokens.muted }} />
+        <span className="ctf-theme-preview-nav is-blue" style={{ backgroundColor: tokens.brandBlue }} />
       </span>
       <span className="ctf-theme-preview-column">
-        <span className="ctf-theme-preview-topbar" style={navStyle}>
-          <span className="ctf-theme-preview-dot" style={{ backgroundColor: tokens.accent }} />
+        <span
+          className="ctf-theme-preview-topbar"
+          style={{ backgroundColor: tokens.header, borderColor: tokens.border }}
+        >
+          <span className="ctf-theme-preview-dot" style={{ backgroundColor: tokens.brandBlue }} />
           <span className="ctf-theme-preview-title" style={{ backgroundColor: tokens.text }} />
-          <span className="ctf-theme-preview-avatar" style={{ backgroundColor: tokens.accent }} />
+          <span
+            className="ctf-theme-preview-avatar"
+            style={{
+              background: `linear-gradient(135deg, ${tokens.brandGreen} 0 50%, ${tokens.brandBlue} 50% 100%)`,
+            }}
+          />
         </span>
         <span
           className="ctf-theme-preview-content"
           style={{ backgroundColor: tokens.surface, borderColor: tokens.border }}
         >
-          <span className="ctf-theme-preview-heading" style={{ backgroundColor: tokens.contentText }} />
-          <span className="ctf-theme-preview-line" style={{ backgroundColor: tokens.contentMuted }} />
-          <span className="ctf-theme-preview-line is-short" style={{ backgroundColor: tokens.contentMuted }} />
+          <span className="ctf-theme-preview-heading" style={{ backgroundColor: tokens.text }} />
+          <span className="ctf-theme-preview-line" style={{ backgroundColor: tokens.muted }} />
+          <span className="ctf-theme-preview-line is-short" style={{ backgroundColor: tokens.muted }} />
+          <span className="ctf-theme-preview-fields">
+            <span
+              className="ctf-theme-preview-input"
+              style={{ backgroundColor: tokens.input, borderColor: tokens.lineStrong }}
+            />
+            <span
+              className="ctf-theme-preview-elevated"
+              style={{ backgroundColor: tokens.elevated, borderColor: tokens.border }}
+            />
+          </span>
           <span className="ctf-theme-preview-actions">
-            <span className="ctf-theme-preview-button" style={{ backgroundColor: tokens.accent, color: tokens.accentFg }} />
-            <span className="ctf-theme-preview-button is-secondary" style={{ borderColor: tokens.border }} />
+            <span
+              className="ctf-theme-preview-button"
+              style={{ backgroundColor: tokens.primary, color: tokens.primaryText }}
+            />
+            <span
+              className="ctf-theme-preview-button is-secondary"
+              style={{
+                backgroundColor: tokens.secondary,
+                borderColor: tokens.brandBlue,
+                color: tokens.secondaryText,
+              }}
+            />
           </span>
         </span>
       </span>
@@ -84,9 +119,52 @@ const CONTRAST_OPTIONS: Array<{ id: ContrastPreference; label: string; detail: s
   { id: "high", label: "High contrast", detail: "Stronger text and borders." },
 ];
 
+const LIGHT_THEMES = THEMES.filter((theme) => theme.scheme === "light");
+const DARK_THEMES = THEMES.filter((theme) => theme.scheme === "dark");
+
 export default function AppearancePanel() {
   const { preferences, setTheme, setAccent, update, reset } = usePreferences();
   const selectedAccent = ACCENTS.find((entry) => entry.id === preferences.accent) ?? ACCENTS[0];
+
+  const themeGroup = (
+    title: string,
+    description: string,
+    options: typeof THEMES,
+    groupName: string,
+  ) => (
+    <div className="ctf-theme-group">
+      <div className="ctf-theme-group-head">
+        <h3>{title}</h3>
+        <p>{description}</p>
+      </div>
+      <div className="ctf-theme-grid" role="radiogroup" aria-label={groupName}>
+        {options.map((theme) => {
+          const active = preferences.theme === theme.id;
+          return (
+            <button
+              key={theme.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              className={`ctf-theme-option${active ? " is-selected" : ""}`}
+              onClick={() => setTheme(theme.id)}
+            >
+              <ThemePreview tokens={theme.preview} />
+              <span className="ctf-theme-option-label">
+                <span>{theme.label}</span>
+                {active && (
+                  <span className="ctf-theme-check">
+                    <CheckIcon />
+                  </span>
+                )}
+              </span>
+              <span className="ctf-theme-option-detail">{theme.detail}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   return (
     <div className="ctf-appearance">
@@ -100,40 +178,17 @@ export default function AppearancePanel() {
         </div>
         <div className="ctf-card-body">
           <div className="ctf-settings-eyebrow">
-            <span>Approved three-colour palettes</span>
+            <span>Three light themes · Three black-based dark themes · Official brand accents</span>
             <span aria-hidden="true" />
           </div>
-          <div className="ctf-theme-grid" role="radiogroup" aria-label="Colour themes">
-            {THEMES.map((theme) => {
-              const active = preferences.theme === theme.id;
-              return (
-                <button
-                  key={theme.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  className={`ctf-theme-option${active ? " is-selected" : ""}`}
-                  onClick={() => setTheme(theme.id)}
-                >
-                  <ThemePreview tokens={theme.preview} />
-                  <span className="ctf-theme-option-label">
-                    <span>{theme.label}</span>
-                    {active && (
-                      <span className="ctf-theme-check">
-                        <CheckIcon />
-                      </span>
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          {themeGroup("Light themes", "Three white-based interfaces with different neutral surfaces.", LIGHT_THEMES, "Light themes")}
+          {themeGroup("Dark themes", "Three genuinely black-based interfaces with clear elevation.", DARK_THEMES, "Dark themes")}
         </div>
       </section>
 
       <section className="ctf-card" aria-labelledby="appearance-accent-title">
         <div className="ctf-card-head">
-          <h2 id="appearance-accent-title">Accent colour</h2>
+          <h2 id="appearance-accent-title">Action accent</h2>
           <span className="ctf-accent-current">
             <span
               className="ctf-accent-swatch"
@@ -146,7 +201,10 @@ export default function AppearancePanel() {
           </span>
         </div>
         <div className="ctf-card-body">
-          <div className="ctf-accent-grid" role="radiogroup" aria-label="Accent colour">
+          <p className="ctf-muted ctf-accent-note">
+            KIUT Green and Digital Club Blue stay in every theme. This setting only changes the main action colour.
+          </p>
+          <div className="ctf-accent-grid" role="radiogroup" aria-label="Action accent">
             {ACCENTS.map((accent) => {
               const active = preferences.accent === accent.id;
               return (

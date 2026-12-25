@@ -34,7 +34,7 @@ h3 {
 .site-header {
   padding: 0;
   border-bottom: 1px solid rgb(var(--line));
-  background: rgb(var(--surface));
+  background: rgb(var(--header-surface));
 }
 
 .site-header-inner {
@@ -312,7 +312,7 @@ h3 {
 
 /* Auth */
 .dc-auth-shell,
-html[data-theme="night"] .dc-auth-shell {
+html[data-legacy-theme="night"] .dc-auth-shell {
   background: rgb(var(--surface-2));
 }
 
@@ -370,6 +370,7 @@ input,
 select,
 textarea {
   border-radius: 6px;
+  background: rgb(var(--input-surface));
 }
 
 .wizard-steps {
@@ -402,7 +403,7 @@ textarea {
 
 .wizard-steps li.active .step-number {
   background: rgb(var(--brand-green));
-  color: #fff;
+  color: rgb(var(--accent-ink));
 }
 
 .suggestion-chip {

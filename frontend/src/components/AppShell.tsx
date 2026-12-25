@@ -394,7 +394,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             <div className="ctf-account-wrap" ref={accountRef}>
               <button
                 type="button"
-                className="ctf-rail-block ctf-topbar-round ctf-account-trigger"
+                className="ctf-account-trigger"
                 aria-label="Profile menu"
                 title="Profile menu"
                 aria-haspopup="menu"

@@ -1,10 +1,20 @@
 import { useSyncExternalStore } from "react";
 
-export type Theme = "clean" | "fresh" | "ocean";
+export type Theme =
+  | "pure-white"
+  | "soft-white"
+  | "cool-white"
+  | "true-black"
+  | "charcoal-black"
+  | "deep-black";
+export type ThemeScheme = "light" | "dark";
 export type Accent = "default" | "green" | "blue";
 export type TextScale = "compact" | "default" | "large";
 export type MotionPreference = "system" | "reduced";
 export type ContrastPreference = "normal" | "high";
+
+export const BRAND_GREEN = "#06AC6A";
+export const BRAND_BLUE = "#13A9E3";
 
 export interface Preferences {
   theme: Theme;
@@ -16,76 +26,194 @@ export interface Preferences {
 
 export interface ThemePreviewTokens {
   page: string;
+  sidebar: string;
+  header: string;
   surface: string;
-  nav: string;
+  elevated: string;
+  input: string;
   border: string;
+  lineStrong: string;
   text: string;
   muted: string;
-  contentText: string;
-  contentMuted: string;
-  accent: string;
-  accentFg: string;
+  brandGreen: string;
+  brandBlue: string;
+  activeBg: string;
+  activeText: string;
+  primary: string;
+  primaryText: string;
+  secondary: string;
+  secondaryText: string;
 }
 
 export const THEMES: Array<{
   id: Theme;
   label: string;
+  scheme: ThemeScheme;
+  detail: string;
   preview: ThemePreviewTokens;
 }> = [
   {
-    id: "clean",
-    label: "Digital Club",
+    id: "pure-white",
+    label: "Pure White",
+    scheme: "light",
+    detail: "White canvas and white cards with fine neutral borders",
     preview: {
       page: "#FFFFFF",
+      sidebar: "#FFFFFF",
+      header: "#FFFFFF",
       surface: "#FFFFFF",
-      nav: "#F5FBFF",
-      border: "#13A9E3",
-      text: "#06AC6A",
-      muted: "#13A9E3",
-      contentText: "#0C141C",
-      contentMuted: "#6E7B87",
-      accent: "#06AC6A",
-      accentFg: "#FFFFFF",
+      elevated: "#FFFFFF",
+      input: "#FFFFFF",
+      border: "#DCE2E7",
+      lineStrong: "#BCC7D0",
+      text: "#081018",
+      muted: "#56636F",
+      brandGreen: BRAND_GREEN,
+      brandBlue: BRAND_BLUE,
+      activeBg: "#E8F7F0",
+      activeText: "#047A4A",
+      primary: BRAND_GREEN,
+      primaryText: "#041811",
+      secondary: "#FFFFFF",
+      secondaryText: "#1A2A36",
     },
   },
   {
-    id: "fresh",
-    label: "Green Field",
+    id: "soft-white",
+    label: "Soft White",
+    scheme: "light",
+    detail: "Soft neutral canvas with brighter raised white surfaces",
     preview: {
-      page: "#EBFAF4",
+      page: "#F2F4F5",
+      sidebar: "#FAFBFC",
+      header: "#FFFFFF",
       surface: "#FFFFFF",
-      nav: "#EBF8FD",
-      border: "#A8E2F7",
-      text: "#047A4A",
-      muted: "#13A9E3",
-      contentText: "#0C141C",
-      contentMuted: "#6E7B87",
-      accent: "#06AC6A",
-      accentFg: "#FFFFFF",
+      elevated: "#FFFFFF",
+      input: "#FFFFFF",
+      border: "#D6DDE3",
+      lineStrong: "#B4C0C9",
+      text: "#081018",
+      muted: "#52606B",
+      brandGreen: BRAND_GREEN,
+      brandBlue: BRAND_BLUE,
+      activeBg: "#DCF3E8",
+      activeText: "#047A4A",
+      primary: BRAND_GREEN,
+      primaryText: "#041811",
+      secondary: "#FFFFFF",
+      secondaryText: "#1A2A36",
     },
   },
   {
-    id: "ocean",
-    label: "Digital Blue",
+    id: "cool-white",
+    label: "Cool White",
+    scheme: "light",
+    detail: "Cool-tinted white canvas with bright white content",
     preview: {
-      page: "#ECF7FD",
+      page: "#ECF4FA",
+      sidebar: "#F7FBFE",
+      header: "#FAFDFF",
       surface: "#FFFFFF",
-      nav: "#13A9E3",
-      border: "#13A9E3",
+      elevated: "#FFFFFF",
+      input: "#F8FCFF",
+      border: "#D0E0EC",
+      lineStrong: "#A9C2D5",
+      text: "#071824",
+      muted: "#4C6374",
+      brandGreen: BRAND_GREEN,
+      brandBlue: BRAND_BLUE,
+      activeBg: "#E0F5EC",
+      activeText: "#047A4A",
+      primary: BRAND_GREEN,
+      primaryText: "#041811",
+      secondary: "#FFFFFF",
+      secondaryText: "#122B3A",
+    },
+  },
+  {
+    id: "true-black",
+    label: "True Black",
+    scheme: "dark",
+    detail: "Pure black canvas with visible deep-black elevation",
+    preview: {
+      page: "#000000",
+      sidebar: "#080808",
+      header: "#0E0E0E",
+      surface: "#0C0C0C",
+      elevated: "#181818",
+      input: "#080808",
+      border: "#2E2E2E",
+      lineStrong: "#4A4A4A",
       text: "#FFFFFF",
-      muted: "#D9F3FD",
-      contentText: "#08658E",
-      contentMuted: "#6E7B87",
-      accent: "#FFFFFF",
-      accentFg: "#13A9E3",
+      muted: "#B3B3B3",
+      brandGreen: BRAND_GREEN,
+      brandBlue: BRAND_BLUE,
+      activeBg: "#0F3A2A",
+      activeText: "#7EDDB0",
+      primary: BRAND_GREEN,
+      primaryText: "#041811",
+      secondary: "#181818",
+      secondaryText: "#F2F2F2",
+    },
+  },
+  {
+    id: "charcoal-black",
+    label: "Charcoal Black",
+    scheme: "dark",
+    detail: "Deep charcoal base with clearly separated elevated surfaces",
+    preview: {
+      page: "#101010",
+      sidebar: "#161616",
+      header: "#1B1B1B",
+      surface: "#181818",
+      elevated: "#262626",
+      input: "#141414",
+      border: "#383838",
+      lineStrong: "#5A5A5A",
+      text: "#F7F7F7",
+      muted: "#C2C2C2",
+      brandGreen: BRAND_GREEN,
+      brandBlue: BRAND_BLUE,
+      activeBg: "#143A2A",
+      activeText: "#82DCB7",
+      primary: BRAND_GREEN,
+      primaryText: "#041811",
+      secondary: "#242424",
+      secondaryText: "#F4F4F4",
+    },
+  },
+  {
+    id: "deep-black",
+    label: "Deep Black",
+    scheme: "dark",
+    detail: "Very dark black with a subtle green undertone",
+    preview: {
+      page: "#040A07",
+      sidebar: "#070E0B",
+      header: "#0D1A14",
+      surface: "#0A140F",
+      elevated: "#16261D",
+      input: "#08110C",
+      border: "#24382C",
+      lineStrong: "#3E5A48",
+      text: "#F4F8F5",
+      muted: "#A9BFB2",
+      brandGreen: BRAND_GREEN,
+      brandBlue: BRAND_BLUE,
+      activeBg: "#103826",
+      activeText: "#7EDDB0",
+      primary: BRAND_GREEN,
+      primaryText: "#041811",
+      secondary: "#13241B",
+      secondaryText: "#EFF6F1",
     },
   },
 ];
 
 export const ACCENTS: Array<{ id: Accent; label: string; hex: string | null }> = [
   { id: "default", label: "Theme default", hex: null },
-  { id: "green", label: "KIUT Green", hex: "#06AC6A" },
-  { id: "blue", label: "Digital Club Blue", hex: "#13A9E3" },
+  { id: "green", label: "KIUT Green", hex: BRAND_GREEN },
+  { id: "blue", label: "Digital Club Blue", hex: BRAND_BLUE },
 ];
 
 export const TEXT_SCALE: Record<TextScale, string> = {
@@ -95,7 +223,7 @@ export const TEXT_SCALE: Record<TextScale, string> = {
 };
 
 export const DEFAULT_PREFERENCES: Preferences = {
-  theme: "fresh",
+  theme: "pure-white",
   accent: "default",
   textScale: "default",
   motion: "system",
@@ -104,10 +232,20 @@ export const DEFAULT_PREFERENCES: Preferences = {
 
 const STORAGE_KEY = "kiut-preferences-v1";
 const LEGACY_THEME_KEY = "kiut-ctf-theme";
+const legacyThemeIds: Record<string, Theme> = {
+  clean: "pure-white",
+  fresh: "soft-white",
+  ocean: "cool-white",
+  night: "true-black",
+};
 const listeners = new Set<() => void>();
 
-function isTheme(value: unknown): value is Theme {
-  return value === "clean" || value === "fresh" || value === "ocean";
+function normalizeTheme(value: unknown): Theme {
+  if (typeof value === "string") {
+    if (THEMES.some((theme) => theme.id === value)) return value as Theme;
+    if (value in legacyThemeIds) return legacyThemeIds[value];
+  }
+  return DEFAULT_PREFERENCES.theme;
 }
 
 function isAccent(value: unknown): value is Accent {
@@ -116,7 +254,7 @@ function isAccent(value: unknown): value is Accent {
 
 function normalizePreferences(input: Partial<Preferences> | null | undefined): Preferences {
   return {
-    theme: isTheme(input?.theme) ? input.theme : DEFAULT_PREFERENCES.theme,
+    theme: normalizeTheme(input?.theme),
     accent: isAccent(input?.accent) ? input.accent : DEFAULT_PREFERENCES.accent,
     textScale:
       input?.textScale === "compact" || input?.textScale === "large"
@@ -136,8 +274,7 @@ function readPreferences(): Preferences {
     if (legacy) {
       const migrated: Preferences = {
         ...DEFAULT_PREFERENCES,
-        // The previous two-theme setting is mapped into the three approved themes.
-        theme: legacy === "night" ? "ocean" : "clean",
+        theme: normalizeTheme(legacy),
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
       return migrated;
@@ -154,28 +291,19 @@ function applyAccent(accent: Accent) {
   const props = [
     "--accent",
     "--accent-hover",
-    "--brand-green",
-    "--brand-green-hover",
-    "--brand-green-soft",
-    "--green-ink",
+    "--accent-ink",
     "--focus-ring",
   ];
   for (const name of props) root.style.removeProperty(name);
   if (accent === "green") {
     root.style.setProperty("--accent", "6 172 106");
     root.style.setProperty("--accent-hover", "5 152 94");
-    root.style.setProperty("--brand-green", "6 172 106");
-    root.style.setProperty("--brand-green-hover", "5 152 94");
-    root.style.setProperty("--brand-green-soft", "232 247 240");
-    root.style.setProperty("--green-ink", "4 122 74");
+    root.style.setProperty("--accent-ink", "4 24 17");
     root.style.setProperty("--focus-ring", "6 172 106");
   } else if (accent === "blue") {
     root.style.setProperty("--accent", "19 169 227");
     root.style.setProperty("--accent-hover", "13 141 190");
-    root.style.setProperty("--brand-green", "19 169 227");
-    root.style.setProperty("--brand-green-hover", "13 141 190");
-    root.style.setProperty("--brand-green-soft", "232 246 253");
-    root.style.setProperty("--green-ink", "8 101 142");
+    root.style.setProperty("--accent-ink", "4 26 36");
     root.style.setProperty("--focus-ring", "19 169 227");
   }
 }
@@ -183,11 +311,13 @@ function applyAccent(accent: Accent) {
 export function applyPreferences(preferences: Preferences) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  root.dataset.theme = preferences.theme;
+  const theme = THEMES.find((entry) => entry.id === preferences.theme) ?? THEMES[0];
+  root.dataset.theme = theme.id;
+  root.dataset.themeScheme = theme.scheme;
   root.dataset.contrast = preferences.contrast;
   root.dataset.motion = preferences.motion;
   root.style.fontSize = TEXT_SCALE[preferences.textScale];
-  root.style.colorScheme = "light";
+  root.style.colorScheme = theme.scheme;
   applyAccent(preferences.accent);
 }
 

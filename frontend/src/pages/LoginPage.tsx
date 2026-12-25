@@ -1,8 +1,29 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ApiError } from "../api/client";
+import { ApiError, fieldErrors } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { AuthLayout } from "../components/Layout";
+
+const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type LoginFieldErrors = {
+  identifier?: string;
+  password?: string;
+};
+
+function validateLogin(identifierValue: string, passwordValue: string): LoginFieldErrors {
+  const errors: LoginFieldErrors = {};
+  const identifier = identifierValue.trim();
+  if (!identifier) {
+    errors.identifier = "Enter your username or email address.";
+  } else if (identifier.includes("@") && !EMAIL_FORMAT.test(identifier)) {
+    errors.identifier = "Enter a valid email address.";
+  }
+  if (!passwordValue) {
+    errors.password = "Enter your password.";
+  }
+  return errors;
+}
 
 function EyeIcon() {
   return (
@@ -41,13 +62,18 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<LoginFieldErrors>({});
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
+    const nextErrors = validateLogin(identifier, password);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
     setSubmitting(true);
     try {
-      const result = await login(identifier, password);
+      const result = await login(identifier.trim(), password);
       if (result.mfaRequired) {
         navigate("/mfa", { replace: true });
       } else {
@@ -55,15 +81,34 @@ export default function LoginPage() {
       }
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.code === "CSRF_FAILED") {
-          setError("Your security token expired. Submit the form again.");
+        if (err.status === 0 || err.code === "NETWORK_ERROR") {
+          setError("Cannot reach the server. Check your connection and try again.");
+        } else if (err.status >= 500 || err.code === "SERVICE_UNAVAILABLE") {
+          setError("The service is temporarily unavailable. Wait a moment and try again.");
+        } else if (err.code === "VALIDATION_ERROR") {
+          const fields = fieldErrors(err);
+          const nextFieldErrors: LoginFieldErrors = {};
+          const identifierMessage = fields.identifier?.[0];
+          const passwordMessage = fields.password?.[0];
+          if (identifierMessage) nextFieldErrors.identifier = identifierMessage;
+          if (passwordMessage) nextFieldErrors.password = passwordMessage;
+          setErrors(nextFieldErrors);
+          if (!identifierMessage && !passwordMessage) {
+            setError("Check your sign-in details and try again.");
+          }
+        } else if (err.code === "INVALID_CREDENTIALS") {
+          setError("Incorrect username, email or password.");
         } else if (err.code === "RATE_LIMITED") {
           setError("Too many failed attempts. Wait a few minutes before trying again.");
+        } else if (err.code === "CSRF_FAILED") {
+          setError("Your security token expired. Submit the form again.");
+        } else if (err.code === "ACCOUNT_INACTIVE") {
+          setError("This account is not active. Contact the organisers.");
         } else {
-          setError(err.message);
+          setError("Sign in could not be completed. Try again.");
         }
       } else {
-        setError("Sign in could not be completed. Try again.");
+        setError("Cannot reach the server. Check your connection and try again.");
       }
     } finally {
       setSubmitting(false);
@@ -78,11 +123,6 @@ export default function LoginPage() {
             {incoming.notice}
           </div>
         )}
-        {error && (
-          <div className="alert alert-error" role="alert">
-            {error}
-          </div>
-        )}
 
         <div className="ctf-field">
           <label htmlFor="login_identifier">Email or username</label>
@@ -95,9 +135,20 @@ export default function LoginPage() {
             spellCheck={false}
             placeholder="name@example.com or username"
             required
+            aria-invalid={Boolean(errors.identifier)}
+            aria-describedby={errors.identifier ? "login_identifier_error" : undefined}
             value={identifier}
-            onChange={(e) => setIdentifier(e.target.value)}
+            onChange={(e) => {
+              setIdentifier(e.target.value);
+              if (errors.identifier) setErrors((current) => ({ ...current, identifier: undefined }));
+              if (error) setError(null);
+            }}
           />
+          {errors.identifier && (
+            <p className="field-error" id="login_identifier_error" role="alert">
+              {errors.identifier}
+            </p>
+          )}
         </div>
 
         <div className="ctf-field">
@@ -109,8 +160,14 @@ export default function LoginPage() {
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               required
+              aria-invalid={Boolean(errors.password)}
+              aria-describedby={errors.password ? "login_password_error" : undefined}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (errors.password) setErrors((current) => ({ ...current, password: undefined }));
+                if (error) setError(null);
+              }}
             />
             <button
               type="button"
@@ -122,7 +179,18 @@ export default function LoginPage() {
               {showPassword ? <EyeOffIcon /> : <EyeIcon />}
             </button>
           </div>
+          {errors.password && (
+            <p className="field-error" id="login_password_error" role="alert">
+              {errors.password}
+            </p>
+          )}
         </div>
+
+        {error && (
+          <div className="alert alert-error ctf-login-error" role="alert">
+            {error}
+          </div>
+        )}
 
         <button className="ctf-submit ctf-submit-full" type="submit" disabled={submitting}>
           {submitting ? "Signing in…" : "Sign in"}

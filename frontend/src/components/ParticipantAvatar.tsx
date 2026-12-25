@@ -32,12 +32,17 @@ export default function ParticipantAvatar({
   if (src && !failed) {
     return (
       <span className={classes}>
-        <img src={src} alt={alt ?? ""} onError={() => setFailed(true)} />
+        <img src={src} alt={alt ?? ""} decoding="async" onError={() => setFailed(true)} />
       </span>
     );
   }
   return (
-    <span className={classes} aria-hidden={alt ? undefined : true}>
+    <span
+      className={classes}
+      role={alt ? "img" : undefined}
+      aria-label={alt || undefined}
+      aria-hidden={alt ? undefined : true}
+    >
       {initials(name || "Account")}
     </span>
   );
