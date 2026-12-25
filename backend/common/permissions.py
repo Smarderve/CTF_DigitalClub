@@ -67,6 +67,15 @@ class SessionAccount(permissions.BasePermission):
         return True
 
 
+def _require_password_changed(user) -> None:
+    if getattr(user, "must_change_password", False):
+        raise ApiError(
+            "PASSWORD_CHANGE_REQUIRED",
+            "Change your temporary password before continuing.",
+            403,
+        )
+
+
 class RequiresPermission(permissions.BasePermission):
     """Checks one permission code and requires MFA for administrator sessions."""
 
@@ -78,6 +87,7 @@ class RequiresPermission(permissions.BasePermission):
             raise ApiError("NOT_AUTHENTICATED", "Authentication is required.", 401)
         if not user.is_active or user.account_status != "ACTIVE":
             raise ApiError("ACCOUNT_INACTIVE", "This account is not active.", 403)
+        _require_password_changed(user)
         code = getattr(view, "required_permission", None) or self.permission_code
         if not code or not user.has_permission(code):
             raise ApiError("FORBIDDEN", "You do not have permission to perform this action.", 403)
@@ -97,6 +107,7 @@ class RequiresAnyPermission(permissions.BasePermission):
             raise ApiError("NOT_AUTHENTICATED", "Authentication is required.", 401)
         if not user.is_active or user.account_status != "ACTIVE":
             raise ApiError("ACCOUNT_INACTIVE", "This account is not active.", 403)
+        _require_password_changed(user)
         codes = getattr(view, "required_permissions", None) or self.permission_codes
         if not any(user.has_permission(code) for code in codes):
             raise ApiError("FORBIDDEN", "You do not have permission to perform this action.", 403)
@@ -116,6 +127,7 @@ class RequiresAnyAdminAccess(permissions.BasePermission):
             raise ApiError("ACCOUNT_INACTIVE", "This account is not active.", 403)
         if not user.is_administrator:
             raise ApiError("FORBIDDEN", "Administrator access is required.", 403)
+        _require_password_changed(user)
         if not request.session.get("mfa_verified"):
             raise ApiError("MFA_REQUIRED", "Multi-factor authentication is required for administrative access.", 403)
         return True

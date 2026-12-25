@@ -16,7 +16,7 @@ export function BrandMark() {
         className="brand-logo"
       />
       <span className="brand-divider" aria-hidden="true" />
-      <span className="brand-product">Cyber CTF</span>
+      <span className="brand-product">Cyber Competition</span>
     </span>
   );
 }
@@ -221,116 +221,102 @@ export function AuthLayout({
 }) {
   return (
     <div className="ctf-auth">
-      <aside className="ctf-auth-brand" aria-label="KIUT Digital Club Cyber Competition">
+      <aside className="ctf-auth-brand" aria-label="KIUT Cyber Competition">
         <svg
-          className="ctf-auth-composition"
-          viewBox="0 0 640 900"
+          className="ctf-auth-circuit"
+          viewBox="0 0 720 980"
           preserveAspectRatio="xMidYMid slice"
           aria-hidden="true"
         >
           <defs>
-            <linearGradient id="ctfAuthLine" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#ffffff" stopOpacity="0.72" />
-              <stop offset="0.55" stopColor="#d8fff0" stopOpacity="0.3" />
-              <stop offset="1" stopColor="#b8efff" stopOpacity="0.6" />
-            </linearGradient>
-            <radialGradient id="ctfAuthGlow" cx="0.5" cy="0.5" r="0.5">
-              <stop offset="0" stopColor="#ffffff" stopOpacity="0.16" />
+            <pattern id="ctfAuthGrid" width="40" height="40" patternUnits="userSpaceOnUse">
+              <path d="M40 0H0V40" fill="none" stroke="#13A9E3" strokeOpacity="0.11" strokeWidth="1" />
+            </pattern>
+            <radialGradient id="ctfAuthGridFade" cx="0.7" cy="0.4" r="0.75">
+              <stop offset="0" stopColor="#ffffff" stopOpacity="0.9" />
+              <stop offset="0.55" stopColor="#ffffff" stopOpacity="0.5" />
               <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
             </radialGradient>
-            <pattern id="ctfAuthDots" width="34" height="34" patternUnits="userSpaceOnUse">
-              <circle cx="2" cy="2" r="1.2" fill="#ffffff" fillOpacity="0.35" />
-            </pattern>
-            <linearGradient id="ctfAuthArc" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#ffffff" stopOpacity="0.55" />
-              <stop offset="1" stopColor="#b8efff" stopOpacity="0" />
-            </linearGradient>
+            <mask id="ctfAuthGridMask">
+              <rect width="720" height="980" fill="url(#ctfAuthGridFade)" />
+            </mask>
           </defs>
-          <rect width="640" height="900" fill="url(#ctfAuthDots)" opacity="0.5" />
-          <circle cx="470" cy="260" r="250" fill="url(#ctfAuthGlow)" />
-          <g fill="none" stroke="url(#ctfAuthArc)" strokeWidth="1.2">
-            <circle cx="452" cy="286" r="196" opacity="0.55" />
-            <circle cx="452" cy="286" r="232" opacity="0.32" strokeDasharray="2 9" />
-            <path d="M-30 466 C128 408 214 492 342 430 S540 356 670 408" opacity="0.4" />
+          <rect width="720" height="980" fill="url(#ctfAuthGrid)" mask="url(#ctfAuthGridMask)" />
+
+          {/* Structured circuit module and its five trace branches. */}
+          <g fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M388 220H476L520 264V320" stroke="#06AC6A" strokeOpacity="0.82" />
+            <path d="M580 320V264L612 232H648" stroke="#13A9E3" strokeOpacity="0.78" />
+            <path d="M500 356H452L420 388V444H356" stroke="#13A9E3" strokeOpacity="0.58" />
+            <path d="M604 388H628V650L596 682H512" stroke="#06AC6A" strokeOpacity="0.84" />
+            <path d="M552 424V480L520 512H416" stroke="#13A9E3" strokeOpacity="0.72" />
           </g>
-          <g fill="none" stroke="url(#ctfAuthLine)" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M-40 628 C120 540 180 660 320 566 S520 474 700 544" />
-            <path d="M-20 734 C140 652 220 764 360 664 S540 584 680 654" opacity="0.65" />
-            <path d="M76 -30 C126 180 42 312 152 470 S224 704 142 940" opacity="0.6" />
-            <path d="M438 -20 C396 190 524 302 474 472 S426 724 522 940" opacity="0.55" />
-            <polyline points="72,424 152,374 232,424 312,374 392,424" opacity="0.75" />
-            <polyline points="126,188 206,138 286,188 366,138" opacity="0.55" />
-            <path d="M54 782 h92 v-72 h82 v-56 h96" opacity="0.7" />
-            <path d="M342 194 h70 v62 h88 v-48 h78" opacity="0.55" />
-            <path d="M494 700 l64 36 v72 l-64 36 -64 -36 v-72 z" opacity="0.45" />
-            <path d="M494 736 l34 20 v40 l-34 20 -34 -20 v-40 z" opacity="0.35" />
-            <path d="M100 560 l30 -18 30 18 v36 l-30 18 -30 -18 z" opacity="0.4" />
-            <path d="M18 610 h64 v-34 h46" opacity="0.42" />
-            <path d="M420 318 h52 v-44 h74 v26 h52" opacity="0.4" />
-            <path d="M292 786 v-42 h58 v-38" opacity="0.38" />
-            <path d="M560 708 l36 21 v42" opacity="0.32" />
+
+          <rect x="500" y="320" width="104" height="104" rx="14" fill="#13A9E3" fillOpacity="0.06" stroke="#13A9E3" strokeOpacity="0.78" strokeWidth="1.5" />
+          <rect x="524" y="344" width="56" height="56" rx="8" fill="#06AC6A" fillOpacity="0.05" stroke="#06AC6A" strokeOpacity="0.9" strokeWidth="1.5" />
+          <circle cx="552" cy="372" r="15" fill="none" stroke="#06AC6A" strokeOpacity="0.42" strokeWidth="1.5" />
+          <circle cx="552" cy="372" r="5.5" fill="#06AC6A" />
+
+          <g fill="#041b17" strokeWidth="1.5">
+            <circle cx="388" cy="220" r="5" stroke="#06AC6A" />
+            <circle cx="648" cy="232" r="5" stroke="#13A9E3" />
+            <circle cx="356" cy="444" r="5" stroke="#13A9E3" />
+            <circle cx="512" cy="682" r="5" stroke="#06AC6A" />
+            <circle cx="416" cy="512" r="5" stroke="#13A9E3" />
           </g>
-          <g fill="none" stroke="#ffffff" strokeWidth="1" opacity="0.38">
-            <path d="M18 842 h96 M18 854 h58 M18 830 h34" />
-            <path d="M574 134 v42 M590 134 v24 M558 134 v16" />
-            <path d="M32 52 l14 8 l-14 8 l-14 -8 z" />
+          <g fill="#eafff7">
+            <circle cx="388" cy="220" r="1.8" />
+            <circle cx="648" cy="232" r="1.8" />
+            <circle cx="356" cy="444" r="1.8" />
+            <circle cx="512" cy="682" r="1.8" />
+            <circle cx="416" cy="512" r="1.8" />
           </g>
-          <g fill="#ffffff">
-            <circle cx="152" cy="374" r="4.5" />
-            <circle cx="232" cy="424" r="3.5" />
-            <circle cx="312" cy="374" r="5.5" />
-            <circle cx="392" cy="424" r="3.5" />
-            <circle cx="206" cy="138" r="4" />
-            <circle cx="286" cy="188" r="3" />
-            <circle cx="366" cy="138" r="4" />
-            <circle cx="152" cy="470" r="4" />
-            <circle cx="474" cy="472" r="4" />
-            <circle cx="324" cy="710" r="4" />
-            <circle cx="428" cy="654" r="4" opacity="0.8" />
-            <circle cx="494" cy="700" r="3" opacity="0.9" />
-            <circle cx="494" cy="772" r="3" opacity="0.9" />
-            <circle cx="18" cy="610" r="3" />
-            <circle cx="598" cy="300" r="3" opacity="0.85" />
-            <circle cx="350" cy="744" r="3" opacity="0.8" />
+          <circle cx="628" cy="388" r="3" fill="#06AC6A" />
+        </svg>
+
+        <svg
+          className="ctf-auth-circuit-mobile"
+          viewBox="0 0 220 120"
+          preserveAspectRatio="xMidYMid meet"
+          aria-hidden="true"
+        >
+          <g fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M132 56H108L86 34H26" stroke="#06AC6A" strokeOpacity="0.9" />
+            <path d="M176 62H198V94" stroke="#13A9E3" strokeOpacity="0.85" />
+            <path d="M154 84V102H116" stroke="#13A9E3" strokeOpacity="0.6" />
           </g>
-          <g fill="none" stroke="#ffffff" strokeWidth="1" opacity="0.55">
-            <circle cx="312" cy="374" r="11" />
-            <circle cx="474" cy="472" r="10" />
-            <circle cx="494" cy="772" r="9" />
-            <circle cx="598" cy="300" r="8" />
-            <circle cx="350" cy="744" r="8" />
-            <circle cx="18" cy="610" r="8" />
-            <path d="M544 720 l12 7 v14 l-12 7 -12 -7 v-14 z" opacity="0.5" />
-            <path d="M244 396 l8 5 v9 l-8 5 -8 -5 v-9 z" opacity="0.45" />
+          <rect x="132" y="40" width="44" height="44" rx="7" fill="#13A9E3" fillOpacity="0.08" stroke="#13A9E3" strokeOpacity="0.85" strokeWidth="1.5" />
+          <rect x="144" y="52" width="20" height="20" rx="4" fill="none" stroke="#06AC6A" strokeOpacity="0.95" strokeWidth="1.5" />
+          <circle cx="154" cy="62" r="2.5" fill="#06AC6A" />
+          <g fill="#041b17" strokeWidth="1.5">
+            <circle cx="26" cy="34" r="4.5" stroke="#06AC6A" />
+            <circle cx="198" cy="98" r="4.5" stroke="#13A9E3" />
+            <circle cx="116" cy="102" r="4.5" stroke="#13A9E3" />
+          </g>
+          <g fill="#eafff7">
+            <circle cx="26" cy="34" r="1.6" />
+            <circle cx="198" cy="98" r="1.6" />
+            <circle cx="116" cy="102" r="1.6" />
           </g>
         </svg>
-        <img
-          className="ctf-auth-mark"
-          src="/brand/kiut-giraffe-mark.webp"
-          alt=""
-          aria-hidden="true"
-          width={1536}
-          height={1024}
-        />
 
-        <a href={DIGITAL_CLUB_URL} className="ctf-auth-logo" aria-label="KIUT Digital Club website">
-          <span className="ctf-auth-logo-chip">
+        <div className="ctf-auth-brand-inner">
+          <a href={DIGITAL_CLUB_URL} className="ctf-auth-logo" aria-label="KIUT Digital Club website">
             <img
               src="/brand/kiut-digital-club-logo.png"
               alt="KIUT Digital Club"
               width={960}
-              height={633}
+              height={654}
             />
-          </span>
-          <span className="ctf-auth-logo-name">KIUT Digital Club</span>
-        </a>
+          </a>
 
-        <div className="ctf-auth-brand-copy">
-          <p className="ctf-auth-display">
-            Cyber
-            <br />
-            Competition
-          </p>
+          <div className="ctf-auth-brand-copy">
+            <span className="ctf-auth-title-rule" aria-hidden="true" />
+            <p className="ctf-auth-display">
+              <span>KIUT Cyber</span>
+              <span>Competition</span>
+            </p>
+          </div>
         </div>
       </aside>
 
@@ -359,10 +345,13 @@ export function AuthLayout({
 }
 
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { status } = useAuth();
+  const { status, session } = useAuth();
   const location = useLocation();
   if (status === "anonymous") {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  }
+  if (session?.must_change_password && location.pathname !== "/change-password") {
+    return <Navigate to="/change-password" replace />;
   }
   return <>{children}</>;
 }

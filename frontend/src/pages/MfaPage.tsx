@@ -6,7 +6,7 @@ import { useAuth } from "../auth/AuthContext";
 import { AuthLayout, FieldError } from "../components/Layout";
 
 export default function MfaPage() {
-  const { mfaChallenge, completeMfa, clearMfaChallenge } = useAuth();
+  const { mfaChallenge, completeMfa, clearMfaChallenge, session } = useAuth();
   const navigate = useNavigate();
   const [enrollment, setEnrollment] = useState<MfaEnrollResponse | null>(null);
   const [enrollError, setEnrollError] = useState<string | null>(null);
@@ -78,7 +78,7 @@ export default function MfaPage() {
         ? await api.mfaVerifyRecovery(mfaChallenge.challengeToken, recoveryCode)
         : await api.mfaVerify(mfaChallenge.challengeToken, code);
       completeMfa(result);
-      navigate("/", { replace: true });
+      navigate(result.session?.is_administrator ? "/admin" : "/", { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
         setErrors(fieldErrors(err));
@@ -91,21 +91,9 @@ export default function MfaPage() {
     }
   }
 
-  if (!mfaChallenge) {
-    return (
-      <AuthLayout title="Verification required." intro="Start again from the sign-in page to receive a fresh verification challenge.">
-        <div className="form-panel">
-          <h2>No verification in progress</h2>
-          <p className="muted">Your verification challenge is kept only in memory. If you refreshed the page, sign in again.</p>
-          <Link className="button" to="/login" onClick={clearMfaChallenge}>
-            Back to sign in
-          </Link>
-        </div>
-      </AuthLayout>
-    );
-  }
-
-  if (recoveryCodes) {
+  // Recovery codes are shown after confirm_mfa_enrollment completes, which also
+  // clears the in-memory challenge. Render them before the missing-challenge state.
+  if (recoveryCodes && recoveryCodes.length > 0) {
     return (
       <AuthLayout title="Save your recovery codes." intro="Administrator accounts need a second factor. These single-use codes are shown only once.">
         <div className="form-panel">
@@ -119,9 +107,27 @@ export default function MfaPage() {
               </li>
             ))}
           </ul>
-          <button type="button" className="button button-full" onClick={() => navigate("/", { replace: true })}>
+          <button
+            type="button"
+            className="button button-full"
+            onClick={() => navigate(session?.is_administrator ? "/admin" : "/", { replace: true })}
+          >
             I have saved these codes
           </button>
+        </div>
+      </AuthLayout>
+    );
+  }
+
+  if (!mfaChallenge) {
+    return (
+      <AuthLayout title="Verification required." intro="Start again from the sign-in page to receive a fresh verification challenge.">
+        <div className="form-panel">
+          <h2>No verification in progress</h2>
+          <p className="muted">Your verification challenge is kept only in memory. If you refreshed the page, sign in again.</p>
+          <Link className="button" to="/login" onClick={clearMfaChallenge}>
+            Back to sign in
+          </Link>
         </div>
       </AuthLayout>
     );

@@ -97,6 +97,7 @@ export interface Session {
   permissions: string[];
   mfa_enabled: boolean;
   mfa_verified: boolean;
+  must_change_password?: boolean;
   roles: string[];
 }
 

@@ -261,15 +261,41 @@ python manage.py create_superadmin \
   --generate-password
 ```
 
-`--generate-password` generates a strong temporary password and prints it once to the terminal. Capture it privately and deliver it only to the owner. Do not put the password in the repository, in `render.yaml`, in shell logs or in a committed `.env` file. The command does not create an administrator automatically during deployment. Remove the temporary environment variables after the command.
+`--generate-password` generates a strong temporary password and prints it once to the terminal. Capture it privately and deliver it only to the owner. Do not put the password in the repository, in `render.yaml`, in shell logs or in a committed `.env` file. The new account has `is_staff=True`, `is_superuser=True`, the Super Administrator role, and a mandatory password change on first login. The command does not create an administrator automatically during deployment. Remove the temporary environment variables after the command.
 
-### Step 11 — Enrol administrator MFA
+### Step 11 — Enrol administrator MFA and change the temporary password
 
 1. Open the frontend `/login`.
-2. Sign in with the new administrator username or email and password.
-3. The first login requires TOTP MFA enrolment. Scan the QR code or enter the secret in an authenticator app.
-4. Enter the 6-digit code. Store the recovery codes shown once in a safe place.
-5. Confirm `/admin` is reachable only after MFA is complete.
+2. Sign in with the new administrator username or email and temporary password.
+3. If MFA is not enrolled, the page shows a QR code and a manual setup key. Scan the QR code or enter the key in an authenticator app.
+4. Enter the 6-digit code. MFA activates only after the server verifies the code.
+5. Store the 8 recovery codes shown once in a safe place.
+6. If the account has a temporary password, the app opens the mandatory password change page. Choose a new password before `/admin` opens.
+7. Confirm `/admin` is reachable only after MFA and the password change are complete.
+
+### Authorized administrator recovery (requires explicit approval)
+
+Do not run these procedures as part of a normal deployment. Do not delete the existing production administrator or its history. Obtain explicit approval first, take a database backup, and run the chosen command from a trusted machine against the Render external database with the production environment variables.
+
+**Recover the existing account** (clears broken MFA; optionally issues a new temporary password):
+
+```bash
+cd backend
+export DJANGO_SETTINGS_MODULE=config.settings.production
+export DJANGO_SECRET_KEY="<same value as the Render service>"
+export DATABASE_URL="postgresql://<user>:<password>@<external-host>/<database>?sslmode=require"
+python manage.py reset_admin_access --username <existing-username> --generate-password --confirm
+```
+
+This keeps the account, roles and history. The user signs in with the temporary password, completes fresh TOTP enrolment with a QR code and manual key, saves the recovery codes, and must set a new password before the administrator dashboard opens. Omit `--generate-password` if the owner already knows the password and only MFA needs a reset.
+
+**Create a replacement administrator** (use a new email and username):
+
+```bash
+python manage.py create_superadmin --email <new-owner-email> --username <new-owner-username> --full-name "<Owner Name>" --generate-password
+```
+
+Test the replacement account through `/login`, MFA enrolment, the mandatory password change and `/admin`. Only after that succeeds should an approved operator deactivate the old account. Never print, commit or log the temporary password.
 
 ### Step 12 — Initialize institutions, allocations and event
 

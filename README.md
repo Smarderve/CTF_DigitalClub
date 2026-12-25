@@ -181,7 +181,16 @@ python manage.py create_superadmin --email admin@example.ac.tz --full-name "Plat
 
 `seed_challenges` needs the configured event to exist first. It creates the built-in static challenges (D-09); see [docs/modules/SEEDED_CHALLENGES.md](docs/modules/SEEDED_CHALLENGES.md) for the list, solutions and verification steps.
 
-The command asks for the administrator password. The first administrator login requires TOTP MFA enrolment with an authenticator app. Recovery codes are shown once.
+The command asks for the administrator password. The first administrator login requires TOTP MFA enrolment with an authenticator app. Recovery codes are shown once. With `--generate-password`, the generated temporary password must be changed on first login.
+
+For local development only (SQLite with `DEBUG=true`), create or reset the documented bootstrap administrator:
+
+```bash
+cd backend
+python manage.py bootstrap_local_admin --yes
+```
+
+This keeps the existing `admin` account record and history, sets username `admin` and password `admin` (stored as an Argon2 hash), sets the staff and superuser flags plus the Super Administrator role, clears stale MFA, and starts TOTP enrolment on the next login. Never use this weak credential outside local development; the command refuses non-SQLite and non-debug environments.
 
 ### 4. Run the backend
 

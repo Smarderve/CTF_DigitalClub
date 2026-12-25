@@ -40,9 +40,13 @@ class UserManager(BaseUserManager):
         return user
 
     def create_superuser(self, email: str, password: str | None = None, **extra_fields):
+        if extra_fields.get("is_staff") is False or extra_fields.get("is_superuser") is False:
+            raise ValueError("Superusers must have is_staff=True and is_superuser=True.")
         extra_fields.setdefault("full_name", "Administrator")
         extra_fields.setdefault("account_category", "ADMINISTRATOR")
         extra_fields.setdefault("account_status", "ACTIVE")
         extra_fields.setdefault("consent_accepted", True)
+        extra_fields.setdefault("is_staff", True)
+        extra_fields.setdefault("is_superuser", True)
         user = self.create_user(email, password, **extra_fields)
         return user

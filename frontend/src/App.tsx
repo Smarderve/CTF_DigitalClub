@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { AuthErrorScreen, LoadingScreen, RequireAuth } from "./components/Layout";
 import AdminPage from "./pages/AdminPage";
@@ -9,6 +9,7 @@ import CompetitionWorkspacePage from "./pages/CompetitionWorkspacePage";
 import ParticipantProfilePage from "./pages/ParticipantProfilePage";
 import DashboardPage from "./pages/DashboardPage";
 import DeniedPage from "./pages/DeniedPage";
+import ForcePasswordChangePage from "./pages/ForcePasswordChangePage";
 import HomePage from "./pages/HomePage";
 import LeaderboardPage from "./pages/LeaderboardPage";
 import LoginPage from "./pages/LoginPage";
@@ -39,13 +40,22 @@ function Protected({ children }: { children: React.ReactNode }) {
 function HomeRoute() {
   const { session } = useAuth();
   if (!session) return <Navigate to="/login" replace />;
+  if (session.must_change_password) return <Navigate to="/change-password" replace />;
   return session.is_administrator ? <HomePage /> : <DashboardPage />;
 }
 
 function AppRoutes() {
-  const { status, bootError, retryBoot } = useAuth();
+  const { status, bootError, retryBoot, session } = useAuth();
+  const location = useLocation();
   if (status === "loading") return <LoadingScreen />;
   if (status === "error") return <AuthErrorScreen message={bootError ?? "Cannot check your session."} onRetry={() => void retryBoot()} />;
+  if (
+    status === "authenticated" &&
+    location.pathname.startsWith("/admin") &&
+    (!session?.is_administrator || session.must_change_password)
+  ) {
+    return <Navigate to={session?.must_change_password ? "/change-password" : "/denied"} replace />;
+  }
 
   return (
     <Routes>
@@ -53,6 +63,14 @@ function AppRoutes() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/mfa" element={<MfaPage />} />
       <Route path="/denied" element={<DeniedPage />} />
+      <Route
+        path="/change-password"
+        element={
+          <Protected>
+            <ForcePasswordChangePage />
+          </Protected>
+        }
+      />
       <Route path="/" element={<HomeRoute />} />
       <Route
         path="/events/:slug/workspace"

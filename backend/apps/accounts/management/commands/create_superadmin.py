@@ -70,6 +70,9 @@ class Command(BaseCommand):
             account_status=User.AccountStatus.ACTIVE,
             consent_accepted=True,
             is_active=True,
+            is_staff=True,
+            is_superuser=True,
+            must_change_password=generated,
         )
         RoleAssignment.objects.create(
             user=user,
@@ -87,6 +90,8 @@ class Command(BaseCommand):
         )
         self.stdout.write(self.style.SUCCESS(f"Super Administrator created: {user.email}"))
         if generated:
-            self.stdout.write("Temporary password (shown once, change it after login):")
+            self.stdout.write(
+                "Temporary password (shown once; do not save in logs or repository; mandatory change on first login):"
+            )
             self.stdout.write(password)
         self.stdout.write("The first login requires MFA enrolment with an authenticator app.")

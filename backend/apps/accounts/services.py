@@ -120,6 +120,18 @@ def _throttle_remaining(email: str, ip: str, now) -> int:
     return 0
 
 
+def _mfa_throttle_remaining(user: User, now) -> int:
+    window_start = now - timedelta(seconds=settings.LOGIN_FAILURE_WINDOW_SECONDS)
+    failures = LoginAttempt.objects.filter(
+        identifier_hash=_identifier_hash(user.email),
+        outcome=LoginAttempt.Outcome.MFA_FAILED,
+        created_at__gte=window_start,
+    ).count()
+    if failures >= settings.LOGIN_MAX_FAILURES:
+        return settings.LOGIN_LOCKOUT_SECONDS
+    return 0
+
+
 def _validate_password_or_error(password: str, user: User, field: str = "password") -> None:
     try:
         validate_password(password, user=user)
@@ -420,6 +432,16 @@ def confirm_mfa_enrollment(challenge_token: str, code: str, request=None) -> dic
     user = resolve_mfa_challenge(challenge_token)
     if user.has_confirmed_mfa:
         raise ApiError("ALREADY_ENROLLED", "MFA is already enrolled for this account.", 409)
+    retry_after = _mfa_throttle_remaining(user, timezone.now())
+    if retry_after:
+        _record_attempt(user.email, _client_ip(request), LoginAttempt.Outcome.LOCKED)
+        raise ApiError(
+            "RATE_LIMITED",
+            "Too many failed verification attempts. Try again later.",
+            429,
+            {"retry_after": retry_after},
+            headers={"Retry-After": str(retry_after)},
+        )
     secret = mfa_utils.decrypt_secret(user.mfa_secret_encrypted)
     if not mfa_utils.verify_totp(secret, code):
         _record_attempt(user.email, _client_ip(request), LoginAttempt.Outcome.MFA_FAILED)
@@ -469,6 +491,16 @@ def verify_mfa_login(
             "MFA_ENROLLMENT_REQUIRED",
             "MFA enrollment must be completed before login.",
             409,
+        )
+    retry_after = _mfa_throttle_remaining(user, timezone.now())
+    if retry_after:
+        _record_attempt(user.email, _client_ip(request), LoginAttempt.Outcome.LOCKED)
+        raise ApiError(
+            "RATE_LIMITED",
+            "Too many failed verification attempts. Try again later.",
+            429,
+            {"retry_after": retry_after},
+            headers={"Retry-After": str(retry_after)},
         )
     ok = False
     used_recovery = False
@@ -538,7 +570,8 @@ def change_password(request, user: User, current_password: str, new_password: st
     _validate_password_or_error(new_password, user, field="new_password")
     with transaction.atomic():
         user.set_password(new_password)
-        user.save(update_fields=["password", "updated_at"])
+        user.must_change_password = False
+        user.save(update_fields=["password", "must_change_password", "updated_at"])
         update_session_auth_hash(getattr(request, "_request", request), user)
         audit.record(
             actor=user,
@@ -905,6 +938,7 @@ def session_payload(user: User, request=None) -> dict:
         "permissions": user.get_permission_codes() if user.is_administrator else [],
         "mfa_enabled": user.mfa_enabled,
         "mfa_verified": bool(getattr(request, "session", {}).get("mfa_verified", False)) if request is not None else False,
+        "must_change_password": bool(user.must_change_password),
         "roles": sorted(user._active_role_names()) if user.is_administrator else [],
     }
 
@@ -918,6 +952,12 @@ def _require_admin_manager(actor: User) -> None:
         raise ApiError("FORBIDDEN", "Only a Super Administrator can manage roles.", 403)
     if not actor.has_confirmed_mfa:
         raise ApiError("MFA_REQUIRED", "MFA is mandatory for administrators.", 403)
+    if actor.must_change_password:
+        raise ApiError(
+            "PASSWORD_CHANGE_REQUIRED",
+            "Change your temporary password before continuing.",
+            403,
+        )
 
 
 @transaction.atomic
