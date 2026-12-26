@@ -16,6 +16,12 @@ from apps.registrations.serializers import (
     VerificationCreateSerializer,
 )
 from common.exceptions import ApiError
+from common.policy import (
+    account_can_participate,
+    ensure_participant_access,
+    event_is_playable,
+    registration_is_approved,
+)
 from common.permissions import (
     ActiveAccount,
     SessionAccount,
@@ -173,8 +179,8 @@ def _require_approved_challenger(user):
     role = participant.participant_role(user)
     if role != "CHALLENGER":
         raise ApiError("FORBIDDEN", "This area is only available to challengers.", 403)
-    registration = participant.primary_registration(user)
-    if not registration or registration.status != RegistrationStatus.APPROVED or user.account_status != User.AccountStatus.ACTIVE:
+    registration = ensure_participant_access(user) or participant.primary_registration(user)
+    if not registration or not registration_is_approved(registration) or not account_can_participate(user):
         raise ApiError("FORBIDDEN", "Your registration must be approved before you can access challenges.", 403)
     return registration
 
@@ -185,7 +191,7 @@ class ChallengesView(SecureAPIView):
     def get(self, request):
         registration = _require_approved_challenger(request.user)
         event = registration.event
-        if event.state not in (Event.State.ACTIVE, Event.State.FROZEN):
+        if not event_is_playable(event):
             return Response(
                 {
                     "available": False,
@@ -201,7 +207,7 @@ class SubmissionCreateView(SecureAPIView):
 
     def post(self, request):
         registration = _require_approved_challenger(request.user)
-        if registration.event.state not in (Event.State.ACTIVE, Event.State.FROZEN):
+        if not event_is_playable(registration.event):
             raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
         raise ApiError("NOT_FOUND", "Challenge not found.", 404)
 

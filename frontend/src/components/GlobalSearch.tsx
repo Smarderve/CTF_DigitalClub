@@ -156,7 +156,7 @@ export default function GlobalSearch({
               {searching && <p className="ctf-search-note">Searching…</p>}
               {!searching && searchError && <p className="ctf-search-note">{searchError}</p>}
               {!searching && !searchError && results.length === 0 && (
-                <p className="ctf-search-note">No listed participants match this search.</p>
+                <p className="ctf-search-note">No participant matches this search.</p>
               )}
               {results.map((item) => (
                 <button
@@ -169,7 +169,8 @@ export default function GlobalSearch({
                   <span>
                     <strong>{item.full_name || item.username}</strong>
                     <small>
-                      @{item.username} · {item.university.short_name}
+                      @{item.username}
+                      {item.university ? ` · ${item.university.short_name}` : ""} · {item.participation_category}
                       {item.points !== null ? ` · ${item.points} pts` : ""}
                     </small>
                   </span>

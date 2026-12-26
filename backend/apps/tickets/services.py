@@ -21,7 +21,13 @@ from apps.events.models import Event
 from apps.registrations.models import Registration, RegistrationStatus
 from apps.tickets.models import CheckIn, Ticket, TicketCorrectionRequest
 from common.exceptions import ApiError
-from common.policy import account_can_participate, approved_registration_statuses, registration_is_approved
+from common.policy import (
+    account_can_participate,
+    approved_registration_statuses,
+    development_mode,
+    ensure_participant_access,
+    registration_is_approved,
+)
 
 
 def _require_permission(actor, code: str) -> None:
@@ -31,7 +37,7 @@ def _require_permission(actor, code: str) -> None:
         raise ApiError("ACCOUNT_INACTIVE", "This account is not active.", 403)
     if not actor.has_permission(code):
         raise ApiError("FORBIDDEN", "You do not have permission to perform this action.", 403)
-    if not actor.has_confirmed_mfa:
+    if not actor.has_confirmed_mfa and not development_mode():
         raise ApiError("MFA_REQUIRED", "Multi-factor authentication is required for administrative access.", 403)
 
 
@@ -190,7 +196,10 @@ def ticket_eligibility(user) -> dict:
     """Backend-authoritative ticket eligibility state.
 
     Email verification is informational only. It never blocks a ticket.
+    Development mode guarantees a usable registration for authenticated
+    participants before eligibility is evaluated.
     """
+    ensure_participant_access(user)
     registration = (
         Registration.objects.filter(user=user, status__in=approved_registration_statuses())
         .select_related("event", "university", "user")
@@ -218,6 +227,7 @@ def ticket_eligibility(user) -> dict:
 
 
 def ensure_user_ticket(user) -> Ticket | None:
+    ensure_participant_access(user)
     registration = (
         Registration.objects.filter(user=user, status__in=approved_registration_statuses())
         .select_related("event", "user")

@@ -11,13 +11,20 @@ from apps.events.models import Event
 from apps.registrations.models import RegistrationStatus
 from apps.registrations.participant import participant_role
 from common.exceptions import ApiError
-from common.policy import account_can_participate, approved_registration_statuses, event_is_playable, registration_is_approved
+from common.policy import (
+    account_can_participate,
+    approved_registration_statuses,
+    ensure_participant_access,
+    event_is_playable,
+    registration_is_approved,
+)
 from common.permissions import RequiresAnyAdminAccess, SessionAccount, SecureAPIView, require_permission
 
 
 def _eligible(user, event=None):
     if participant_role(user) != "CHALLENGER":
         raise ApiError("FORBIDDEN", "This area is only available to challengers.", 403)
+    ensure_participant_access(user, event=event)
     queryset = user.event_registrations.select_related("event").filter(status__in=approved_registration_statuses())
     if event is not None:
         queryset = queryset.filter(event=event)

@@ -9,6 +9,7 @@ from apps.audit import services as audit
 from apps.events.models import Event
 from apps.universities.models import DEFAULT_ALLOCATION_LIMITS, University, UniversityAllocation
 from common.exceptions import ApiError
+from common.policy import development_mode
 
 
 def _require_permission(actor, code: str) -> None:
@@ -18,7 +19,7 @@ def _require_permission(actor, code: str) -> None:
         raise ApiError("ACCOUNT_INACTIVE", "This account is not active.", 403)
     if not actor.has_permission(code):
         raise ApiError("FORBIDDEN", "You do not have permission to perform this action.", 403)
-    if not actor.has_confirmed_mfa:
+    if not actor.has_confirmed_mfa and not development_mode():
         raise ApiError("MFA_REQUIRED", "Multi-factor authentication is required for administrative access.", 403)
 
 

@@ -405,7 +405,12 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
         board_data = board.json()
         self.assertEqual(board_data["event"]["slug"], self.event.slug)
         self.assertEqual(board_data["competition_status"], "ACTIVE")
-        self.assertEqual(board_data["leaderboard"]["count"], 3)
+        # Two competitors are listed immediately with zero defaults; the guest is not ranked.
+        self.assertEqual(board_data["leaderboard"]["count"], 2)
+        initial_rows = {row["username"]: row for row in board_data["leaderboard"]["results"]}
+        self.assertEqual(initial_rows["player1"]["points"], 0)
+        self.assertEqual(initial_rows["player1"]["solves"], 0)
+        self.assertNotIn("spectator", initial_rows)
         self.assertFalse(board_data["frozen"])
         dumped = json.dumps(board_data)
         for secret in (

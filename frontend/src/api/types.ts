@@ -65,7 +65,7 @@ export interface ParticipantSearchResult {
   username: string;
   full_name: string;
   avatar_url: string | null;
-  university: { name: string; short_name: string };
+  university: { name: string; short_name: string } | null;
   participation_category: string;
   rank: number | null;
   points: number | null;
@@ -81,7 +81,7 @@ export interface PublicParticipantProfile {
   username: string;
   full_name: string;
   avatar_url: string | null;
-  university: { name: string; short_name: string };
+  university: { name: string; short_name: string } | null;
   participation_category: string;
   event: { name: string; slug: string };
   standing: { rank: number; points: number; solves: number } | null;
@@ -476,6 +476,7 @@ export interface UniversityStatistics {
 export interface DashboardLeaderboardEntry {
   rank: number;
   username: string;
+  full_name?: string;
   avatar_url?: string | null;
   university: { name: string; short_name: string } | null;
   points: number;

@@ -84,8 +84,9 @@ class DashboardAndPrivacyTests(Phase2TestMixin, APITestCase):
         self.assertIsNotNone(data["countdown_target"])
         self.assertFalse(data["challenges"]["available"])
         self.assertIn("when the competition begins", data["challenges"]["message"])
-        self.assertEqual(len(data["leaderboard"]["results"]), 2)
-        self.assertEqual({row["username"] for row in data["leaderboard"]["results"]}, {"shadow", "observer"})
+        # Only eligible competitors are ranked; guests/attendees are excluded.
+        self.assertEqual(len(data["leaderboard"]["results"]), 1)
+        self.assertEqual({row["username"] for row in data["leaderboard"]["results"]}, {"shadow"})
 
         challenges = client.get("/api/v1/competition/challenges/")
         self.assertEqual(challenges.status_code, 200)
@@ -147,14 +148,18 @@ class DashboardAndPrivacyTests(Phase2TestMixin, APITestCase):
         self.assertEqual(public.status_code, 200, public.content)
         data = public.json()
         usernames = {row["username"] for row in data["results"]}
-        self.assertEqual(usernames, {"shadow", "observer"})
+        self.assertEqual(usernames, {"shadow"})
         self.assertNotIn("hiddenplayer", usernames)
-        self.assertEqual(data["stats"]["approved_participants"], 3)
-        self.assertEqual(data["stats"]["listed_participants"], 2)
+        # Guests are not inserted into competitive standings.
+        self.assertNotIn("observer", usernames)
+        self.assertEqual(data["stats"]["approved_participants"], 2)
+        self.assertEqual(data["stats"]["listed_participants"], 1)
         self.assertEqual(data["stats"]["hidden_participants"], 1)
+        self.assertEqual(data["results"][0]["full_name"], "Secret Real Name")
+        self.assertEqual(data["results"][0]["points"], 0)
+        self.assertEqual(data["results"][0]["solves"], 0)
         dumped = json.dumps(data)
         for secret in (
-            "Secret Real Name",
             "Guest Real Name",
             "Hidden Real Name",
             "challenger@example.ac.tz",
@@ -163,7 +168,10 @@ class DashboardAndPrivacyTests(Phase2TestMixin, APITestCase):
             "GUEST/REG/002",
         ):
             self.assertNotIn(secret, dumped)
-        self.assertEqual(set(data["results"][0].keys()), {"rank", "username", "avatar_url", "university", "points", "solves"})
+        self.assertEqual(
+            set(data["results"][0].keys()),
+            {"rank", "username", "full_name", "avatar_url", "university", "points", "solves"},
+        )
 
         # A participant can opt out; they disappear from public standings.
         client = self.participant_client(self.challenger)
@@ -177,7 +185,7 @@ class DashboardAndPrivacyTests(Phase2TestMixin, APITestCase):
         self.challenger.refresh_from_db()
         self.assertTrue(self.challenger.public_listing_opt_out)
         public = APIClient().get(f"/api/v1/competition/public/?event={self.event.slug}").json()
-        self.assertEqual({row["username"] for row in public["results"]}, {"observer"})
+        self.assertEqual({row["username"] for row in public["results"]}, set())
 
         # Authorised administrators can still see legitimate identity data.
         admin = self.make_admin(email="approver@example.ac.tz", role=RoleName.REGISTRATION_APPROVER)

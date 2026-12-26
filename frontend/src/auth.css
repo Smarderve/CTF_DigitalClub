@@ -2332,3 +2332,407 @@
     animation: none;
   }
 }
+
+/* ===== Route-specific auth pages and controlled transition ===== */
+.ctf-auth.ctf-auth-page {
+  --auth-curve: clamp(30px, 3.6vw, 54px);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  width: 100%;
+  max-width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: rgb(var(--surface-2));
+}
+
+.ctf-auth.ctf-auth-page .ctf-auth-brand {
+  position: relative;
+  top: auto;
+  grid-row: 1;
+  align-self: stretch;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  transform: none !important;
+  transition: none;
+  z-index: 1;
+}
+
+.ctf-auth.ctf-auth-page[data-mode="login"] .ctf-auth-brand {
+  grid-column: 1;
+}
+
+.ctf-auth.ctf-auth-page[data-mode="register"] .ctf-auth-brand {
+  grid-column: 2;
+}
+
+.ctf-auth.ctf-auth-page .ctf-auth-brand-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: clamp(28px, 4.2vh, 46px) clamp(28px, 4.2vw, 60px) clamp(34px, 6vh, 64px);
+}
+
+.ctf-auth.ctf-auth-page[data-mode="login"] .ctf-auth-brand-inner {
+  padding-right: calc(clamp(28px, 4.2vw, 60px) + var(--auth-curve));
+}
+
+.ctf-auth.ctf-auth-page[data-mode="register"] .ctf-auth-brand-inner {
+  padding-left: calc(clamp(28px, 4.2vw, 60px) + var(--auth-curve));
+}
+
+.ctf-auth.ctf-auth-page .ctf-auth-brand-copy {
+  margin: auto 0 clamp(24px, 8vh, 92px);
+}
+
+.ctf-auth.ctf-auth-page .ctf-auth-panel {
+  position: relative;
+  z-index: 2;
+  display: block;
+  grid-row: 1;
+  width: calc(100% + var(--auth-curve));
+  height: 100%;
+  min-height: 0;
+  margin-top: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--line-strong, 203 213 225)) transparent;
+  background:
+    radial-gradient(760px 420px at 88% 4%, rgb(19 169 227 / 0.07), transparent 64%),
+    radial-gradient(680px 460px at 6% 96%, rgb(6 172 106 / 0.09), transparent 64%),
+    rgb(var(--surface-2));
+  transform: none !important;
+  transition: none;
+}
+
+.ctf-auth.ctf-auth-page[data-mode="login"] .ctf-auth-panel {
+  grid-column: 2;
+  margin-left: calc(var(--auth-curve) * -1);
+  margin-right: 0;
+  border-radius: var(--auth-curve) 0 0 var(--auth-curve);
+  box-shadow:
+    -22px 0 48px rgb(0 20 16 / 0.22),
+    inset 1px 0 0 rgb(255 255 255 / 0.6);
+}
+
+.ctf-auth.ctf-auth-page[data-mode="register"] .ctf-auth-panel {
+  grid-column: 1;
+  margin-left: 0;
+  margin-right: calc(var(--auth-curve) * -1);
+  border-radius: 0 var(--auth-curve) var(--auth-curve) 0;
+  box-shadow:
+    22px 0 48px rgb(0 20 16 / 0.22),
+    inset -1px 0 0 rgb(255 255 255 / 0.6);
+}
+
+.ctf-auth.ctf-auth-page .ctf-auth-panel-inner,
+.ctf-auth.ctf-auth-page .ctf-auth-panel-inner.wide {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 660px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 72px clamp(24px, 4vw, 56px) 40px;
+}
+
+.ctf-auth.ctf-auth-page .ctf-auth-utility {
+  position: absolute;
+  top: 22px;
+  right: clamp(24px, 4vw, 52px);
+  left: auto;
+  z-index: 3;
+  justify-content: flex-end;
+}
+
+.ctf-auth.ctf-auth-page[data-mode="register"] .ctf-auth-utility {
+  right: auto;
+  left: clamp(24px, 4vw, 52px);
+  justify-content: flex-start;
+}
+
+.ctf-auth.ctf-auth-page .ctf-auth-form-wrap,
+.ctf-auth.ctf-auth-page .ctf-auth-form-wrap.wide {
+  width: 100%;
+  max-width: 468px;
+  margin: 0 auto;
+  padding: 32px 30px 28px;
+  border: 1px solid rgb(var(--line));
+  border-radius: 22px;
+  background: rgb(var(--surface));
+  box-shadow:
+    0 24px 58px rgb(4 28 24 / 0.09),
+    0 2px 6px rgb(4 28 24 / 0.04);
+}
+
+.ctf-auth.ctf-auth-page .ctf-auth-form-wrap.wide {
+  max-width: 560px;
+  padding-top: 28px;
+  padding-bottom: 26px;
+}
+
+.ctf-auth.ctf-auth-page .ctf-auth-head {
+  margin-bottom: 20px;
+}
+
+.ctf-auth.ctf-auth-page .ctf-auth-head h1 {
+  font-size: clamp(1.75rem, 2.4vw, 2.15rem);
+}
+
+/* Transition layer: fixed, never contributes to document scroll height. */
+.ctf-auth-transition-placeholder {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  background: rgb(var(--surface-2));
+}
+
+.ctf-auth-transition {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  overflow: hidden;
+  background: rgb(var(--surface-2));
+  pointer-events: none;
+}
+
+.ctf-auth-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.ctf-auth-layer .ctf-auth.ctf-auth-page {
+  height: 100%;
+}
+
+.ctf-auth-transition-out {
+  z-index: 1;
+  animation: ctfAuthLayerOut 560ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.ctf-auth-transition-in {
+  z-index: 2;
+}
+
+.ctf-auth-transition[data-to="register"] .ctf-auth-transition-in .ctf-auth-brand {
+  animation: ctfAuthBrandFromLeft 720ms cubic-bezier(0.65, 0, 0.2, 1) 40ms both;
+}
+
+.ctf-auth-transition[data-to="register"] .ctf-auth-transition-in .ctf-auth-panel {
+  animation: ctfAuthPanelFromRight 720ms cubic-bezier(0.65, 0, 0.2, 1) 40ms both;
+}
+
+.ctf-auth-transition[data-to="login"] .ctf-auth-transition-in .ctf-auth-brand {
+  animation: ctfAuthBrandFromRight 720ms cubic-bezier(0.65, 0, 0.2, 1) 40ms both;
+}
+
+.ctf-auth-transition[data-to="login"] .ctf-auth-transition-in .ctf-auth-panel {
+  animation: ctfAuthPanelFromLeft 720ms cubic-bezier(0.65, 0, 0.2, 1) 40ms both;
+}
+
+.ctf-auth-transition[data-from="login"] .ctf-auth-transition-out .ctf-auth-brand {
+  animation: ctfAuthBrandLeaveRight 640ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.ctf-auth-transition[data-from="login"] .ctf-auth-transition-out .ctf-auth-panel {
+  animation: ctfAuthPanelLeaveLeft 640ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.ctf-auth-transition[data-from="register"] .ctf-auth-transition-out .ctf-auth-brand {
+  animation: ctfAuthBrandLeaveLeft 640ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.ctf-auth-transition[data-from="register"] .ctf-auth-transition-out .ctf-auth-panel {
+  animation: ctfAuthPanelLeaveRight 640ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes ctfAuthLayerOut {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes ctfAuthBrandFromLeft {
+  0% { opacity: 0; transform: translateX(-46%); }
+  35% { opacity: 1; }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes ctfAuthPanelFromRight {
+  0% { opacity: 0; transform: translateX(46%); }
+  35% { opacity: 1; }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes ctfAuthBrandFromRight {
+  0% { opacity: 0; transform: translateX(46%); }
+  35% { opacity: 1; }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes ctfAuthPanelFromLeft {
+  0% { opacity: 0; transform: translateX(-46%); }
+  35% { opacity: 1; }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes ctfAuthBrandLeaveRight {
+  0% { opacity: 1; transform: translateX(0); }
+  100% { opacity: 0; transform: translateX(30%); }
+}
+
+@keyframes ctfAuthPanelLeaveLeft {
+  0% { opacity: 1; transform: translateX(0); }
+  100% { opacity: 0; transform: translateX(-30%); }
+}
+
+@keyframes ctfAuthBrandLeaveLeft {
+  0% { opacity: 1; transform: translateX(0); }
+  100% { opacity: 0; transform: translateX(-30%); }
+}
+
+@keyframes ctfAuthPanelLeaveRight {
+  0% { opacity: 1; transform: translateX(0); }
+  100% { opacity: 0; transform: translateX(30%); }
+}
+
+@media (max-width: 900px) {
+  .ctf-auth.ctf-auth-page {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 12px;
+    overflow: visible;
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-brand {
+    order: 0;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    border-radius: 24px;
+    box-shadow: 0 18px 42px rgb(0 12 10 / 0.18);
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-brand-inner,
+  .ctf-auth.ctf-auth-page[data-mode="login"] .ctf-auth-brand-inner,
+  .ctf-auth.ctf-auth-page[data-mode="register"] .ctf-auth-brand-inner {
+    height: auto;
+    min-height: 0;
+    padding: 22px 22px 26px;
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-brand-copy {
+    margin: 22px 0 0;
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-panel,
+  .ctf-auth.ctf-auth-page[data-mode="login"] .ctf-auth-panel,
+  .ctf-auth.ctf-auth-page[data-mode="register"] .ctf-auth-panel {
+    order: 1;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    overflow: visible;
+    border-radius: 24px;
+    background: rgb(var(--surface));
+    box-shadow: 0 16px 36px rgb(4 28 24 / 0.08);
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-panel::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-panel::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: rgb(var(--line));
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-panel-inner,
+  .ctf-auth.ctf-auth-page .ctf-auth-panel-inner.wide {
+    align-items: stretch;
+    justify-content: flex-start;
+    min-height: 0;
+    max-width: 560px;
+    padding: 20px 20px 28px;
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-utility,
+  .ctf-auth.ctf-auth-page[data-mode="register"] .ctf-auth-utility {
+    position: static;
+    justify-content: flex-start;
+    margin-bottom: 18px;
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-form-wrap,
+  .ctf-auth.ctf-auth-page .ctf-auth-form-wrap.wide {
+    max-width: 520px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .ctf-auth-transition-in .ctf-auth-brand,
+  .ctf-auth-transition-in .ctf-auth-panel,
+  .ctf-auth-transition-out .ctf-auth-brand,
+  .ctf-auth-transition-out .ctf-auth-panel {
+    animation: ctfAuthMobileFade 420ms ease both !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .ctf-auth.ctf-auth-page {
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-brand,
+  .ctf-auth.ctf-auth-page .ctf-auth-panel,
+  .ctf-auth.ctf-auth-page[data-mode="login"] .ctf-auth-panel,
+  .ctf-auth.ctf-auth-page[data-mode="register"] .ctf-auth-panel {
+    border-radius: 20px;
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-brand-inner {
+    padding: 20px 18px 22px;
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-panel-inner,
+  .ctf-auth.ctf-auth-page .ctf-auth-panel-inner.wide {
+    padding: 18px 16px 24px;
+  }
+}
+
+@keyframes ctfAuthMobileFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ctf-auth-transition-out,
+  .ctf-auth-transition-in .ctf-auth-brand,
+  .ctf-auth-transition-in .ctf-auth-panel {
+    animation: none !important;
+  }
+}

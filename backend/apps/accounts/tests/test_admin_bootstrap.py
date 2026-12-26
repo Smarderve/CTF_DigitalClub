@@ -6,8 +6,8 @@ from django.core.management.base import CommandError
 from django.test import override_settings
 from rest_framework.test import APIClient, APITestCase
 
-from apps.accounts.models import RoleAssignment, User
-from apps.accounts.roles import ROLE_BUNDLES, RoleName
+from apps.accounts.models import PermissionGrant, RoleAssignment, User
+from apps.accounts.roles import ALL_PERMISSION_CODES, ROLE_BUNDLES, RoleName
 from apps.accounts.tests.utils import ApiTestMixin
 from apps.audit.models import AuditLog
 
@@ -23,7 +23,7 @@ class AdminBootstrapAndRecoveryTests(ApiTestMixin, APITestCase):
 
         with override_settings(DEBUG=True):
             out = io.StringIO()
-            call_command("bootstrap_local_admin", "--yes", stdout=out)
+            call_command("bootstrap_local_admin", "--yes", "--password", "admin", stdout=out)
 
         admin.refresh_from_db()
         self.assertEqual(admin.pk, original_id)
@@ -36,7 +36,18 @@ class AdminBootstrapAndRecoveryTests(ApiTestMixin, APITestCase):
         self.assertFalse(admin.must_change_password)
         self.assertEqual(
             admin.get_permission_codes(),
-            sorted(str(code) for code in ROLE_BUNDLES[RoleName.SUPER_ADMINISTRATOR]),
+            sorted(str(code) for code in ALL_PERMISSION_CODES),
+        )
+        # The role bundle plus the individually granted challenge.flag permission.
+        self.assertTrue(
+            PermissionGrant.objects.filter(
+                user=admin, permission_code="challenge.flag", revoked_at__isnull=True
+            ).exists()
+        )
+        self.assertIn(
+            "challenge.flag",
+            sorted(str(code) for code in ROLE_BUNDLES[RoleName.SUPER_ADMINISTRATOR])
+            + ["challenge.flag"],
         )
         # Password must be hashed with Django's hasher, never stored as plaintext.
         self.assertNotEqual(admin.password, "admin")

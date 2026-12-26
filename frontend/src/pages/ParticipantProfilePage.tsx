@@ -83,7 +83,7 @@ export default function ParticipantProfilePage() {
                 {isSelf ? " · You" : ""}
               </p>
               <p className="ctf-profile-university">
-                {profile.university.short_name} — {profile.university.name}
+                {profile.university ? `${profile.university.short_name} — ${profile.university.name}` : "Institution not set"}
               </p>
             </div>
           </div>

@@ -19,7 +19,14 @@ from apps.events.models import Event
 from apps.registrations.models import RegistrationStatus
 from apps.scoring import services as scoring
 from common.exceptions import ApiError
-from common.policy import account_can_participate, approved_registration_statuses, event_is_playable, registration_is_approved
+from common.policy import (
+    account_can_participate,
+    approved_registration_statuses,
+    development_mode,
+    ensure_participant_access,
+    event_is_playable,
+    registration_is_approved,
+)
 
 ALLOWED_ATTACHMENT_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".zip", ".txt", ".md", ".csv", ".json", ".py", ".pcap", ".wav", ".log"}
 BLOCKED_EXTENSIONS = {".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".js", ".php", ".jsp", ".html", ".htm", ".svg"}
@@ -32,7 +39,7 @@ def _require_permission(actor, code: str) -> None:
         raise ApiError("ACCOUNT_INACTIVE", "This account is not active.", 403)
     if not actor.has_permission(code):
         raise ApiError("FORBIDDEN", "You do not have permission to perform this action.", 403)
-    if not actor.has_confirmed_mfa:
+    if not actor.has_confirmed_mfa and not development_mode():
         raise ApiError("MFA_REQUIRED", "Multi-factor authentication is required for administrative access.", 403)
 
 
@@ -539,8 +546,9 @@ def update_hint(actor, hint_id: int, data: dict, *, request=None) -> Hint:
 
 
 def _approved_challenger(user, event: Event | None = None):
-    if user.account_category == User.AccountCategory.GUEST:
+    if user.account_category == User.AccountCategory.GUEST and not development_mode():
         raise ApiError("FORBIDDEN", "Guests cannot access challenge content.", 403)
+    ensure_participant_access(user, event=event)
     queryset = user.event_registrations.select_related("event").filter(status__in=approved_registration_statuses())
     if event is not None:
         queryset = queryset.filter(event=event)

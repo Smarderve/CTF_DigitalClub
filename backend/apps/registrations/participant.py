@@ -10,16 +10,24 @@ from common.policy import (
     account_can_participate,
     active_account_statuses,
     approved_registration_statuses,
+    development_mode,
+    ensure_participant_access,
     event_is_playable,
     registration_is_approved,
 )
 
 
 def participant_role(user: User) -> str:
+    if development_mode():
+        # Development testing gives every participant account the full
+        # challenger experience regardless of how the account was created.
+        return "CHALLENGER"
     return "GUEST" if user.account_category == User.AccountCategory.GUEST else "CHALLENGER"
 
 
 def primary_registration(user):
+    if development_mode():
+        ensure_participant_access(user)
     return (
         Registration.objects.filter(user=user)
         .select_related("event", "university", "user")
@@ -93,17 +101,12 @@ def public_competition_payload(event_slug: str | None = None) -> dict:
             .first()
         )
     approved_total = 0
-    if event is not None:
-        approved_total = Registration.objects.filter(
-            event=event,
-            status__in=approved_registration_statuses(),
-            user__account_status__in=active_account_statuses(),
-        ).count()
     public_event = _event_payload(event) if event else None
     scoring_payload = {"results": [], "activity": [], "first_bloods": [], "frozen": False}
     if event is not None:
         from apps.scoring import services as scoring_services
 
+        approved_total = scoring_services.eligible_competitor_registrations(event).count()
         scoring_payload = scoring_services.public_results_payload(event)
     standings = scoring_payload["results"]
     return {
@@ -167,6 +170,7 @@ def workspace_payload(user: User, slug: str) -> dict:
         from common.exceptions import ApiError
 
         raise ApiError("NOT_FOUND", "Event not found.", 404)
+    ensure_participant_access(user, event=event)
     registration = (
         RegistrationModel.objects.filter(event=event, user=user)
         .select_related("event", "university")
@@ -303,22 +307,16 @@ def workspace_payload(user: User, slug: str) -> dict:
         "submission_history": submission_history,
         "announcements": announcements,
         "stats": {
-            "approved_participants": RegistrationModel.objects.filter(
-                event=event,
-                status__in=approved_registration_statuses(),
-                user__account_status__in=active_account_statuses(),
-            ).count(),
+            "approved_participants": scoring_services.eligible_competitor_registrations(event).count(),
             "listed_participants": len(standings),
         },
     }
 
 
 def _approved_event_count(event: Event) -> int:
-    return Registration.objects.filter(
-        event=event,
-        status__in=approved_registration_statuses(),
-        user__account_status__in=active_account_statuses(),
-    ).count()
+    from apps.scoring import services as scoring_services
+
+    return scoring_services.eligible_competitor_registrations(event).count()
 
 
 def leaderboard_payload(user: User, event_slug: str | None = None) -> dict:
@@ -353,7 +351,7 @@ def leaderboard_payload(user: User, event_slug: str | None = None) -> dict:
             "my_standing": None,
             "hidden_from_standings": bool(user.public_listing_opt_out),
             "stats": {"approved_participants": 0, "listed_participants": 0},
-            "ranking_rule": "Score, then solved challenges, then the earliest time the final score was reached.",
+            "ranking_rule": "Score, then solved challenges, then the earliest time the final score was reached, then registration order.",
         }
 
     scoring_payload = scoring_services.public_results_payload(event)
@@ -371,7 +369,7 @@ def leaderboard_payload(user: User, event_slug: str | None = None) -> dict:
             "approved_participants": _approved_event_count(event),
             "listed_participants": len(standings),
         },
-        "ranking_rule": "Score, then solved challenges, then the earliest time the final score was reached.",
+        "ranking_rule": "Score, then solved challenges, then the earliest time the final score was reached, then registration order.",
     }
 
 
@@ -386,6 +384,7 @@ def challenge_results_payload(user: User, challenge_id: int) -> dict:
     if challenge is None:
         raise ApiError("NOT_FOUND", "Challenge not found.", 404)
     event = challenge.event
+    ensure_participant_access(user, event=event)
     approved = Registration.objects.filter(
         event=event,
         user=user,

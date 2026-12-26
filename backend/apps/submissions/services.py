@@ -20,12 +20,20 @@ from apps.scoring import services as scoring
 from apps.scoring.models import ScoreLedger
 from apps.submissions.models import Solve, Submission
 from common.exceptions import ApiError
-from common.policy import account_can_participate, approved_registration_statuses, event_is_playable, registration_is_approved
+from common.policy import (
+    account_can_participate,
+    approved_registration_statuses,
+    development_mode,
+    ensure_participant_access,
+    event_is_playable,
+    registration_is_approved,
+)
 
 
 def _eligible_registration(user, *, event=None, require_active_event=True):
-    if user.account_category == User.AccountCategory.GUEST:
+    if user.account_category == User.AccountCategory.GUEST and not development_mode():
         raise ApiError("FORBIDDEN", "Guests cannot submit flags.", 403)
+    ensure_participant_access(user, event=event)
     queryset = user.event_registrations.select_related("event").filter(status__in=approved_registration_statuses())
     if event is not None:
         queryset = queryset.filter(event=event)

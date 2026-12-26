@@ -36,7 +36,12 @@ from apps.audit.models import AuditLog
 from apps.events.models import Event
 from apps.universities.models import University
 from common.exceptions import ApiError
-from common.policy import active_account_statuses, approved_registration_statuses, development_mode
+from common.policy import (
+    active_account_statuses,
+    approved_registration_statuses,
+    development_mode,
+    ensure_participant_access,
+)
 
 logger = logging.getLogger("apps.accounts")
 MFA_CHALLENGE_SALT = "kiut-ctf.mfa.challenge"
@@ -292,6 +297,8 @@ def resolve_mfa_challenge(challenge_token: str) -> User:
 
 
 def complete_login(request, user: User, *, mfa_verified: bool = False) -> None:
+    # Development policy: an authenticated participant is immediately usable.
+    ensure_participant_access(user)
     django_request = getattr(request, "_request", request)
     if django_request.session.session_key:
         django_request.session.cycle_key()
@@ -386,7 +393,11 @@ def authenticate_password(request, identifier: str, password: str) -> dict:
         )
         raise ApiError("ACCOUNT_INACTIVE", "This account is not active. Contact the organisers.", 403)
 
-    if user.is_administrator:
+    # Production keeps the mandatory TOTP second factor for administrators.
+    # Development mode explicitly exempts administrators from the unconfigured
+    # authenticator flow so the local development account can log in directly.
+    mfa_exempt = bool(user.is_administrator and development_mode())
+    if user.is_administrator and not mfa_exempt:
         _record_attempt(identifier, ip, LoginAttempt.Outcome.MFA_REQUIRED)
         # Do not leave a previous session active while the administrator
         # completes the second factor. The challenge token is independent
@@ -402,7 +413,7 @@ def authenticate_password(request, identifier: str, password: str) -> dict:
 
     with transaction.atomic():
         _record_attempt(identifier, ip, LoginAttempt.Outcome.SUCCESS)
-        complete_login(request, user, mfa_verified=False)
+        complete_login(request, user, mfa_verified=mfa_exempt)
         audit.record(
             actor=user,
             action_code="auth.login",
@@ -817,24 +828,92 @@ def _public_event():
     )
 
 
-def search_participants(query: str, *, limit: int = 8) -> list[dict]:
-    """Public participant lookup. Never returns email, phone or admin accounts."""
+def _public_display_name(user: User) -> str:
+    return user.full_name or f"{user.first_name} {user.last_name}".strip() or user.username
+
+
+def _public_participation_label(user: User) -> str:
+    return "Attendee" if user.account_category == User.AccountCategory.GUEST else "Competitor"
+
+
+def _participant_search_row(user: User, registration, standings_by_username: dict) -> dict:
+    standing = standings_by_username.get(user.username)
+    return {
+        "username": user.username,
+        "full_name": _public_display_name(user),
+        "avatar_url": avatar_url_for(user),
+        "university": university_display_payload(user, registration),
+        "participation_category": _public_participation_label(user),
+        "rank": standing["rank"] if standing else None,
+        "points": standing["points"] if standing else None,
+        "solves": standing["solves"] if standing else None,
+    }
+
+
+def search_participants(query: str, *, limit: int = 12) -> list[dict]:
+    """Public participant lookup. Never returns email, phone or admin accounts.
+
+    Development mode searches active participant accounts directly so newly
+    created competitors/guests are discoverable before approval or email
+    verification. Production requires an approved registration for the event.
+    """
     from django.db.models import Q
 
-    from apps.registrations.models import Registration, RegistrationStatus
+    from apps.registrations.models import Registration
     from apps.scoring import services as scoring_services
 
-    term = (query or "").strip()
+    term = (query or "").strip().lstrip("@")
     event = _public_event()
     if not term or event is None:
         return []
     standings = scoring_services.leaderboard(event, public=True)
     by_username = {row["username"]: row for row in standings}
+    results: list[dict] = []
+    seen: set[int] = set()
+
+    if development_mode():
+        users = (
+            User.objects.filter(
+                account_category__in=[User.AccountCategory.COMPETITOR, User.AccountCategory.GUEST],
+                account_status__in=active_account_statuses(),
+                is_active=True,
+                public_listing_opt_out=False,
+            )
+            .exclude(account_category=User.AccountCategory.ADMINISTRATOR)
+            .filter(
+                Q(username__icontains=term)
+                | Q(full_name__icontains=term)
+                | Q(first_name__icontains=term)
+                | Q(last_name__icontains=term)
+                | Q(university__name__icontains=term)
+                | Q(university__short_name__icontains=term)
+                | Q(event_registrations__event=event, event_registrations__university__name__icontains=term)
+                | Q(event_registrations__event=event, event_registrations__university__short_name__icontains=term)
+            )
+            .select_related("university")
+            .distinct()
+            .order_by("username", "id")[:limit]
+        )
+        regs_by_user = {}
+        for reg in (
+            Registration.objects.filter(event=event, user_id__in=[user.pk for user in users])
+            .select_related("university")
+            .order_by("id")
+        ):
+            regs_by_user.setdefault(reg.user_id, reg)
+        for user in users:
+            if user.pk in seen:
+                continue
+            seen.add(user.pk)
+            results.append(_participant_search_row(user, regs_by_user.get(user.pk), by_username))
+        return results
+
     regs = (
         Registration.objects.filter(
             event=event,
             status__in=approved_registration_statuses(),
             user__account_status__in=active_account_statuses(),
+            user__is_active=True,
             user__public_listing_opt_out=False,
         )
         .exclude(user__account_category=User.AccountCategory.ADMINISTRATOR)
@@ -842,6 +921,8 @@ def search_participants(query: str, *, limit: int = 8) -> list[dict]:
         .filter(
             Q(user__username__icontains=term)
             | Q(user__full_name__icontains=term)
+            | Q(user__first_name__icontains=term)
+            | Q(user__last_name__icontains=term)
             | Q(user__university__name__icontains=term)
             | Q(user__university__short_name__icontains=term)
             | Q(university__name__icontains=term)
@@ -849,26 +930,11 @@ def search_participants(query: str, *, limit: int = 8) -> list[dict]:
         )
         .order_by("user__username", "id")
     )
-    results = []
-    seen = set()
     for reg in regs:
         if reg.user_id in seen:
             continue
         seen.add(reg.user_id)
-        user = reg.user
-        standing = by_username.get(user.username)
-        results.append(
-            {
-                "username": user.username,
-                "full_name": user.full_name,
-                "avatar_url": avatar_url_for(user),
-                "university": university_display_payload(user, reg),
-                "participation_category": "Attendee" if user.account_category == User.AccountCategory.GUEST else "Competitor",
-                "rank": standing["rank"] if standing else None,
-                "points": standing["points"] if standing else None,
-                "solves": standing["solves"] if standing else None,
-            }
-        )
+        results.append(_participant_search_row(reg.user, reg, by_username))
         if len(results) >= limit:
             break
     return results
@@ -878,29 +944,55 @@ def public_participant_profile(username: str) -> dict:
     """Public profile with only public fields and optional public standing."""
     from django.utils import timezone as _tz
 
-    from apps.registrations.models import Registration, RegistrationStatus
+    from apps.registrations.models import Registration
     from apps.scoring import services as scoring_services
 
     cleaned = (username or "").strip().lstrip("@")
     event = _public_event()
     if not cleaned or event is None:
         raise ApiError("NOT_FOUND", "Participant not found.", 404)
-    reg = (
-        Registration.objects.filter(
-            event=event,
-            status__in=approved_registration_statuses(),
-            user__username__iexact=cleaned,
-            user__account_status__in=active_account_statuses(),
-            user__public_listing_opt_out=False,
+    user = None
+    reg = None
+    if development_mode():
+        user = (
+            User.objects.filter(
+                username__iexact=cleaned,
+                account_category__in=[User.AccountCategory.COMPETITOR, User.AccountCategory.GUEST],
+                account_status__in=active_account_statuses(),
+                is_active=True,
+                public_listing_opt_out=False,
+            )
+            .exclude(account_category=User.AccountCategory.ADMINISTRATOR)
+            .select_related("university")
+            .order_by("id")
+            .first()
         )
-        .exclude(user__account_category=User.AccountCategory.ADMINISTRATOR)
-        .select_related("user", "user__university", "university")
-        .order_by("id")
-        .first()
-    )
-    if reg is None:
+        if user is not None:
+            reg = (
+                Registration.objects.filter(event=event, user=user)
+                .select_related("university")
+                .order_by("id")
+                .first()
+            )
+    else:
+        reg = (
+            Registration.objects.filter(
+                event=event,
+                status__in=approved_registration_statuses(),
+                user__username__iexact=cleaned,
+                user__account_status__in=active_account_statuses(),
+                user__is_active=True,
+                user__public_listing_opt_out=False,
+            )
+            .exclude(user__account_category=User.AccountCategory.ADMINISTRATOR)
+            .select_related("user", "user__university", "university")
+            .order_by("id")
+            .first()
+        )
+        if reg is not None:
+            user = reg.user
+    if user is None:
         raise ApiError("NOT_FOUND", "Participant not found.", 404)
-    user = reg.user
     standing = None
     frozen = bool(event.scoreboard_freeze_enabled and event.results_published_at is None)
     if not frozen:
@@ -910,10 +1002,10 @@ def public_participant_profile(username: str) -> dict:
             standing = {"rank": found["rank"], "points": found["points"], "solves": found["solves"]}
     return {
         "username": user.username,
-        "full_name": user.full_name,
+        "full_name": _public_display_name(user),
         "avatar_url": avatar_url_for(user),
         "university": university_display_payload(user, reg),
-        "participation_category": "Attendee" if user.account_category == User.AccountCategory.GUEST else "Competitor",
+        "participation_category": _public_participation_label(user),
         "event": {"name": event.name, "slug": event.slug},
         "standing": standing,
         "profile_listed": True,
@@ -922,6 +1014,7 @@ def public_participant_profile(username: str) -> dict:
 
 
 def session_payload(user: User, request=None) -> dict:
+    ensure_participant_access(user)
     university = user.university
     return {
         "user": {
@@ -962,7 +1055,7 @@ def session_payload(user: User, request=None) -> dict:
 def _require_admin_manager(actor: User) -> None:
     if actor is None or not actor.is_authenticated or not actor.has_permission(PermissionCode.ADMIN_MANAGE):
         raise ApiError("FORBIDDEN", "Only a Super Administrator can manage roles.", 403)
-    if not actor.has_confirmed_mfa:
+    if not actor.has_confirmed_mfa and not development_mode():
         raise ApiError("MFA_REQUIRED", "MFA is mandatory for administrators.", 403)
     if actor.must_change_password:
         raise ApiError(

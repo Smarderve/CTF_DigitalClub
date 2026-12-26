@@ -111,9 +111,11 @@ export default function LeaderboardPage() {
               <table className="ctf-leaderboard-table" aria-label="Competition standings">
                 <thead>
                   <tr>
-                    <th scope="col">Rank</th>
-                    <th scope="col">Participant</th>
-                    <th scope="col">University</th>
+                    <th scope="col">Position</th>
+                    <th scope="col">Photo</th>
+                    <th scope="col">Username</th>
+                    <th scope="col">Full name</th>
+                    <th scope="col">University / institution</th>
                     <th scope="col" className="num">
                       Points
                     </th>
@@ -125,7 +127,7 @@ export default function LeaderboardPage() {
                 <tbody>
                   {data.leaderboard.results.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="ctf-leaderboard-empty">
+                      <td colSpan={7} className="ctf-leaderboard-empty">
                         {data.frozen
                           ? "Standings are not published yet."
                           : "No standings to show yet."}
@@ -136,27 +138,30 @@ export default function LeaderboardPage() {
                       const isMe = row.username === (session?.user.username ?? data.my_standing?.username);
                       const profileUrl = `/participants/${row.username}`;
                       return (
-                        <tr key={`${row.rank}-${row.username}`} className={isMe ? "is-me" : undefined}>
+                        <tr key={row.username} className={isMe ? "is-me" : undefined}>
                           <td className="ctf-leaderboard-rank">#{row.rank}</td>
                           <td>
+                            <Link
+                              to={profileUrl}
+                              className="ctf-leaderboard-avatar-link"
+                              aria-label={`View ${row.username}'s profile`}
+                            >
+                              <ParticipantAvatar
+                                name={row.full_name || row.username}
+                                src={row.avatar_url}
+                                size="sm"
+                              />
+                            </Link>
+                          </td>
+                          <td>
                             <div className="ctf-leaderboard-person">
-                              <Link
-                                to={profileUrl}
-                                className="ctf-leaderboard-avatar-link"
-                                aria-label={`View ${row.username}'s profile`}
-                              >
-                                <ParticipantAvatar
-                                  name={row.username}
-                                  src={row.avatar_url}
-                                  size="sm"
-                                />
-                              </Link>
                               <Link to={profileUrl} className="ctf-leaderboard-link">
                                 @{row.username}
                               </Link>
                               {isMe && <em className="ctf-you-tag">You</em>}
                             </div>
                           </td>
+                          <td>{row.full_name || "—"}</td>
                           <td>
                             {row.university ? (
                               <span title={row.university.name}>{row.university.short_name}</span>

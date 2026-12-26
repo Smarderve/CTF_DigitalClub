@@ -94,10 +94,18 @@ describe("LeaderboardPage table", () => {
       within(table)
         .getAllByRole("columnheader")
         .map((header) => header.textContent?.trim()),
-    ).toEqual(["Rank", "Participant", "University", "Points", "Challenges solved"]);
+    ).toEqual([
+      "Position",
+      "Photo",
+      "Username",
+      "Full name",
+      "University / institution",
+      "Points",
+      "Challenges solved",
+    ]);
     expect(within(table).getByRole("cell", { name: "No standings to show yet." })).toHaveAttribute(
       "colspan",
-      "5",
+      "7",
     );
     expect(screen.getByText(/competition has not started yet/i)).toBeInTheDocument();
   });
@@ -108,6 +116,7 @@ describe("LeaderboardPage table", () => {
       {
         rank: 1,
         username: "amina",
+        full_name: "Amina Hassan",
         avatar_url: "/api/v1/auth/avatar/2/?v=abc",
         university: { name: "University of Dar es Salaam", short_name: "UDSM" },
         points: 150,
@@ -116,6 +125,7 @@ describe("LeaderboardPage table", () => {
       {
         rank: 2,
         username: "baraka",
+        full_name: "Baraka Juma",
         avatar_url: null,
         university: { name: "Kampala International University in Tanzania", short_name: "KIUT" },
         points: 50,
@@ -150,6 +160,8 @@ describe("LeaderboardPage table", () => {
       "/participants/baraka",
     );
     expect(within(table).getByText("UDSM")).toBeInTheDocument();
+    expect(within(table).getByText("Amina Hassan")).toBeInTheDocument();
+    expect(within(table).getByText("Baraka Juma")).toBeInTheDocument();
     expect(within(table).getByText("150 pts")).toBeInTheDocument();
     expect(screen.getByText(/2 listed participants/)).toBeInTheDocument();
     const aminaRow = within(table).getByRole("link", { name: "@amina" }).closest("tr");
@@ -174,7 +186,7 @@ describe("LeaderboardPage table", () => {
     );
 
     const table = await screen.findByRole("table", { name: "Competition standings" });
-    expect(within(table).getByRole("columnheader", { name: "University" })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: "University / institution" })).toBeInTheDocument();
     expect(
       within(table).getByRole("cell", { name: "Standings are not published yet." }),
     ).toBeInTheDocument();
