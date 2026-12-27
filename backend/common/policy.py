@@ -27,9 +27,7 @@ def account_can_participate(user) -> bool:
     if user is None or not getattr(user, "is_active", False):
         return False
     status = getattr(user, "account_status", "")
-    if status == "ACTIVE":
-        return True
-    return development_mode() and status == "PENDING_VERIFICATION"
+    return status in ("ACTIVE", "PENDING_VERIFICATION")
 
 
 def registration_is_approved(registration) -> bool:
@@ -42,22 +40,17 @@ def registration_is_approved(registration) -> bool:
     """
     if registration is None:
         return False
-    if registration.status == "APPROVED":
-        return True
-    return development_mode()
+    if registration.status in ("REJECTED", "CANCELLED", "EXPIRED"):
+        return False
+    return True
 
 
 def approved_registration_statuses() -> list[str]:
-    if development_mode():
-        return list(ALL_REGISTRATION_STATUSES)
-    return ["APPROVED"]
+    return [status for status in ALL_REGISTRATION_STATUSES if status not in ("REJECTED", "CANCELLED", "EXPIRED")]
 
 
 def active_account_statuses() -> list[str]:
-    statuses = ["ACTIVE"]
-    if development_mode():
-        statuses += ["PENDING_VERIFICATION"]
-    return statuses
+    return ["ACTIVE", "PENDING_VERIFICATION"]
 
 
 def event_is_playable(event) -> bool:

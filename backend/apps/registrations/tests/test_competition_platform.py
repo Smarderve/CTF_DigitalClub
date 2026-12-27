@@ -474,7 +474,7 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
             user=pending,
             university=self.kiut,
             audience="COMPETITOR",
-            status=RegistrationStatus.UNDER_REVIEW,
+            status=RegistrationStatus.REJECTED,
             registration_number="PENDING/777",
             registration_number_normalized="PENDING/777",
         )
@@ -745,7 +745,7 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
             user=pending,
             university=self.kiut,
             audience="COMPETITOR",
-            status=RegistrationStatus.UNDER_REVIEW,
+            status=RegistrationStatus.REJECTED,
             registration_number="REG/009",
             registration_number_normalized="REG/009",
         )

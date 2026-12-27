@@ -241,7 +241,7 @@ class DashboardAndPrivacyTests(Phase2TestMixin, APITestCase):
             user=pending,
             university=self.kiut,
             audience="COMPETITOR",
-            status="UNDER_REVIEW",
+            status="REJECTED",
             registration_number="PENDING/001",
             registration_number_normalized="PENDING/001",
         )

@@ -42,8 +42,8 @@ class IntegrationFlowTests(ApiTestMixin, APITestCase):
         )
         self.assertEqual(created.status_code, 201, created.content)
         self.assertEqual(User.objects.filter(email="ui@example.ac.tz").count(), 1)
-        self.assertEqual(created.json()["account_status"], "PENDING_VERIFICATION")
-        self.assertEqual(created.json()["application"]["status"], "UNDER_REVIEW")
+        self.assertEqual(created.json()["account_status"], "ACTIVE")
+        self.assertEqual(created.json()["application"]["status"], "APPROVED")
 
         # New registration is authenticated directly and can open the dashboard.
         me = self.client.get("/api/v1/auth/session/")
@@ -54,7 +54,7 @@ class IntegrationFlowTests(ApiTestMixin, APITestCase):
         self.assertEqual(dashboard.status_code, 200, dashboard.content)
         self.assertEqual(dashboard.json()["role"], "CHALLENGER")
         self.assertEqual(dashboard.json()["username"], "uiplayer")
-        self.assertFalse(dashboard.json()["approved"])
+        self.assertTrue(dashboard.json()["approved"])
         self.assertEqual(dashboard.json()["event"]["slug"], "kiut-cyber-competition")
 
         # Logout, then an existing account can log in again.
