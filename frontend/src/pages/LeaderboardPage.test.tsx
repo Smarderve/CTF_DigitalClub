@@ -102,12 +102,13 @@ describe("LeaderboardPage table", () => {
       "University / institution",
       "Points",
       "Challenges solved",
+      "First Bloods",
     ]);
     expect(within(table).getByRole("cell", { name: "No standings to show yet." })).toHaveAttribute(
       "colspan",
-      "7",
+      "8",
     );
-    expect(screen.getByText(/competition has not started yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/competition has not started yet/i)).not.toBeInTheDocument();
   });
 
   it("renders real backend results with linked avatars and usernames", async () => {
@@ -121,6 +122,7 @@ describe("LeaderboardPage table", () => {
         university: { name: "University of Dar es Salaam", short_name: "UDSM" },
         points: 150,
         solves: 2,
+        first_bloods: 1,
       },
       {
         rank: 2,
@@ -163,6 +165,7 @@ describe("LeaderboardPage table", () => {
     expect(within(table).getByText("Amina Hassan")).toBeInTheDocument();
     expect(within(table).getByText("Baraka Juma")).toBeInTheDocument();
     expect(within(table).getByText("150 pts")).toBeInTheDocument();
+    expect(within(table).getByText("First Blood × 1")).toBeInTheDocument();
     expect(screen.getByText(/2 listed participants/)).toBeInTheDocument();
     const aminaRow = within(table).getByRole("link", { name: "@amina" }).closest("tr");
     expect(aminaRow).toHaveClass("is-me");

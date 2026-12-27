@@ -14,6 +14,7 @@ from django.utils.text import slugify
 from apps.accounts.models import User
 from apps.accounts.roles import PermissionCode
 from apps.audit import services as audit
+from apps.challenges.categories import CATEGORY_DEFINITIONS
 from apps.challenges.models import Challenge, ChallengeAttachment, Hint, HintAccess
 from apps.events.models import Event
 from apps.registrations.models import RegistrationStatus
@@ -22,9 +23,9 @@ from common.exceptions import ApiError
 from common.policy import (
     account_can_participate,
     approved_registration_statuses,
+    challenges_available,
     development_mode,
     ensure_participant_access,
-    event_is_playable,
     registration_is_approved,
 )
 
@@ -118,6 +119,13 @@ def hint_payload(hint: Hint, *, unlocked: bool, include_body: bool = False) -> d
     return payload
 
 
+def effective_first_blood_bonus(challenge: Challenge) -> int:
+    """Per-challenge bonus when configured, otherwise the competition setting."""
+    if challenge.first_blood_bonus_points is not None:
+        return int(challenge.first_blood_bonus_points)
+    return int(getattr(challenge.event, "first_blood_bonus_points", 0) or 0)
+
+
 def competitor_challenge_payload(challenge: Challenge, user) -> dict:
     accessed = set(HintAccess.objects.filter(user=user, hint__challenge=challenge).values_list("hint_id", flat=True))
     hints = [hint_payload(hint, unlocked=hint.pk in accessed) for hint in challenge.hints.filter(released=True)]
@@ -130,13 +138,16 @@ def competitor_challenge_payload(challenge: Challenge, user) -> dict:
         "difficulty": challenge.difficulty,
         "points_mode": challenge.points_mode,
         "current_points": scoring.current_points(challenge),
+        "first_blood_bonus_points": effective_first_blood_bonus(challenge),
         "solve_count": challenge.solve_count,
+        "attempt_count": int(getattr(challenge, "submission_count", 0) or 0),
         "hint_limit": challenge.hint_limit,
         "hints": hints,
         "attachments": [attachment_metadata(a) for a in challenge.attachments.filter(removed_at__isnull=True)],
         "solved": challenge.solves.filter(user=user).exists(),
         "release_at": challenge.release_at.isoformat() if challenge.release_at else None,
         "first_blood_at": challenge.first_blood_at.isoformat() if challenge.first_blood_at else None,
+        "first_blood_username": challenge.first_blood_user.username if challenge.first_blood_user_id else None,
     }
     return payload
 
@@ -165,6 +176,8 @@ def admin_challenge_payload(challenge: Challenge) -> dict:
         "difficulty": challenge.difficulty,
         "points_mode": challenge.points_mode,
         "fixed_points": challenge.fixed_points,
+        "first_blood_bonus_points": challenge.first_blood_bonus_points,
+        "effective_first_blood_bonus_points": effective_first_blood_bonus(challenge),
         "initial_points": challenge.initial_points,
         "minimum_points": challenge.minimum_points,
         "decay_span": challenge.decay_span,
@@ -178,6 +191,7 @@ def admin_challenge_payload(challenge: Challenge) -> dict:
         "flag_configured": bool(challenge.flag_hash),
         "solve_count": challenge.solve_count,
         "first_blood_at": challenge.first_blood_at.isoformat() if challenge.first_blood_at else None,
+        "first_blood_username": challenge.first_blood_user.username if challenge.first_blood_user_id else None,
         "attachments": [attachment_metadata(a) for a in challenge.attachments.filter(removed_at__isnull=True)],
         "hints": hints,
         "created_at": challenge.created_at.isoformat(),
@@ -217,6 +231,9 @@ def create_challenge(actor, data: dict, *, request=None) -> Challenge:
         errors.setdefault("difficulty", []).append("Unknown difficulty.")
     points_mode = data.get("points_mode") or Challenge.PointsMode.FIXED
     fixed_points = data.get("fixed_points", 100)
+    first_blood_bonus = None
+    if data.get("first_blood_bonus_points") not in (None, ""):
+        first_blood_bonus = _clean_int(data.get("first_blood_bonus_points"), "first_blood_bonus_points", errors, minimum=0, allow_none=True)
     initial_points = data.get("initial_points", 500)
     minimum_points = data.get("minimum_points", 100)
     decay_span = data.get("decay_span", 50)
@@ -244,6 +261,7 @@ def create_challenge(actor, data: dict, *, request=None) -> Challenge:
         difficulty=difficulty,
         points_mode=points_mode,
         fixed_points=int(fixed_points),
+        first_blood_bonus_points=first_blood_bonus,
         initial_points=int(initial_points),
         minimum_points=int(minimum_points),
         decay_span=int(decay_span),
@@ -291,6 +309,13 @@ def update_challenge(actor, challenge_id: int, data: dict, *, request=None) -> C
             errors.setdefault("difficulty", []).append("Unknown difficulty.")
         else:
             challenge.difficulty = data["difficulty"]
+    if "first_blood_bonus_points" in data:
+        if data["first_blood_bonus_points"] in (None, ""):
+            challenge.first_blood_bonus_points = None
+        else:
+            challenge.first_blood_bonus_points = _clean_int(
+                data["first_blood_bonus_points"], "first_blood_bonus_points", errors, minimum=0, allow_none=True
+            )
     for field in ("points_mode", "fixed_points", "initial_points", "minimum_points", "decay_span", "order", "hint_limit"):
         if field in data and field != "order":
             if field == "points_mode":
@@ -563,17 +588,21 @@ def _approved_challenger(user, event: Event | None = None):
 def released_challenges_for_user(user, event: Event | None = None):
     registration = _approved_challenger(user, event=event)
     event = registration.event
-    if not event_is_playable(event):
-        raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
+    if not challenges_available(event):
+        raise ApiError("COMPETITION_NOT_ACTIVE", "Challenges are not available for this event.", 409)
     now = timezone.now()
+    from django.db.models import Count
+
     qs = (
         Challenge.objects.filter(
             event=event,
             state=Challenge.State.PUBLISHED,
         )
         .filter(models_q_release(now))
+        .select_related("event", "first_blood_user")
+        .annotate(submission_count=Count("submissions", distinct=True))
         .prefetch_related("hints", "attachments")
-        .order_by("category", "order", "id")
+        .order_by("order", "id")
     )
     return registration, list(qs)
 
@@ -595,13 +624,17 @@ def get_released_challenge(user, challenge_id: int):
     else:
         registration = _approved_challenger(user, event=candidate.event)
     event = registration.event
-    if not event_is_playable(event):
-        raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
+    if not challenges_available(event):
+        raise ApiError("COMPETITION_NOT_ACTIVE", "Challenges are not available for this event.", 409)
     if (
         candidate.state != Challenge.State.PUBLISHED
         or not candidate.is_released
     ):
         raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+    if not hasattr(candidate, "submission_count"):
+        candidate.submission_count = candidate.submissions.count()
+    candidate = Challenge.objects.select_related("event", "first_blood_user").prefetch_related("hints", "attachments").get(pk=candidate.pk)
+    candidate.submission_count = candidate.submissions.count()
     return registration, candidate
 
 
@@ -629,6 +662,57 @@ def unlock_hint(actor, challenge_id: int, hint_id: int, *, request=None) -> Hint
         after={"challenge_id": challenge.pk, "free": True},
     )
     return hint
+
+
+def challenge_categories_payload(challenges: list[Challenge], user) -> list[dict]:
+    """Category names, descriptions, challenge counts and participant completion."""
+    solved_ids = set()
+    if user is not None and getattr(user, "is_authenticated", False):
+        from apps.submissions.models import Solve
+
+        challenge_ids = [challenge.pk for challenge in challenges]
+        solved_ids = set(
+            Solve.objects.filter(user=user, challenge_id__in=challenge_ids).values_list("challenge_id", flat=True)
+        )
+    counts: dict[str, int] = {}
+    solved_counts: dict[str, int] = {}
+    points: dict[str, int] = {}
+    for challenge in challenges:
+        counts[challenge.category] = counts.get(challenge.category, 0) + 1
+        points[challenge.category] = points.get(challenge.category, 0) + scoring.current_points(challenge)
+        if challenge.pk in solved_ids:
+            solved_counts[challenge.category] = solved_counts.get(challenge.category, 0) + 1
+    payload = []
+    for index, item in enumerate(CATEGORY_DEFINITIONS):
+        name = item["name"]
+        count = counts.get(name, 0)
+        solved = solved_counts.get(name, 0)
+        payload.append(
+            {
+                "order": index,
+                "name": name,
+                "description": item["description"],
+                "challenge_count": count,
+                "solved_count": solved,
+                "completion_percent": round((solved / count) * 100) if count else 0,
+                "points_total": points.get(name, 0),
+            }
+        )
+    known = {item["name"] for item in CATEGORY_DEFINITIONS}
+    for category, count in counts.items():
+        if category not in known:
+            payload.append(
+                {
+                    "order": len(payload),
+                    "name": category,
+                    "description": "",
+                    "challenge_count": count,
+                    "solved_count": solved_counts.get(category, 0),
+                    "completion_percent": round((solved_counts.get(category, 0) / count) * 100) if count else 0,
+                    "points_total": points.get(category, 0),
+                }
+            )
+    return payload
 
 
 def public_metadata_for_event(event: Event) -> list[dict]:

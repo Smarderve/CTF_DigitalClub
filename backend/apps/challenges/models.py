@@ -24,6 +24,7 @@ class Challenge(models.Model):
         EASY = "EASY", "Easy"
         MEDIUM = "MEDIUM", "Medium"
         HARD = "HARD", "Hard"
+        INSANE = "INSANE", "Insane"
         EXPERT = "EXPERT", "Expert"
 
     class PointsMode(models.TextChoices):
@@ -40,6 +41,7 @@ class Challenge(models.Model):
     difficulty = models.CharField(max_length=12, choices=Difficulty.choices, default=Difficulty.EASY)
     points_mode = models.CharField(max_length=12, choices=PointsMode.choices, default=PointsMode.FIXED)
     fixed_points = models.PositiveIntegerField(default=100)
+    first_blood_bonus_points = models.PositiveIntegerField(null=True, blank=True)
     initial_points = models.PositiveIntegerField(default=500)
     minimum_points = models.PositiveIntegerField(default=100)
     decay_span = models.PositiveIntegerField(default=50)
@@ -132,3 +134,28 @@ class HintAccess(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "hint"], name="uniq_hint_access_user_hint")]
+
+
+class ChallengeTimer(models.Model):
+    """Server-authoritative per-participant, per-challenge solving timer."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="challenge_timers")
+    challenge = models.ForeignKey(Challenge, on_delete=models.CASCADE, related_name="timers")
+    accumulated_ms = models.BigIntegerField(default=0)
+    running = models.BooleanField(default=False)
+    running_since = models.DateTimeField(null=True, blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["challenge", "user"], name="uniq_challenge_timer_user")]
+        indexes = [models.Index(fields=["user", "challenge"])]
+
+    def elapsed_ms(self, now=None) -> int:
+        now = now or timezone.now()
+        total = int(self.accumulated_ms or 0)
+        if self.running and self.running_since is not None:
+            delta = int((now - self.running_since).total_seconds() * 1000)
+            total += max(0, delta)
+        return max(0, total)

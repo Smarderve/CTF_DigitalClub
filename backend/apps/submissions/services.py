@@ -13,6 +13,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.audit import services as audit
 from apps.challenges import services as challenge_services
+from apps.challenges import timers as timer_services
 from apps.challenges.models import Challenge
 from apps.events.models import Event
 from apps.registrations.models import RegistrationStatus
@@ -23,9 +24,9 @@ from common.exceptions import ApiError
 from common.policy import (
     account_can_participate,
     approved_registration_statuses,
+    challenges_available,
     development_mode,
     ensure_participant_access,
-    event_is_playable,
     registration_is_approved,
 )
 
@@ -42,8 +43,8 @@ def _eligible_registration(user, *, event=None, require_active_event=True):
         if event is not None:
             raise ApiError("FORBIDDEN", "Your registration must be approved for this competition before you can submit flags.", 403)
         raise ApiError("FORBIDDEN", "Your registration must be approved before you can submit flags.", 403)
-    if require_active_event and not event_is_playable(registration.event):
-        raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
+    if require_active_event and not challenges_available(registration.event):
+        raise ApiError("COMPETITION_NOT_ACTIVE", "Challenges are not available for this event.", 409)
     return registration
 
 
@@ -139,7 +140,9 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
     ip_value = truncate_ip(client_ip(request))
     attempt_hash = _attempt_hash(flag)
 
-    submission_lock = _submission_lock(challenge.pk, user.pk)
+    # Serialise all submissions for one challenge in this process so two
+    # different participants cannot both win First Blood on SQLite.
+    submission_lock = _submission_lock(challenge.pk, 0)
     submission_lock.acquire()
     try:
         with transaction.atomic():
@@ -191,6 +194,7 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
 
             points, context = scoring.calculate_award(locked, locked.solve_count)
             is_first_blood = not Solve.objects.filter(challenge=locked, is_first_blood=True).exists()
+            duration_seconds, solve_started_at = timer_services.complete_timer_for_solve(user, locked, now)
             submission = Submission.objects.create(
                 event=event,
                 challenge=locked,
@@ -210,6 +214,8 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
                 scoring_mode=locked.points_mode,
                 scoring_context=context,
                 is_first_blood=is_first_blood,
+                started_at=solve_started_at,
+                time_spent_seconds=duration_seconds,
                 solved_at=now,
             )
             locked.solve_count = locked.solve_count + 1
@@ -219,7 +225,7 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
                 locked.first_blood_user = user
                 update_fields += ["first_blood_at", "first_blood_user"]
             locked.save(update_fields=update_fields)
-            bonus_points = int(getattr(event, "first_blood_bonus_points", 0) or 0)
+            bonus_points = challenge_services.effective_first_blood_bonus(locked)
             bonus_awarded = bonus_points if is_first_blood and bonus_points > 0 else 0
             total_before = scoring.ledger_total(event.pk, user.pk)
             entry = ScoreLedger.objects.create(
@@ -282,6 +288,7 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
                 "base_points": points,
                 "first_blood": is_first_blood,
                 "first_blood_bonus": bonus_awarded,
+                "time_spent_seconds": duration_seconds,
                 "total_score": total_before + points + bonus_awarded,
                 "submission_id": submission.pk,
             }

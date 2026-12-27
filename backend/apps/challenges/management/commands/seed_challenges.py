@@ -20,6 +20,7 @@ from apps.challenges import services as challenge_services
 from apps.challenges.management.commands._seed_content import CHALLENGES
 from apps.challenges.models import Challenge, ChallengeAttachment, Hint
 from apps.events.models import Event
+from apps.submissions.models import Solve, Submission
 
 
 class Command(BaseCommand):
@@ -65,6 +66,7 @@ class Command(BaseCommand):
                     "difficulty": item["difficulty"],
                     "points_mode": Challenge.PointsMode.FIXED,
                     "fixed_points": item["points"],
+                    "first_blood_bonus_points": item.get("first_blood_bonus"),
                     "description": item["description"],
                     "solution_guide": item["solution_guide"],
                     "state": Challenge.State.PUBLISHED,
@@ -110,9 +112,33 @@ class Command(BaseCommand):
                 created += 1
             else:
                 updated += 1
+
+        seeded_slugs = {item["slug"] for item in CHALLENGES}
+        retired = 0
+        disabled_retired = 0
+        for stale in Challenge.objects.filter(event=event).exclude(slug__in=seeded_slugs):
+            has_history = (
+                Solve.objects.filter(challenge=stale).exists()
+                or Submission.objects.filter(challenge=stale).exists()
+            )
+            if has_history:
+                if stale.state != Challenge.State.DISABLED:
+                    stale.state = Challenge.State.DISABLED
+                    stale.save(update_fields=["state", "updated_at"])
+                disabled_retired += 1
+            else:
+                for attachment in stale.attachments.all():
+                    if attachment.file:
+                        try:
+                            attachment.file.delete(save=False)
+                        except OSError:
+                            pass
+                stale.delete()
+                retired += 1
         self.stdout.write(
             self.style.SUCCESS(
                 f"Challenges ready for {event.slug}: {created} created, {updated} updated, "
-                f"{len(CHALLENGES)} total, {attachments_created} attachments created."
+                f"{len(CHALLENGES)} total, {attachments_created} attachments created, "
+                f"{retired} removed, {disabled_retired} retired with preserved history."
             )
         )

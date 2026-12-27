@@ -1,11 +1,14 @@
 import type {
+  AdminChallengeActivity,
   AdminEvent,
   AdminLeaderboardRow,
   AnnouncementItem,
   AuditEntry,
+  ChallengeCategoryItem,
   ChallengeItem,
   ChallengeListResponse,
   ChallengeResultsData,
+  ChallengeTimerState,
   CertificatesResponse,
   CheckInResult,
   CompetitionWorkspace,
@@ -394,6 +397,17 @@ export const api = {
       "/competition/challenges/" + (eventSlug ? `?event=${encodeURIComponent(eventSlug)}` : ""),
     ),
   getChallenge: (id: number) => request<ChallengeItem>(`/competition/challenges/${id}/`),
+  getChallengeCategories: (eventSlug?: string) =>
+    request<{ results: ChallengeCategoryItem[] }>(
+      "/competition/challenge-categories/" + (eventSlug ? `?event=${encodeURIComponent(eventSlug)}` : ""),
+    ),
+  getChallengeTimer: (id: number) =>
+    request<ChallengeTimerState>(`/competition/challenges/${id}/timer/`),
+  challengeTimerAction: (id: number, action: "start" | "pause" | "resume" | "reset") =>
+    request<ChallengeTimerState>(`/competition/challenges/${id}/timer/`, {
+      method: "POST",
+      body: JSON.stringify({ action }),
+    }),
   unlockHint: (challengeId: number, hintId: number) =>
     request<ChallengeItem>(`/competition/challenges/${challengeId}/hints/${hintId}/`, {
       method: "POST",
@@ -461,6 +475,10 @@ export const api = {
   // Administrator challenge management
   getAdminChallenges: (eventId?: number) =>
     request<{ results: ChallengeItem[] }>(`/admin/challenges/${eventId ? `?event=${eventId}` : ""}`),
+  getAdminChallengeCategories: () =>
+    request<{ results: Array<{ name: string; description: string }> }>("/admin/challenge-categories/"),
+  getAdminChallengeActivity: (id: number) =>
+    request<AdminChallengeActivity>(`/admin/challenges/${id}/activity/`),
   createChallenge: (payload: Record<string, unknown>) =>
     request<ChallengeItem>("/admin/challenges/", { method: "POST", body: JSON.stringify(payload) }),
   updateChallenge: (id: number, payload: Record<string, unknown>) =>

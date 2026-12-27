@@ -47,8 +47,29 @@ export const difficultyLabels: Record<string, string> = {
   EASY: "Easy",
   MEDIUM: "Medium",
   HARD: "Hard",
+  INSANE: "Insane",
   EXPERT: "Expert",
 };
+
+export function formatDuration(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || Number.isNaN(seconds)) return "—";
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hours > 0) return `${hours}h ${String(minutes).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`;
+  return `${String(minutes).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`;
+}
+
+export function formatElapsedMs(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined || Number.isNaN(ms)) return "00:00";
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hours > 0) return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  return `${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
 
 export const pointsModeLabels: Record<string, string> = {
   FIXED: "Fixed",

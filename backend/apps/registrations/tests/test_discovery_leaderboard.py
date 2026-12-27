@@ -221,7 +221,7 @@ class LeaderboardPopulationTests(Phase2TestMixin, APITestCase):
         self.assertTrue(first_body["correct"])
         self.assertTrue(first_body["first_blood"])
         self.assertEqual(first_body["first_blood_bonus"], 25)
-        self.assertEqual(first_body["points_awarded"], 75)
+        self.assertEqual(first_body["points_awarded"], 125)
 
         duplicate = self.api_post(
             client_a,
@@ -233,12 +233,13 @@ class LeaderboardPopulationTests(Phase2TestMixin, APITestCase):
         self.assertEqual(duplicate.json()["points_awarded"], 0)
 
         rows = {row["username"]: row for row in scoring_services.leaderboard(self.event, public=True)}
-        self.assertEqual(rows["amina_hassan"]["points"], 75)
+        self.assertEqual(rows["amina_hassan"]["points"], 125)
         self.assertEqual(rows["amina_hassan"]["solves"], 1)
         self.assertEqual(rows["amina_hassan"]["rank"], 1)
         self.assertEqual(rows["badru_juma"]["points"], 0)
         self.assertEqual(rows["badru_juma"]["solves"], 0)
         self.assertEqual(rows["badru_juma"]["rank"], 2)
+        self.assertEqual(rows["amina_hassan"]["first_bloods"], 1)
 
         second = self.api_post(
             client_b,
@@ -249,11 +250,11 @@ class LeaderboardPopulationTests(Phase2TestMixin, APITestCase):
         second_body = second.json()
         self.assertTrue(second_body["correct"])
         self.assertFalse(second_body["first_blood"])
-        self.assertEqual(second_body["points_awarded"], 50)
+        self.assertEqual(second_body["points_awarded"], 100)
 
         rows = scoring_services.leaderboard(self.event, public=True)
         self.assertEqual([row["username"] for row in rows], ["amina_hassan", "badru_juma"])
-        self.assertEqual([row["points"] for row in rows], [75, 50])
+        self.assertEqual([row["points"] for row in rows], [125, 100])
         self.assertEqual([row["solves"] for row in rows], [1, 1])
 
         # Equal scores use the same deterministic tie-break on repeated reads.

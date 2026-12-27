@@ -64,6 +64,18 @@ def event_is_playable(event) -> bool:
     return event.state in ("ACTIVE", "FROZEN")
 
 
+def challenges_available(event) -> bool:
+    """Challenges are open as soon as the event is published.
+
+    Challenge availability does not depend on the event start date, a countdown,
+    or the event being moved to its ACTIVE state. Only draft and archived events
+    hide their challenge catalogue.
+    """
+    if event is None:
+        return False
+    return event.state not in ("DRAFT", "ARCHIVED")
+
+
 def event_is_visible(event) -> bool:
     return event is not None and event.state != "DRAFT"
 

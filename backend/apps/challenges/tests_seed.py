@@ -1,8 +1,11 @@
+from collections import Counter
+
 from django.core.management import call_command
 from django.test import override_settings
 from rest_framework.test import APIClient, APITestCase
 
 from apps.accounts.models import User
+from apps.challenges.categories import CATEGORY_NAMES
 from apps.challenges.management.commands.seed_challenges import CHALLENGES
 from apps.challenges.models import Challenge
 from apps.events.models import Event
@@ -37,21 +40,44 @@ class SeededChallengeFlowTests(Phase2TestMixin, APITestCase):
     def test_seed_is_idempotent_uses_approved_categories_and_hides_flags(self):
         call_command("seed_challenges", "--event", "seed-challenges", verbosity=0)
         call_command("seed_challenges", "--event", "seed-challenges", verbosity=0)
-        self.assertEqual(Challenge.objects.filter(event=self.event).count(), len(CHALLENGES))
-        allowed = {
-            "Web Exploitation",
-            "Cryptography",
-            "Digital Forensics",
-            "Reverse Engineering",
-            "Binary Exploitation",
-            "OSINT",
-            "Steganography",
-            "Linux / System",
-            "Networking",
-            "Miscellaneous",
+        self.assertEqual(Challenge.objects.filter(event=self.event).count(), 50)
+        self.assertEqual(len(CHALLENGES), 50)
+        expected_counts = {
+            "Web Exploitation": 8,
+            "Cryptography": 6,
+            "Digital Forensics": 5,
+            "OSINT": 5,
+            "Reverse Engineering": 4,
+            "Binary Exploitation (Pwn)": 4,
+            "Steganography": 3,
+            "Miscellaneous": 3,
+            "Mobile Security": 2,
+            "Hardware and IoT": 2,
+            "Network Security": 2,
+            "Cloud Security": 2,
+            "Malware Analysis": 1,
+            "Incident Response / DFIR": 2,
+            "Blockchain Security": 1,
         }
-        categories = set(Challenge.objects.filter(event=self.event).values_list("category", flat=True))
-        self.assertTrue(categories.issubset(allowed), categories)
+        stored_challenges = list(Challenge.objects.filter(event=self.event))
+        self.assertEqual(set(Counter(item.category for item in stored_challenges).items()), set(expected_counts.items()))
+        self.assertEqual(set(item.category for item in stored_challenges), set(CATEGORY_NAMES))
+        self.assertEqual(len({item.title for item in stored_challenges}), 50)
+        self.assertEqual(len({item.slug for item in stored_challenges}), 50)
+        ranges = {"EASY": (100, 200), "MEDIUM": (200, 350), "HARD": (350, 500), "INSANE": (500, 750)}
+        for item in stored_challenges:
+            low, high = ranges[item.difficulty]
+            self.assertGreaterEqual(item.fixed_points, low)
+            self.assertLessEqual(item.fixed_points, high)
+            self.assertTrue(item.flag_hash)
+            self.assertEqual(item.state, Challenge.State.PUBLISHED)
+            self.assertIsNone(item.release_at)
+            self.assertIsNotNone(item.first_blood_bonus_points)
+            self.assertGreaterEqual(item.first_blood_bonus_points, 25)
+            if item.slug not in {"base64-warm-up", "caesars-gate", "layers-of-welcome"}:
+                self.assertTrue(item.attachments.filter(removed_at__isnull=True).exists(), item.slug)
+            self.assertTrue(item.hints.filter(released=True).exists(), item.slug)
+        self.assertGreater(len({item.fixed_points for item in stored_challenges}), 10)
 
         # Public metadata and competitor detail never contain flags or hashes.
         metadata = APIClient()
@@ -92,8 +118,10 @@ class SeededChallengeFlowTests(Phase2TestMixin, APITestCase):
         body = correct.json()
         self.assertTrue(body["correct"])
         self.assertFalse(body["duplicate"])
-        self.assertEqual(body["points_awarded"], 50)
-        self.assertGreaterEqual(body["total_score"], 50)
+        self.assertTrue(body["first_blood"])
+        self.assertEqual(body["first_blood_bonus"], 25)
+        self.assertEqual(body["points_awarded"], 125)
+        self.assertGreaterEqual(body["total_score"], 125)
 
         # A second submission by the same user is a duplicate and awards zero.
         again = self.api_post(
@@ -109,8 +137,9 @@ class SeededChallengeFlowTests(Phase2TestMixin, APITestCase):
         self.assertEqual(leaderboard.status_code, 200)
         rows = leaderboard.json()["leaderboard"]["results"]
         mine = next(row for row in rows if row["username"] == "seedplayer")
-        self.assertEqual(mine["points"], 50)
+        self.assertEqual(mine["points"], 125)
         self.assertEqual(mine["solves"], 1)
+        self.assertEqual(mine["first_bloods"], 1)
         self.assertIn("avatar_url", mine)
         solved = self.client.get(f"/api/v1/competition/challenges/{challenge.pk}/")
         self.assertTrue(solved.json()["solved"])

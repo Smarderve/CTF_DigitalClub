@@ -182,8 +182,11 @@ def leaderboard(event: Event, *, public: bool = True, limit: int | None = None) 
         if current is None or entry["created_at"] > current:
             last_times[entry["user_id"]] = entry["created_at"]
     solve_counts = defaultdict(int)
-    for row in Solve.objects.filter(event=event, user_id__in=user_ids).values("user_id"):
+    first_blood_counts = defaultdict(int)
+    for row in Solve.objects.filter(event=event, user_id__in=user_ids).values("user_id", "is_first_blood"):
         solve_counts[row["user_id"]] += 1
+        if row["is_first_blood"]:
+            first_blood_counts[row["user_id"]] += 1
 
     def sort_key(user):
         reg = regs_by_user.get(user.pk)
@@ -211,6 +214,7 @@ def leaderboard(event: Event, *, public: bool = True, limit: int | None = None) 
             "university": university_display_payload(user, reg),
             "points": totals.get(user.pk, 0),
             "solves": solve_counts.get(user.pk, 0),
+            "first_bloods": first_blood_counts.get(user.pk, 0),
         }
         if not public:
             score_at = last_times.get(user.pk)

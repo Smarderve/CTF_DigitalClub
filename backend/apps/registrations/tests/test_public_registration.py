@@ -232,10 +232,10 @@ class PublicRegistrationTests(Phase2TestMixin, APITestCase):
         self.assertTrue(body["approved"])
         self.assertEqual(body["event"]["slug"], "kiut-cyber-competition")
         self.assertEqual(body["competition_status"], "UPCOMING")
-        self.assertFalse(body["challenges"]["available"])
+        self.assertTrue(body["challenges"]["available"])
         self.assertEqual(client.get("/api/v1/competition/challenges/").status_code, 200)
         self.assertEqual(
-            self.api_post(client, "/api/v1/competition/submissions/", {"flag": "x"}).status_code, 409
+            self.api_post(client, "/api/v1/competition/submissions/", {"flag": "x"}).status_code, 400
         )
 
         registration.refresh_from_db()
@@ -248,8 +248,8 @@ class PublicRegistrationTests(Phase2TestMixin, APITestCase):
         self.assertFalse(dashboard["onboarding"]["completed"])
         challenges = client.get("/api/v1/competition/challenges/")
         self.assertEqual(challenges.status_code, 200, challenges.content)
-        self.assertFalse(challenges.json()["available"])
-        self.assertIn("when the competition begins", challenges.json()["message"])
+        self.assertTrue(challenges.json()["available"])
+        self.assertEqual(challenges.json()["message"], "Challenges are now available.")
 
 
 class ConcurrentPublicRegistrationTests(Phase2TestMixin, TransactionTestCase):

@@ -43,6 +43,8 @@ class Solve(models.Model):
     scoring_mode = models.CharField(max_length=12)
     scoring_context = models.JSONField(default=dict)
     is_first_blood = models.BooleanField(default=False)
+    started_at = models.DateTimeField(null=True, blank=True)
+    time_spent_seconds = models.PositiveIntegerField(null=True, blank=True)
     solved_at = models.DateTimeField(default=timezone.now, db_index=True)
 
     class Meta:

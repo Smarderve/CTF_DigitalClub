@@ -1,19 +1,30 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
-import type { ChallengeItem, DashboardData } from "../api/types";
+import type { ChallengeCategoryItem, ChallengeItem, DashboardData } from "../api/types";
 import AppShell from "../components/AppShell";
 import { difficultyLabels, errorMessage, labelFor } from "../format";
 
-const DIFFICULTY_ORDER: Record<string, number> = { EASY: 1, MEDIUM: 2, HARD: 3, EXPERT: 4 };
+const DIFFICULTY_ORDER: Record<string, number> = { EASY: 1, MEDIUM: 2, HARD: 3, INSANE: 4, EXPERT: 4 };
 
-type SortKey = "DEFAULT" | "POINTS_DESC" | "POINTS_ASC" | "DIFFICULTY" | "TITLE";
+const POINTS_RANGES: Record<string, [number, number] | null> = {
+  ALL: null,
+  "0-150": [0, 150],
+  "151-250": [151, 250],
+  "251-350": [251, 350],
+  "351-450": [351, 450],
+  "451+": [451, Number.POSITIVE_INFINITY],
+};
+
+type SortKey = "DEFAULT" | "POINTS_DESC" | "POINTS_ASC" | "DIFFICULTY" | "POPULARITY" | "SOLVES" | "TITLE";
+type StatusFilter = "ALL" | "UNSOLVED" | "SOLVED";
 
 function matchesFilters(
   item: ChallengeItem,
   search: string,
   category: string,
   difficulty: string,
+  points: string,
 ) {
   const term = search.trim().toLowerCase();
   if (term) {
@@ -22,22 +33,38 @@ function matchesFilters(
   }
   if (category !== "ALL" && item.category !== category) return false;
   if (difficulty !== "ALL" && item.difficulty !== difficulty) return false;
+  const range = POINTS_RANGES[points];
+  if (range) {
+    const value = item.current_points ?? 0;
+    if (value < range[0] || value > range[1]) return false;
+  }
   return true;
 }
 
 function sortChallenges(items: ChallengeItem[], sort: SortKey) {
   const copy = [...items];
   copy.sort((a, b) => {
-    if (sort === "POINTS_DESC") return (b.current_points ?? 0) - (a.current_points ?? 0);
-    if (sort === "POINTS_ASC") return (a.current_points ?? 0) - (b.current_points ?? 0);
+    if (sort === "POINTS_DESC") return (b.current_points ?? 0) - (a.current_points ?? 0) || a.title.localeCompare(b.title);
+    if (sort === "POINTS_ASC") return (a.current_points ?? 0) - (b.current_points ?? 0) || a.title.localeCompare(b.title);
     if (sort === "DIFFICULTY") {
       return (
         (DIFFICULTY_ORDER[a.difficulty] ?? 9) - (DIFFICULTY_ORDER[b.difficulty] ?? 9) ||
+        (a.current_points ?? 0) - (b.current_points ?? 0) ||
         a.title.localeCompare(b.title)
       );
     }
+    if (sort === "POPULARITY") {
+      return (
+        (b.attempt_count ?? 0) - (a.attempt_count ?? 0) ||
+        (b.solve_count ?? 0) - (a.solve_count ?? 0) ||
+        a.title.localeCompare(b.title)
+      );
+    }
+    if (sort === "SOLVES") {
+      return (b.solve_count ?? 0) - (a.solve_count ?? 0) || a.title.localeCompare(b.title);
+    }
     if (sort === "TITLE") return a.title.localeCompare(b.title);
-    return 0;
+    return (a.order ?? 0) - (b.order ?? 0) || a.id - b.id;
   });
   return copy;
 }
@@ -46,6 +73,7 @@ export default function ChallengesPage() {
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [challenges, setChallenges] = useState<ChallengeItem[]>([]);
   const [metadata, setMetadata] = useState<ChallengeItem[]>([]);
+  const [categoryStats, setCategoryStats] = useState<ChallengeCategoryItem[]>([]);
   const [available, setAvailable] = useState(true);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
@@ -54,7 +82,8 @@ export default function ChallengesPage() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("ALL");
   const [difficulty, setDifficulty] = useState("ALL");
-  const [status, setStatus] = useState<"ALL" | "UNSOLVED" | "SOLVED">("ALL");
+  const [points, setPoints] = useState("ALL");
+  const [status, setStatus] = useState<StatusFilter>("ALL");
   const [sort, setSort] = useState<SortKey>("DEFAULT");
 
   const load = useCallback(async () => {
@@ -70,12 +99,17 @@ export default function ChallengesPage() {
           setMetadata([]);
         }
         setChallenges([]);
+        setCategoryStats([]);
       } else {
         try {
-          const data = await api.getChallenges();
+          const [data, stats] = await Promise.all([
+            api.getChallenges(),
+            api.getChallengeCategories().catch(() => ({ results: [] })),
+          ]);
           setAvailable(data.available);
           setMessage(data.message);
           setChallenges(data.challenges);
+          setCategoryStats(stats.results);
         } catch (err) {
           if (err instanceof ApiError && (err.status === 403 || err.status === 409)) {
             setAvailable(false);
@@ -114,21 +148,22 @@ export default function ChallengesPage() {
   );
 
   const visibleMetadata = useMemo(
-    () => metadata.filter((item) => matchesFilters(item, search, category, difficulty)),
-    [metadata, search, category, difficulty],
+    () => metadata.filter((item) => matchesFilters(item, search, category, difficulty, points)),
+    [metadata, search, category, difficulty, points],
   );
 
   const visibleChallenges = useMemo(() => {
     const filtered = challenges.filter((item) => {
-      if (!matchesFilters(item, search, category, difficulty)) return false;
+      if (!matchesFilters(item, search, category, difficulty, points)) return false;
       if (status === "SOLVED" && !item.solved) return false;
       if (status === "UNSOLVED" && item.solved) return false;
       return true;
     });
     return sortChallenges(filtered, sort);
-  }, [challenges, search, category, difficulty, status, sort]);
+  }, [challenges, search, category, difficulty, points, status, sort]);
 
   const solvedCount = challenges.filter((item) => item.solved).length;
+  const activeCategoryStat = categoryStats.find((item) => item.name === category) ?? null;
 
   return (
     <AppShell>
@@ -138,7 +173,7 @@ export default function ChallengesPage() {
         </div>
         {!isGuest && dashboard && available && challenges.length > 0 && (
           <p className="ctf-challenge-summary">
-            {solvedCount} of {challenges.length} solved
+            {solvedCount} of {challenges.length} solved · {challenges.length} challenges available
           </p>
         )}
       </header>
@@ -161,7 +196,7 @@ export default function ChallengesPage() {
             need an approved competitor registration.
           </p>
           {metadata.length === 0 ? (
-            <div className="empty-state">No released challenges yet.</div>
+            <div className="empty-state">No challenges yet.</div>
           ) : (
             <>
               <div className="ctf-challenge-toolbar" aria-label="Challenge filters">
@@ -226,21 +261,53 @@ export default function ChallengesPage() {
           {!available && (
             <div className="ctf-card" role="status">
               <div className="ctf-card-body ctf-state-card">
-                <p className="ctf-eyebrow">Not available</p>
-                <h2>Challenges are locked</h2>
-                <p className="ctf-muted">
-                  {message || "Challenges become available when the competition begins and your registration is approved."}
-                </p>
+                <h2>Challenges are not available</h2>
+                <p className="ctf-muted">{message || "Challenges are not available for this event."}</p>
               </div>
             </div>
           )}
 
           {available && challenges.length === 0 && !loading && (
-            <div className="empty-state">No challenges are released yet. Check again soon.</div>
+            <div className="empty-state">No challenges are published yet.</div>
           )}
 
           {available && challenges.length > 0 && (
             <>
+              <div className="ctf-category-grid" aria-label="Challenge categories">
+                {(categoryStats.length > 0
+                  ? categoryStats
+                  : categories.map((name, index) => ({
+                      order: index,
+                      name,
+                      description: "",
+                      challenge_count: challenges.filter((item) => item.category === name).length,
+                      solved_count: challenges.filter((item) => item.category === name && item.solved).length,
+                      completion_percent: 0,
+                      points_total: 0,
+                    }))
+                ).map((stat) => (
+                  <button
+                    key={stat.name}
+                    type="button"
+                    className={`ctf-category-card${category === stat.name ? " is-active" : ""}`}
+                    aria-pressed={category === stat.name}
+                    onClick={() => setCategory(category === stat.name ? "ALL" : stat.name)}
+                  >
+                    <span className="ctf-category-card-head">
+                      <strong>{stat.name}</strong>
+                      <span>{stat.challenge_count}</span>
+                    </span>
+                    {stat.description ? <span className="ctf-category-card-desc">{stat.description}</span> : null}
+                    <span className="ctf-category-card-stats">
+                      {stat.solved_count}/{stat.challenge_count} solved
+                      {stat.challenge_count > 0
+                        ? ` · ${Math.round((stat.solved_count / stat.challenge_count) * 100)}%`
+                        : ""}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
               <div className="ctf-challenge-toolbar" aria-label="Challenge filters">
                 <input
                   aria-label="Search challenges"
@@ -268,47 +335,65 @@ export default function ChallengesPage() {
                     </option>
                   ))}
                 </select>
+                <select aria-label="Points" value={points} onChange={(event) => setPoints(event.target.value)}>
+                  <option value="ALL">All points</option>
+                  <option value="0-150">100–150 pts</option>
+                  <option value="151-250">151–250 pts</option>
+                  <option value="251-350">251–350 pts</option>
+                  <option value="351-450">351–450 pts</option>
+                  <option value="451+">451+ pts</option>
+                </select>
                 <select
                   aria-label="Status"
                   value={status}
-                  onChange={(event) => setStatus(event.target.value as typeof status)}
+                  onChange={(event) => setStatus(event.target.value as StatusFilter)}
                 >
                   <option value="ALL">All statuses</option>
-                  <option value="UNSOLVED">Unsolved</option>
-                  <option value="SOLVED">Solved</option>
+                  <option value="UNSOLVED">Incomplete</option>
+                  <option value="SOLVED">Completed</option>
                 </select>
-                <select
-                  aria-label="Sort"
-                  value={sort}
-                  onChange={(event) => setSort(event.target.value as SortKey)}
-                >
+                <select aria-label="Sort" value={sort} onChange={(event) => setSort(event.target.value as SortKey)}>
                   <option value="DEFAULT">Default order</option>
                   <option value="POINTS_DESC">Points: high to low</option>
                   <option value="POINTS_ASC">Points: low to high</option>
                   <option value="DIFFICULTY">Difficulty</option>
+                  <option value="POPULARITY">Popularity</option>
+                  <option value="SOLVES">Solve count</option>
                   <option value="TITLE">Title</option>
                 </select>
               </div>
+
+              {category !== "ALL" && activeCategoryStat && (
+                <p className="ctf-category-summary">
+                  <strong>{activeCategoryStat.name}</strong> — {activeCategoryStat.description} ·{" "}
+                  {activeCategoryStat.solved_count} of {activeCategoryStat.challenge_count} completed
+                </p>
+              )}
 
               {visibleChallenges.length === 0 ? (
                 <div className="empty-state">No challenges match these filters.</div>
               ) : (
                 <div className="ctf-challenge-list" aria-label="Challenge list">
                   {visibleChallenges.map((item) => (
-                    <Link key={item.id} to={`/challenges/${item.id}`} className={`ctf-challenge-row${item.solved ? " solved" : ""}`}>
+                    <Link
+                      key={item.id}
+                      to={`/challenges/${item.id}`}
+                      className={`ctf-challenge-row${item.solved ? " solved" : ""}`}
+                    >
                       <div className="ctf-challenge-row-main">
                         <strong>{item.title}</strong>
                         <span className="ctf-challenge-row-meta">
                           <span>{item.category}</span>
                           <span>{labelFor(difficultyLabels, item.difficulty)}</span>
+                          <span>{item.solve_count ?? 0} solves</span>
                         </span>
                       </div>
                       <div className="ctf-challenge-row-side">
                         <span className="ctf-challenge-points">{item.current_points ?? 0} pts</span>
+                        {item.first_blood_at ? <span className="ctf-first-blood-mark">First Blood claimed</span> : null}
                         <span className={`ctf-challenge-state${item.solved ? " solved" : ""}`}>
-                          {item.solved ? "Solved" : "Unsolved"}
+                          {item.solved ? "Completed" : "Incomplete"}
                         </span>
-                        <span className="ctf-challenge-available">Available</span>
                       </div>
                     </Link>
                   ))}

@@ -4,6 +4,7 @@ import { api, ApiError } from "../api/client";
 import type { ChallengeItem, SubmissionResult } from "../api/types";
 import AppShell from "../components/AppShell";
 import ChallengeResults from "../components/ChallengeResults";
+import ChallengeTimer from "../components/ChallengeTimer";
 import { triggerDownload } from "../certificateDesign";
 import { difficultyLabels, formatBytes, formatDateTime, labelFor, pointsModeLabels } from "../format";
 
@@ -176,18 +177,39 @@ export default function ChallengeDetailPage() {
                     <dd>{challenge.current_points ?? 0} pts</dd>
                   </div>
                   <div>
+                    <dt>First Blood bonus</dt>
+                    <dd>+{challenge.first_blood_bonus_points ?? 0} pts</dd>
+                  </div>
+                  <div>
                     <dt>Solves</dt>
                     <dd>{challenge.solve_count ?? 0}</dd>
                   </div>
                   <div>
-                    <dt>Availability</dt>
-                    <dd>Available</dd>
+                    <dt>Status</dt>
+                    <dd>{challenge.solved ? "Completed" : "Available"}</dd>
                   </div>
                 </dl>
 
+                <div className={`ctf-challenge-first-blood${challenge.first_blood_at ? " is-claimed" : ""}`}>
+                  {challenge.first_blood_at ? (
+                    <>
+                      <span className="ctf-first-blood-badge">First Blood</span>
+                      <span>
+                        {challenge.first_blood_username ? `@${challenge.first_blood_username} · ` : ""}
+                        {formatDateTime(challenge.first_blood_at)}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="ctf-first-blood-open">First Blood open</span>
+                      <span>Be the first solver to earn +{challenge.first_blood_bonus_points ?? 0} bonus points.</span>
+                    </>
+                  )}
+                </div>
+
                 <p className="ctf-challenge-scoring">
                   {labelFor(pointsModeLabels, challenge.points_mode ?? "FIXED")} scoring
-                  {challenge.first_blood_at ? ` · First blood ${formatDateTime(challenge.first_blood_at)}` : ""}
+                  {challenge.attempt_count ? ` · ${challenge.attempt_count} attempts` : ""}
                 </p>
 
                 {actionError && (
@@ -257,6 +279,7 @@ export default function ChallengeDetailPage() {
                 <h2>Submit flag</h2>
               </div>
               <div className="ctf-card-body">
+                <ChallengeTimer challengeId={challenge.id} solved={Boolean(challenge.solved)} />
                 {challenge.solved ? (
                   <p className="submission-feedback correct">You already solved this challenge.</p>
                 ) : (
@@ -284,9 +307,10 @@ export default function ChallengeDetailPage() {
                     className={`submission-feedback ${result.correct ? "correct" : "incorrect"}`}
                     role="status"
                   >
-                    <strong>{result.correct ? "Correct." : result.duplicate ? "Duplicate." : "Incorrect."}</strong>{" "}
-                    {result.message} {result.correct ? `+${result.points_awarded} points.` : ""}{" "}
-                    {result.first_blood ? "First blood!" : ""}
+                    <strong>{result.correct ? "Correct flag." : result.duplicate ? "Already solved." : "Incorrect flag."}</strong>{" "}
+                    {result.message}{" "}
+                    {result.correct ? `+${result.points_awarded} points.` : ""}{" "}
+                    {result.first_blood ? `First Blood! +${result.first_blood_bonus ?? 0} bonus.` : ""}
                   </div>
                 )}
 

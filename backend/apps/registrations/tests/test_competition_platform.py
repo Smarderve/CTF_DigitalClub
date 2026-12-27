@@ -438,7 +438,19 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
         self.assertEqual(result_data["count"], 1)
         self.assertEqual(result_data["results"][0]["username"], "player1")
         self.assertTrue(result_data["results"][0]["first_blood"])
-        self.assertEqual(set(result_data["results"][0].keys()), {"rank", "username", "university", "points", "solved_at", "first_blood"})
+        self.assertEqual(
+            set(result_data["results"][0].keys()),
+            {
+                "rank",
+                "username",
+                "university",
+                "points",
+                "solved_at",
+                "started_at",
+                "time_spent_seconds",
+                "first_blood",
+            },
+        )
         self.assertNotIn("player1@example.ac.tz", results.content.decode())
 
         # Guests with an approved registration may view public results.

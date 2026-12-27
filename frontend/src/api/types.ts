@@ -481,6 +481,7 @@ export interface DashboardLeaderboardEntry {
   university: { name: string; short_name: string } | null;
   points: number;
   solves: number;
+  first_bloods?: number;
 }
 
 export interface LeaderboardData {
@@ -501,7 +502,52 @@ export interface ChallengeResultRow {
   university: { name: string; short_name: string } | null;
   points: number;
   solved_at: string;
+  started_at?: string | null;
+  time_spent_seconds?: number | null;
   first_blood: boolean;
+}
+
+export interface ChallengeCategoryItem {
+  order: number;
+  name: string;
+  description: string;
+  challenge_count: number;
+  solved_count: number;
+  completion_percent: number;
+  points_total: number;
+}
+
+export interface ChallengeTimerState {
+  challenge_id: number;
+  status: "NOT_STARTED" | "RUNNING" | "PAUSED" | "COMPLETED";
+  running: boolean;
+  started_at: string | null;
+  completed_at: string | null;
+  accumulated_ms: number;
+  elapsed_ms: number;
+  server_time: string;
+}
+
+export interface AdminChallengeActivity {
+  challenge: { id: number; title: string; category: string };
+  solve_count: number;
+  first_blood: { username: string | null; at: string | null };
+  submission_counts: { total: number; correct: number; incorrect: number; duplicate: number };
+  solvers: Array<{
+    username: string;
+    university: string | null;
+    points: number;
+    solved_at: string;
+    time_spent_seconds: number | null;
+    first_blood: boolean;
+  }>;
+  recent_submissions: Array<{
+    id: number;
+    username: string;
+    result: string;
+    points_awarded: number;
+    created_at: string;
+  }>;
 }
 
 export interface ChallengeResultsData {
@@ -681,6 +727,10 @@ export interface ChallengeItem {
   difficulty: string;
   points_mode?: string;
   current_points?: number;
+  first_blood_bonus_points?: number;
+  effective_first_blood_bonus_points?: number;
+  first_blood_username?: string | null;
+  attempt_count?: number;
   solve_count?: number;
   hint_limit?: number | null;
   hints?: ChallengeHint[];
@@ -702,6 +752,7 @@ export interface ChallengeItem {
 export interface ChallengeListResponse {
   available: boolean;
   message: string;
+  total?: number;
   challenges: ChallengeItem[];
 }
 
@@ -711,7 +762,10 @@ export interface SubmissionResult {
   duplicate: boolean;
   message: string;
   points_awarded: number;
+  base_points?: number;
   first_blood: boolean;
+  first_blood_bonus?: number;
+  time_spent_seconds?: number | null;
   total_score: number;
   submission_id?: number;
 }

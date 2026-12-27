@@ -75,11 +75,6 @@ export default function LeaderboardPage() {
                 The live scoreboard is frozen. Standings appear after the organisers publish the results.
               </p>
             )}
-            {!data.frozen && (data.competition_status === "UPCOMING" || data.competition_status === "NOT_STARTED") && (
-              <p className="ctf-muted ctf-leaderboard-notice">
-                The competition has not started yet. Scores and ranks update when it begins.
-              </p>
-            )}
             {data.my_standing && !data.frozen && (
               <dl className="ctf-performance ctf-leaderboard-you">
                 <div>
@@ -122,12 +117,15 @@ export default function LeaderboardPage() {
                     <th scope="col" className="num">
                       Challenges solved
                     </th>
+                    <th scope="col" className="num">
+                      First Bloods
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.leaderboard.results.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="ctf-leaderboard-empty">
+                      <td colSpan={8} className="ctf-leaderboard-empty">
                         {data.frozen
                           ? "Standings are not published yet."
                           : "No standings to show yet."}
@@ -171,6 +169,13 @@ export default function LeaderboardPage() {
                           </td>
                           <td className="num">{row.points} pts</td>
                           <td className="num">{row.solves}</td>
+                          <td className="num">
+                            {(row.first_bloods ?? 0) > 0 ? (
+                              <span className="ctf-first-blood-mark">First Blood × {row.first_bloods}</span>
+                            ) : (
+                              <span className="ctf-muted">—</span>
+                            )}
+                          </td>
                         </tr>
                       );
                     })

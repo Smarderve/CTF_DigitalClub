@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../api/client";
-import type { AdminEvent, ChallengeItem } from "../../api/types";
+import type { AdminChallengeActivity, AdminEvent, ChallengeItem } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { PageShell, TopBar } from "../../components/Layout";
 import {
@@ -18,17 +18,39 @@ export default function AdminChallengesPage() {
   const [events, setEvents] = useState<AdminEvent[]>([]);
   const [eventId, setEventId] = useState<number | "">("");
   const [challenges, setChallenges] = useState<ChallengeItem[]>([]);
+  const [categories, setCategories] = useState<Array<{ name: string; description: string }>>([]);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [form, setForm] = useState({ title: "", category: "Web", difficulty: "EASY", description: "", points_mode: "FIXED", fixed_points: "100", initial_points: "500", minimum_points: "100", decay_span: "20", hint_limit: "" });
+  const [form, setForm] = useState({ title: "", category: "Web Exploitation", difficulty: "EASY", description: "", points_mode: "FIXED", fixed_points: "100", first_blood_bonus_points: "25", initial_points: "500", minimum_points: "100", decay_span: "20", hint_limit: "" });
   const [flags, setFlags] = useState<Record<number, string>>({});
+  const [edits, setEdits] = useState<Record<number, { title: string; category: string; difficulty: string; description: string; fixed_points: string; first_blood_bonus_points: string; state: string }>>({});
   const [hintForms, setHintForms] = useState<Record<number, { title: string; body: string; order: string }>>({});
+  const [activity, setActivity] = useState<Record<number, AdminChallengeActivity>>({});
 
   const load = useCallback(async (targetId?: number | "") => {
     try {
       const selected = targetId ?? eventId;
       const data = await api.getAdminChallenges(typeof selected === "number" ? selected : undefined);
       setChallenges(data.results);
+      setEdits(
+        Object.fromEntries(
+          data.results.map((item) => [
+            item.id,
+            {
+              title: item.title,
+              category: item.category,
+              difficulty: item.difficulty,
+              description: item.description ?? "",
+              fixed_points: String(item.fixed_points ?? item.current_points ?? 100),
+              first_blood_bonus_points:
+                item.first_blood_bonus_points === null || item.first_blood_bonus_points === undefined
+                  ? ""
+                  : String(item.first_blood_bonus_points),
+              state: item.state ?? "DRAFT",
+            },
+          ]),
+        ),
+      );
       setError("");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Challenges could not be loaded.");
@@ -47,8 +69,17 @@ export default function AdminChallengesPage() {
         if (!cancelled) setError(err instanceof ApiError ? err.message : "Events could not be loaded.");
       }
     };
+    const loadCategories = async () => {
+      try {
+        const data = await api.getAdminChallengeCategories();
+        if (!cancelled) setCategories(data.results);
+      } catch {
+        // Category list is optional for loading the page.
+      }
+    };
     void loadEvents();
     void load();
+    void loadCategories();
     return () => { cancelled = true; };
   }, []);
 
@@ -64,6 +95,8 @@ export default function AdminChallengesPage() {
         event_id: eventId,
         ...form,
         fixed_points: Number(form.fixed_points),
+        first_blood_bonus_points:
+          form.first_blood_bonus_points === "" ? null : Number(form.first_blood_bonus_points),
         initial_points: Number(form.initial_points),
         minimum_points: Number(form.minimum_points),
         decay_span: Number(form.decay_span),
@@ -74,6 +107,36 @@ export default function AdminChallengesPage() {
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Challenge could not be created.");
+    }
+  };
+
+  const saveEdit = async (event: FormEvent, id: number) => {
+    event.preventDefault();
+    const values = edits[id];
+    if (!values) return;
+    try {
+      await api.updateChallenge(id, {
+        title: values.title,
+        category: values.category,
+        difficulty: values.difficulty,
+        description: values.description,
+        fixed_points: Number(values.fixed_points),
+        first_blood_bonus_points:
+          values.first_blood_bonus_points === "" ? null : Number(values.first_blood_bonus_points),
+      });
+      setNotice("Challenge updated.");
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Challenge could not be updated.");
+    }
+  };
+
+  const loadActivity = async (id: number) => {
+    try {
+      const data = await api.getAdminChallengeActivity(id);
+      setActivity({ ...activity, [id]: data });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Challenge activity could not be loaded.");
     }
   };
 
@@ -165,8 +228,8 @@ export default function AdminChallengesPage() {
             <form className="stack-form" onSubmit={create}>
               <div className="field-row">
                 <div className="field"><label htmlFor="ch-title">Title</label><input id="ch-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required /></div>
-                <div className="field"><label htmlFor="ch-cat">Category</label><input id="ch-cat" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></div>
-                <div className="field"><label htmlFor="ch-diff">Difficulty</label><select id="ch-diff" value={form.difficulty} onChange={(e) => setForm({ ...form, difficulty: e.target.value })}>{["EASY", "MEDIUM", "HARD", "EXPERT"].map((value) => <option key={value} value={value}>{value}</option>)}</select></div>
+                <div className="field"><label htmlFor="ch-cat">Category</label><select id="ch-cat" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{categories.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}</select></div>
+                <div className="field"><label htmlFor="ch-diff">Difficulty</label><select id="ch-diff" value={form.difficulty} onChange={(e) => setForm({ ...form, difficulty: e.target.value })}>{["EASY", "MEDIUM", "HARD", "INSANE"].map((value) => <option key={value} value={value}>{labelFor(difficultyLabels, value)}</option>)}</select></div>
               </div>
               <div className="field"><label htmlFor="ch-desc">Description</label><textarea id="ch-desc" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} required /></div>
               <div className="field-row">
@@ -178,6 +241,7 @@ export default function AdminChallengesPage() {
                     <div className="field"><label htmlFor="ch-span">Decay span</label><input id="ch-span" type="number" value={form.decay_span} onChange={(e) => setForm({ ...form, decay_span: e.target.value })} /></div>
                   </>
                 )}
+                <div className="field"><label htmlFor="ch-fb">First Blood bonus</label><input id="ch-fb" type="number" min={0} value={form.first_blood_bonus_points} onChange={(e) => setForm({ ...form, first_blood_bonus_points: e.target.value })} /></div>
                 <div className="field"><label htmlFor="ch-hint-limit">Hint access limit (empty = unlimited)</label><input id="ch-hint-limit" type="number" min={0} value={form.hint_limit} onChange={(e) => setForm({ ...form, hint_limit: e.target.value })} /></div>
               </div>
               <button className="button" type="submit" disabled={eventId === ""}>Create challenge</button>
@@ -197,7 +261,8 @@ export default function AdminChallengesPage() {
                     </span>
                   </div>
                   <p className="hint">
-                    {item.category} · {labelFor(difficultyLabels, item.difficulty)} · {labelFor(pointsModeLabels, item.points_mode)} · current {item.current_points} pts · flag {item.flag_configured ? "configured" : "missing"}
+                    {item.category} · {labelFor(difficultyLabels, item.difficulty)} · {labelFor(pointsModeLabels, item.points_mode)} · current {item.current_points} pts · First Blood bonus {item.effective_first_blood_bonus_points ?? item.first_blood_bonus_points ?? 0} pts · {item.solve_count ?? 0} solves · {item.attempt_count ?? 0} attempts · flag {item.flag_configured ? "configured" : "missing"}
+                    {item.first_blood_username ? ` · First Blood @${item.first_blood_username}` : " · First Blood open"}
                   </p>
                 </div>
                 {permissions.has("challenge.manage") && (
@@ -207,6 +272,47 @@ export default function AdminChallengesPage() {
                 )}
               </div>
               <p className="prose">{item.description}</p>
+              {permissions.has("challenge.manage") && edits[item.id] && (
+                <details className="admin-challenge-edit">
+                  <summary>Edit challenge details and scoring</summary>
+                  <form className="stack-form" onSubmit={(e) => void saveEdit(e, item.id)}>
+                    <div className="field-row">
+                      <div className="field"><label htmlFor={`edit-title-${item.id}`}>Title</label><input id={`edit-title-${item.id}`} value={edits[item.id].title} onChange={(e) => setEdits({ ...edits, [item.id]: { ...edits[item.id], title: e.target.value } })} required /></div>
+                      <div className="field"><label htmlFor={`edit-cat-${item.id}`}>Category</label><select id={`edit-cat-${item.id}`} value={edits[item.id].category} onChange={(e) => setEdits({ ...edits, [item.id]: { ...edits[item.id], category: e.target.value } })}>{categories.some((c) => c.name === edits[item.id].category) ? null : <option value={edits[item.id].category}>{edits[item.id].category}</option>}{categories.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}</select></div>
+                      <div className="field"><label htmlFor={`edit-diff-${item.id}`}>Difficulty</label><select id={`edit-diff-${item.id}`} value={edits[item.id].difficulty} onChange={(e) => setEdits({ ...edits, [item.id]: { ...edits[item.id], difficulty: e.target.value } })}>{["EASY", "MEDIUM", "HARD", "INSANE", "EXPERT"].map((value) => <option key={value} value={value}>{labelFor(difficultyLabels, value)}</option>)}</select></div>
+                    </div>
+                    <div className="field"><label htmlFor={`edit-desc-${item.id}`}>Description</label><textarea id={`edit-desc-${item.id}`} value={edits[item.id].description} onChange={(e) => setEdits({ ...edits, [item.id]: { ...edits[item.id], description: e.target.value } })} required /></div>
+                    <div className="field-row">
+                      <div className="field"><label htmlFor={`edit-points-${item.id}`}>Base points</label><input id={`edit-points-${item.id}`} type="number" min={1} value={edits[item.id].fixed_points} onChange={(e) => setEdits({ ...edits, [item.id]: { ...edits[item.id], fixed_points: e.target.value } })} /></div>
+                      <div className="field"><label htmlFor={`edit-fb-${item.id}`}>First Blood bonus (empty = event default)</label><input id={`edit-fb-${item.id}`} type="number" min={0} value={edits[item.id].first_blood_bonus_points} onChange={(e) => setEdits({ ...edits, [item.id]: { ...edits[item.id], first_blood_bonus_points: e.target.value } })} /></div>
+                    </div>
+                    <button className="button button-small" type="submit">Save changes</button>
+                    <p className="hint">Points changes affect future solves only. Existing ledger entries stay unchanged.</p>
+                  </form>
+                </details>
+              )}
+              <div className="row-actions">
+                <button className="button button-secondary button-small" type="button" onClick={() => void loadActivity(item.id)}>View solve activity</button>
+              </div>
+              {activity[item.id] && (
+                <div className="admin-challenge-activity">
+                  <p className="hint">
+                    Submissions: {activity[item.id].submission_counts.total} total · {activity[item.id].submission_counts.correct} correct · {activity[item.id].submission_counts.incorrect} incorrect · {activity[item.id].submission_counts.duplicate} duplicate
+                  </p>
+                  {activity[item.id].first_blood.username && (
+                    <p className="hint">First Blood: @{activity[item.id].first_blood.username} · {activity[item.id].first_blood.at}</p>
+                  )}
+                  {activity[item.id].solvers.length === 0 ? <p className="hint">No successful solvers yet.</p> : (
+                    <ul className="attachment-list">
+                      {activity[item.id].solvers.map((solve) => (
+                        <li key={`${solve.username}-${solve.solved_at}`} className="attachment-item">
+                          <span>@{solve.username}{solve.first_blood ? " (First Blood)" : ""} · {solve.university ?? "—"} · {solve.points} pts · {solve.time_spent_seconds == null ? "timer not started" : `${Math.floor(solve.time_spent_seconds / 60)}m ${solve.time_spent_seconds % 60}s`} · {solve.solved_at}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
               {permissions.has("challenge.flag") && (
                 <div className="field-row">
                   <div className="field"><label htmlFor={`flag-${item.id}`}>Flag value (write-only)</label><input id={`flag-${item.id}`} value={flags[item.id] ?? ""} onChange={(e) => setFlags({ ...flags, [item.id]: e.target.value })} autoComplete="off" /></div>

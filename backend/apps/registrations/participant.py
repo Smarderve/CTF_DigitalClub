@@ -10,6 +10,7 @@ from common.policy import (
     account_can_participate,
     active_account_statuses,
     approved_registration_statuses,
+    challenges_available,
     development_mode,
     ensure_participant_access,
     event_is_playable,
@@ -193,7 +194,7 @@ def workspace_payload(user: User, slug: str) -> dict:
     challenge_items: list[dict] = []
     challenge_metadata: list[dict] = []
     released_total = 0
-    if event_is_playable(event) or event.state == Event.State.COMPLETED:
+    if challenges_available(event):
         released_total = sum(
             1
             for challenge in Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED)
@@ -229,13 +230,9 @@ def workspace_payload(user: User, slug: str) -> dict:
             challenge_message = "This registration is no longer active. Challenges are not available."
         else:
             challenge_message = "Challenges become available after your registration is approved."
-    elif not competition_active:
+    elif not challenges_available(event):
         challenge_available = False
-        challenge_message = (
-            "The challenges will become available when the competition begins."
-            if event.state not in (Event.State.COMPLETED, Event.State.ARCHIVED)
-            else "The competition has ended. Challenges are closed."
-        )
+        challenge_message = "Challenges are not available for this event."
     else:
         from apps.challenges import services as challenge_services
 
@@ -268,7 +265,7 @@ def workspace_payload(user: User, slug: str) -> dict:
 
     workspace_message = (
         "Compete, submit flags and track your progress."
-        if approved and role == "CHALLENGER" and competition_active
+        if approved and role == "CHALLENGER" and challenges_available(event)
         else "Your competition workspace is ready."
         if approved
         else "This workspace opens after your registration is approved."
@@ -392,8 +389,10 @@ def challenge_results_payload(user: User, challenge_id: int) -> dict:
     ).exists()
     if not approved or not account_can_participate(user):
         raise ApiError("FORBIDDEN", "Your registration must be approved to view challenge results.", 403)
-    if not event_is_playable(event) and event.state != Event.State.COMPLETED:
-        raise ApiError("COMPETITION_NOT_ACTIVE", "The competition is not active.", 409)
+    from common.policy import challenges_available
+
+    if not challenges_available(event):
+        raise ApiError("COMPETITION_NOT_ACTIVE", "Challenges are not available for this event.", 409)
     if challenge.state != Challenge.State.PUBLISHED or not challenge.is_released:
         raise ApiError("NOT_FOUND", "Challenge not found.", 404)
 
@@ -427,6 +426,8 @@ def challenge_results_payload(user: User, challenge_id: int) -> dict:
                     ),
                     "points": solve.awarded_points,
                     "solved_at": solve.solved_at.isoformat(),
+                    "started_at": solve.started_at.isoformat() if solve.started_at else None,
+                    "time_spent_seconds": solve.time_spent_seconds,
                     "first_blood": solve.is_first_blood,
                 }
             )
@@ -574,13 +575,11 @@ def dashboard_payload(user: User) -> dict:
         return base
 
     # Challenger-only fields. Guests never receive challenge content.
-    challenges_available = bool(approved and competition_active)
+    catalogue_available = bool(approved and challenges_available(event))
     if not approved:
         challenge_message = "Challenges become available after your registration is approved."
-    elif not competition_active:
-        challenge_message = (
-            "The challenges will become available when the competition begins."
-        )
+    elif not challenges_available(event):
+        challenge_message = "Challenges are not available for this event."
     else:
         challenge_message = "Challenges are now available."
     if not approved:
@@ -588,11 +587,8 @@ def dashboard_payload(user: User) -> dict:
             "Your registration is under review. Challenges and competition privileges "
             "become available after your application is approved."
         )
-    elif not competition_active:
-        dashboard_message = (
-            "You're registered for the upcoming competition. Get ready for the challenge. "
-            "The challenges will become available when the competition begins."
-        )
+    elif not challenges_available(event):
+        dashboard_message = "Your competition workspace is ready."
     else:
         dashboard_message = "Compete, submit flags and track your progress."
     challenge_items = []
@@ -608,7 +604,7 @@ def dashboard_payload(user: User) -> dict:
             submission_services.submission_payload(item)
             for item in submission_services.my_submission_history(user, event=event)[:20]
         ]
-        if competition_active or event.state in (Event.State.COMPLETED, Event.State.FROZEN):
+        if catalogue_available:
             if not scoreboard_frozen:
                 released_total = sum(
                     1
@@ -620,7 +616,7 @@ def dashboard_payload(user: User) -> dict:
                     "solved": Solve.objects.filter(event=event, user=user).count(),
                     "released": released_total,
                 }
-    if challenges_available and event is not None:
+    if catalogue_available and event is not None:
         from apps.challenges import services as challenge_services
 
         try:
@@ -632,7 +628,7 @@ def dashboard_payload(user: User) -> dict:
         {
             "dashboard_message": dashboard_message,
             "challenges": {
-                "available": challenges_available,
+                "available": catalogue_available,
                 "message": challenge_message,
                 "items": challenge_items,
             },

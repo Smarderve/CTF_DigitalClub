@@ -80,21 +80,23 @@ class DashboardAndPrivacyTests(Phase2TestMixin, APITestCase):
         self.assertEqual(data["username"], "shadow")
         self.assertTrue(data["approved"])
         self.assertEqual(data["competition_status"], "UPCOMING")
-        self.assertIn("upcoming competition", data["dashboard_message"].lower())
+        self.assertNotIn("when the competition begins", data["dashboard_message"].lower())
+        self.assertTrue(data["challenges"]["available"])
+        self.assertEqual(data["challenges"]["message"], "Challenges are now available.")
         self.assertIsNotNone(data["countdown_target"])
-        self.assertFalse(data["challenges"]["available"])
-        self.assertIn("when the competition begins", data["challenges"]["message"])
         # Only eligible competitors are ranked; guests/attendees are excluded.
         self.assertEqual(len(data["leaderboard"]["results"]), 1)
         self.assertEqual({row["username"] for row in data["leaderboard"]["results"]}, {"shadow"})
 
         challenges = client.get("/api/v1/competition/challenges/")
         self.assertEqual(challenges.status_code, 200)
-        self.assertFalse(challenges.json()["available"])
+        self.assertTrue(challenges.json()["available"])
         self.assertEqual(challenges.json()["challenges"], [])
-        upcoming_submission = self.api_post(client, "/api/v1/competition/submissions/", {"flag": "x"})
-        self.assertEqual(upcoming_submission.status_code, 409)
-        self.assertEqual(upcoming_submission.json()["error"]["code"], "COMPETITION_NOT_ACTIVE")
+        # Challenges are playable before the event start date; a missing
+        # challenge id is a validation error, not a date lock.
+        early_submission = self.api_post(client, "/api/v1/competition/submissions/", {"flag": "x"})
+        self.assertEqual(early_submission.status_code, 400)
+        self.assertNotEqual(early_submission.json()["error"]["code"], "COMPETITION_NOT_ACTIVE")
 
         self.event.state = Event.State.ACTIVE
         self.event.started_at = timezone.now()
@@ -170,7 +172,7 @@ class DashboardAndPrivacyTests(Phase2TestMixin, APITestCase):
             self.assertNotIn(secret, dumped)
         self.assertEqual(
             set(data["results"][0].keys()),
-            {"rank", "username", "full_name", "avatar_url", "university", "points", "solves"},
+            {"rank", "username", "full_name", "avatar_url", "university", "points", "solves", "first_bloods"},
         )
 
         # A participant can opt out; they disappear from public standings.

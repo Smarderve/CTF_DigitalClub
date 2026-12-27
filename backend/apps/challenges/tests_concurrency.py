@@ -72,8 +72,8 @@ class ConcurrentFlagSubmissionTests(Phase2TestMixin, TransactionTestCase):
         self.assertEqual(outcomes.count("CORRECT"), 1, outcomes)
         self.assertEqual(outcomes.count("DUPLICATE"), 1, outcomes)
         self.assertEqual(Solve.objects.filter(challenge=self.challenge, user=self.user).count(), 1)
-        self.assertEqual(ScoreLedger.objects.filter(event=self.event, user=self.user).count(), 1)
-        self.assertEqual(scoring.ledger_total(self.event.pk, self.user.pk), 50)
+        self.assertEqual(ScoreLedger.objects.filter(event=self.event, user=self.user).count(), 2)
+        self.assertEqual(scoring.ledger_total(self.event.pk, self.user.pk), 125)
         self.assertEqual(
             Submission.objects.filter(challenge=self.challenge, user=self.user, result="CORRECT").count(), 1
         )
