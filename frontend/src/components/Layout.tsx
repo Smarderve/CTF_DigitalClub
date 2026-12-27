@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import LogoReveal from "./LogoReveal";
-import { LiquidGlassLogo } from "./liquid-glass-logo/liquid-glass-logo";
 
 export const DIGITAL_CLUB_URL =
   (import.meta.env.VITE_DIGITAL_CLUB_URL as string | undefined) ?? "https://digitalclubwebmcp.vercel.app/";
@@ -291,22 +290,12 @@ export function AuthBrand() {
       </svg>
 
       <div className="ctf-auth-brand-inner">
-        <a href={DIGITAL_CLUB_URL} className="ctf-auth-logo" aria-label="KIUT Digital Club website" style={{ display: "block", width: "100%", maxWidth: 320 }}>
-          <LiquidGlassLogo
-            height={260}
-            logo="/brand/kiut-digital-club-logo.png"
-            mark=""
-            text=""
-            ending="logo"
-            theme="dark"
-            background="#041018"
-            tile={false}
-            logoColor="original"
-            logoSize={220}
-            logoScale={0.82}
-            finalLogoScale={1}
-            speed={1}
-            aria-label="KIUT Digital Club"
+        <a href={DIGITAL_CLUB_URL} className="ctf-auth-logo" aria-label="KIUT Digital Club website">
+          <img
+            src="/brand/kiut-digital-club-logo.png"
+            alt="KIUT Digital Club"
+            width={960}
+            height={654}
           />
         </a>
 
