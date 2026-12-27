@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@iconify/react";
 import circleAlertIcon from "@iconify-icons/lucide/circle-alert";
@@ -8,6 +8,7 @@ import eyeOffIcon from "@iconify-icons/lucide/eye-off";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, fieldErrors } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import LogoReveal from "../components/LogoReveal";
 
 const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -75,6 +76,8 @@ export default function LoginForm() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<LoginFieldErrors>({});
+  const [revealing, setRevealing] = useState(false);
+  const revealTargetRef = useRef<string | null>(null);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -89,7 +92,8 @@ export default function LoginForm() {
       if (result.mfaRequired) {
         navigate("/mfa", { replace: true });
       } else {
-        navigate(incoming.from && incoming.from !== "/login" ? incoming.from : "/", { replace: true });
+        revealTargetRef.current = incoming.from && incoming.from !== "/login" ? incoming.from : "/";
+        setRevealing(true);
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -129,6 +133,14 @@ export default function LoginForm() {
 
   return (
     <>
+      {revealing && (
+        <LogoReveal
+          onDone={() => {
+            setRevealing(false);
+            navigate(revealTargetRef.current ?? "/", { replace: true });
+          }}
+        />
+      )}
       {error && <LoginToast message={error} onDismiss={() => setError(null)} />}
       <form className="ctf-form ctf-login" onSubmit={handleSubmit} noValidate>
         {incoming.notice && !error && (

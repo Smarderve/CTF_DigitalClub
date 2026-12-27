@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, ApiError, fieldErrors } from "../api/client";
 import type { EventRegistrationOptions, UsernameAvailability } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import LogoReveal from "../components/LogoReveal";
 import { FieldError } from "../components/Layout";
 import PasswordStrengthMeter from "../components/PasswordStrengthMeter";
 import PhoneInput from "../components/PhoneInput";
@@ -101,6 +102,7 @@ export default function RegisterForm() {
   const usernameRequest = useRef(0);
 
   const [submitting, setSubmitting] = useState(false);
+  const [revealing, setRevealing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
@@ -236,7 +238,7 @@ export default function RegisterForm() {
       });
       if (result.session) {
         signInWithSession(result.session);
-        navigate("/", { replace: true });
+        setRevealing(true);
       } else {
         navigate("/login", {
           replace: true,
@@ -283,7 +285,16 @@ export default function RegisterForm() {
     (usernameState.message === "Username is already taken." || usernameState.message.toLowerCase().includes("taken"));
 
   return (
-    <form className="ctf-form ctf-register" onSubmit={handleSubmit} noValidate>
+    <>
+      {revealing && (
+        <LogoReveal
+          onDone={() => {
+            setRevealing(false);
+            navigate("/", { replace: true });
+          }}
+        />
+      )}
+      <form className="ctf-form ctf-register" onSubmit={handleSubmit} noValidate>
         {error && (
           <div className="alert alert-error" role="alert">
             {error}
@@ -684,5 +695,6 @@ export default function RegisterForm() {
           Already have an account? <Link to="/login">Login</Link>
         </p>
       </form>
+    </>
   );
 }

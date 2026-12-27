@@ -1,14 +1,9 @@
 import { useEffect, useRef } from "react";
+import { LiquidGlassLogo } from "./liquid-glass-logo/liquid-glass-logo";
+import { liquidGlassLogoDefaults, liquidGlassLogoFinishTime } from "./liquid-glass-logo/liquid-glass-logo-renderer";
 
-const FULL_REVEAL_MS = 1500;
-const REDUCED_REVEAL_MS = 700;
 const QUICK_REVEAL_MS = 280;
-
-const LAYERS = [
-  { key: "giraffe", src: "/brand/kiut-logo-giraffe.png" },
-  { key: "kiut", src: "/brand/kiut-logo-kiut.png" },
-  { key: "club", src: "/brand/kiut-logo-club.png" },
-] as const;
+const REDUCED_REVEAL_MS = 700;
 
 export default function LogoReveal({
   quick = false,
@@ -20,39 +15,62 @@ export default function LogoReveal({
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
 
+  const tuning = {
+    ...liquidGlassLogoDefaults,
+    theme: "dark" as const,
+    background: "#000000",
+    logo: "/brand/kiut-digital-club-logo.png",
+    mark: "",
+    text: "",
+    ending: "logo" as const,
+    tile: false,
+    logoColor: "original",
+    logoSize: 320,
+    logoScale: 0.82,
+    finalLogoScale: 1,
+    speed: quick ? 1.6 : 1,
+  };
+
   useEffect(() => {
     const reduced =
       typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const duration = quick ? QUICK_REVEAL_MS : reduced ? REDUCED_REVEAL_MS : FULL_REVEAL_MS;
+
+    let duration = quick ? QUICK_REVEAL_MS : reduced ? REDUCED_REVEAL_MS : liquidGlassLogoFinishTime(tuning) * 1000 / tuning.speed;
+    // Keep a sensible minimum so the animation is visible.
+    duration = Math.max(duration, quick ? 200 : reduced ? 400 : 900);
+
     const timer = window.setTimeout(() => doneRef.current?.(), duration);
     return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quick]);
 
   return (
     <div
-      className={`ctf-reveal${quick ? " is-quick" : ""}`}
+      className="ctf-reveal"
       role="status"
       aria-live="polite"
       aria-label="KIUT Digital Club"
       data-reveal={quick ? "quick" : "full"}
+      style={{ position: "fixed", inset: 0, background: "#000000", zIndex: 9999 }}
     >
-      <div className="ctf-reveal-stage" aria-hidden="true">
-        <div className="ctf-reveal-logo">
-          {LAYERS.map((layer) => (
-            <img
-              key={layer.key}
-              className={`ctf-reveal-layer ctf-reveal-${layer.key}`}
-              src={layer.src}
-              alt=""
-              width={960}
-              height={654}
-              draggable={false}
-            />
-          ))}
-        </div>
-        <span className="ctf-reveal-rule" />
-      </div>
+      <LiquidGlassLogo
+        height="100%"
+        logo={tuning.logo}
+        mark={tuning.mark}
+        text={tuning.text}
+        ending={tuning.ending}
+        theme={tuning.theme}
+        background={tuning.background}
+        tile={tuning.tile}
+        logoColor={tuning.logoColor}
+        logoSize={tuning.logoSize}
+        logoScale={tuning.logoScale}
+        finalLogoScale={tuning.finalLogoScale}
+        speed={tuning.speed}
+        style={{ width: "100%", height: "100%" }}
+        aria-label="KIUT Digital Club"
+      />
     </div>
   );
 }
