@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Icon } from "@iconify/react";
+import trophyIcon from "@iconify-icons/lucide/trophy";
 import { api, ApiError } from "../../api/client";
 import type { AdminEvent, AdminLeaderboardRow, ScoreAdjustmentItem } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
@@ -154,7 +156,10 @@ export default function AdminScoringPage() {
         <div className="section-head">
           <div>
             <p className="eyebrow">Administration</p>
-            <h1>Scoring and leaderboard</h1>
+            <h1>
+              <Icon icon={trophyIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />
+              Scoring and leaderboard
+            </h1>
           </div>
           <div className="field" style={{ marginBottom: 0, minWidth: 220 }}>
             <label htmlFor="score-event">Event</label>

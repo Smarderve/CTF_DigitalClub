@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Icon } from "@iconify/react";
+import flagIcon from "@iconify-icons/lucide/flag";
 import { api, ApiError } from "../../api/client";
 import type { AdminChallengeActivity, AdminEvent, ChallengeItem } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
@@ -223,7 +225,10 @@ export default function AdminChallengesPage() {
         <div className="section-head">
           <div>
             <p className="eyebrow">Administration</p>
-            <h1>Challenges</h1>
+            <h1>
+              <Icon icon={flagIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />
+              Challenges
+            </h1>
           </div>
           <div className="field">
             <label htmlFor="challenge-event">Event</label>

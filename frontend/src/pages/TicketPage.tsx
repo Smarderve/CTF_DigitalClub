@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { Icon } from "@iconify/react";
+import downloadIcon from "@iconify-icons/lucide/download";
+import ticketIcon from "@iconify-icons/lucide/ticket";
 import { api, ApiError } from "../api/client";
 import type { TicketEligibility, TicketItem } from "../api/types";
 import AppShell from "../components/AppShell";
@@ -70,7 +73,10 @@ export default function TicketPage() {
   return (
     <AppShell>
       <header className="ctf-page-head">
-        <h1>Tickets</h1>
+        <h1>
+          <Icon icon={ticketIcon as never} className="ctf-page-heading-icon" width={24} height={24} aria-hidden="true" />
+          Tickets
+        </h1>
       </header>
 
       {loading && (
@@ -170,6 +176,7 @@ export default function TicketPage() {
                 disabled={downloading || downloadingPdf}
                 onClick={() => void downloadPng()}
               >
+                <Icon icon={downloadIcon as never} width={16} height={16} aria-hidden="true" />
                 {downloading ? "Preparing QR image…" : "Download ticket PNG"}
               </button>
               <button
@@ -178,6 +185,7 @@ export default function TicketPage() {
                 disabled={downloading || downloadingPdf}
                 onClick={() => void downloadPdf()}
               >
+                <Icon icon={downloadIcon as never} width={16} height={16} aria-hidden="true" />
                 {downloadingPdf ? "Preparing ticket PDF…" : "Download ticket PDF"}
               </button>
             </div>

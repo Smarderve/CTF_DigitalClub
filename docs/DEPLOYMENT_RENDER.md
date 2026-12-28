@@ -36,8 +36,10 @@ The backend uses the existing WSGI application `config.wsgi:application`. No ASG
 2. Runs `python manage.py check`.
 3. Runs `python manage.py check --deploy --fail-level ERROR`.
 4. Runs `python manage.py migrate --noinput`.
+5. Runs `python manage.py initialize_competition` to ensure the approved institutions and competition record exist. This step creates no challenges or users.
+6. Runs `python manage.py seed_challenges --create-only` to create any missing built-in challenges for the deployed competition. This mode creates only missing built-in records by `(event, slug)`. Existing challenges, custom challenges, flags, states, hints and attachments are preserved, and no records are removed or retired during deploy.
 
-Render Free does not support pre-deploy commands, shell access or one-off jobs. Migrations therefore run once during the build. The Free web service runs a single instance, so migrations are not run concurrently by multiple application instances.
+Render Free does not support pre-deploy commands, shell access or one-off jobs. Migrations and create-only challenge seeding therefore run once during the build. The Free web service runs a single instance, so migrations are not run concurrently by multiple application instances.
 
 The build script does **not** run `makemigrations`, does **not** reset or delete data, and does **not** create an administrator. All migrations are tracked in Git.
 
@@ -183,7 +185,7 @@ Vercel: no API base URL variable. Default `/api/v1` is used.
 
 1. With owner approval, merge the approved branch to `main` and let Render deploy `kiut-cyber-ctf-api`. Do not push unrelated local changes.
 2. If the service was set up manually without Git auto-deploy, start a manual deploy from the Render dashboard for the approved commit.
-3. Watch the build log. It must pass `python manage.py check`, `check --deploy --fail-level ERROR` and migrate all migrations without errors.
+3. Watch the build log. It must pass `python manage.py check`, `check --deploy --fail-level ERROR`, migrate all migrations without errors, and complete `initialize_competition` and `seed_challenges --create-only`. The seed step reports created, updated, skipped and retired counts; `updated` and `retired` must be zero in create-only mode.
 
 ### Step 5 — Verify the backend health endpoint
 
@@ -313,7 +315,15 @@ python manage.py initialize_competition \
 
 The command is idempotent and creates no challenges, flags, submissions, participants or administrators. It creates or updates these six active institutions: KIUT, UDSM, DIT, CBE, IFM and Unique Academy. It sets 5 Challenger places per institution, unlimited KIUT guest places and 10 guest places for each other institution. It creates the event `KIUT Cyber Competition` for 20 February 2027, 08:00 to 20:00 `Africa/Dar_es_Salaam`, with unlimited event-level guest capacity.
 
-The command publishes the event and opens registration only when the current time is inside the registration window. If the opening date is in the future, it leaves the event `PUBLISHED` and prints why registration is not open yet. Re-run it after the opening date, or open registration from the admin UI. The empty challenge catalogue is intentional before competition activation.
+The command publishes the event and opens registration only when the current time is inside the registration window. If the opening date is in the future, it leaves the event `PUBLISHED` and prints why registration is not open yet. Re-run it after the opening date, or open registration from the admin UI.
+
+Challenge records are not created by `initialize_competition`. The Render build runs `seed_challenges --create-only` after it, so a deployed competition gets any missing built-in challenges while existing records stay unchanged. To verify the deployed catalogue, request the public metadata endpoint:
+
+```bash
+curl -s https://ctf-digital-club.vercel.app/api/v1/events/kiut-cyber-competition/challenges/
+```
+
+The response must list the published challenges and must never include flags or private challenge metadata.
 
 Verify in the admin UI that the event is visible, the six institutions and allocations are correct, and registration is open only within the approved window.
 
@@ -355,6 +365,7 @@ Use supported application procedures only. Do not delete records with direct SQL
 | `DisallowedHost` | Render hostname is missing from `DJANGO_ALLOWED_HOSTS` | Add the Render hostname or clear `DJANGO_ALLOWED_HOSTS` so `RENDER_EXTERNAL_HOSTNAME` is used. |
 | `CSRF verification failed` | Vercel origin is missing from `DJANGO_CSRF_TRUSTED_ORIGINS` | Add the exact Vercel origin, including `https://`. |
 | `relation ... does not exist` | Migrations did not run | Check the build log and run `python manage.py migrate --noinput` once against the Render database. |
+| Deployed challenge catalogue is empty | Render build predates create-only seeding or the public metadata endpoint has no published challenges | Deploy the approved `main` commit and confirm the build log shows `seed_challenges --create-only`; check the catalogue through `/api/v1/events/kiut-cyber-competition/challenges/`. |
 | `could not connect to server` or SSL error | Wrong database URL or missing SSL mode | Use the Render connection string and keep `sslmode=require`. |
 | Health check returns `503` | Database is unreachable or misconfigured | Check the database status, `DATABASE_URL`, region and SSL settings. |
 | First request is slow | Free web service woke from sleep | Wait about one minute for the service to start. |

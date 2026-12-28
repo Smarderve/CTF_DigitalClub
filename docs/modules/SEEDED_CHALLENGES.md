@@ -11,7 +11,9 @@ cd backend
 python manage.py seed_challenges --event kiut-cyber-competition
 ```
 
-`--event` defaults to `CONFIGURED_COMPETITION_SLUG` (fallback `kiut-cyber-competition`). The command is idempotent: it updates existing challenges by `(event, slug)` and refreshes hints without duplicating them.
+`--event` defaults to `CONFIGURED_COMPETITION_SLUG` (fallback `kiut-cyber-competition`). By default the command is idempotent: it updates existing built-in challenges by `(event, slug)` and refreshes hints without duplicating them.
+
+Use `--create-only` for deployment. In this mode the command creates only missing built-in challenges and skips records that already exist by `(event, slug)`. It does not update existing flags, states, hints or attachments, preserves custom challenges, and does not retire stale built-in records. The Render build runs `python manage.py seed_challenges --create-only` after `initialize_competition`, so missing built-in challenges are created in the deployed database without overwriting existing production records.
 
 Flags live only in this server-side command and in the database as HMAC hashes. Challenge list, detail, hint, result and metadata endpoints never return a flag or flag hash. Normalized flags are case-insensitive and trimmed.
 
@@ -54,7 +56,7 @@ DJANGO_SETTINGS_MODULE=config.settings.test ../.venv/Scripts/python.exe manage.p
 
 The tests verify idempotent seeding, approved categories, no flag or hash leakage in list/detail/hint/metadata responses, correct flag acceptance, duplicate submission rejection, concurrent duplicate protection (`tests_concurrency.py`), and leaderboard point/solve updates. The global backend suite (`manage.py test`, 96 tests at the time of this change) covers the related scoring, privacy, ticket and profile behaviour.
 
-The local development SQLite database was migrated and seeded with `seed_challenges --event kiut-cyber-competition`. Its event remains `REGISTRATION_OPEN` with the configured February start date, so participant challenge endpoints intentionally return no released challenges until the event is `ACTIVE`. Browser verification used a temporary SQLite copy of that seeded database, set to an active event, with approved competitor registrations, unverified email addresses (to prove tickets do not gate on email verification), a profile photograph and a solved challenge:
+The local development SQLite database was migrated and seeded with `seed_challenges --event kiut-cyber-competition`. Browser verification used a temporary SQLite copy of that seeded database, set to an active event, with approved competitor registrations, unverified email addresses (to prove tickets do not gate on email verification), a profile photograph and a solved challenge:
 
 1. Sign in as a competitor.
 2. Open **Challenges**; all six static challenges appear. Search, category and difficulty filters work, and detail pages never expose the flag.

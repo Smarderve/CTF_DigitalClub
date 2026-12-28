@@ -1,4 +1,7 @@
 import { Link } from "react-router-dom";
+import { Icon } from "@iconify/react";
+import rotateCwIcon from "@iconify-icons/lucide/rotate-cw";
+import trophyIcon from "@iconify-icons/lucide/trophy";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import AppShell from "../components/AppShell";
@@ -20,7 +23,10 @@ export default function LeaderboardPage() {
   return (
     <AppShell>
       <header className="ctf-page-head">
-        <h1>Leaderboard</h1>
+        <h1>
+          <Icon icon={trophyIcon as never} className="ctf-page-heading-icon" width={24} height={24} aria-hidden="true" />
+          Leaderboard
+        </h1>
       </header>
 
       {loading && !data && (
@@ -37,6 +43,7 @@ export default function LeaderboardPage() {
             <h2>Leaderboard unavailable</h2>
             <p className="ctf-muted">{errorMessage(error, "The leaderboard could not be loaded.")}</p>
             <button type="button" className="button" onClick={refresh}>
+              <Icon icon={rotateCwIcon as never} width={15} height={15} aria-hidden="true" />
               Try again
             </button>
           </div>

@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { Icon } from "@iconify/react";
+import buildingIcon from "@iconify-icons/lucide/building-2";
 import { api, fieldErrors } from "../../api/client";
 import type { AdminUniversity, UniversityStatistics } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
@@ -141,7 +143,10 @@ export default function AdminUniversitiesPage() {
           <>
             <section className="landing-head">
               <p className="eyebrow">Administration</p>
-              <h1>Universities</h1>
+              <h1>
+                <Icon icon={buildingIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />
+                Universities
+              </h1>
               <p className="lead">Create and maintain universities. Deactivation is refused while an event still has active slot reservations for the university.</p>
             </section>
 

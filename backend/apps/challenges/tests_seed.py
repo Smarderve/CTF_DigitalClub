@@ -6,6 +6,7 @@ from rest_framework.test import APIClient, APITestCase
 
 from apps.accounts.models import User
 from apps.challenges.categories import CATEGORY_NAMES
+from apps.challenges import services as challenge_services
 from apps.challenges.management.commands.seed_challenges import CHALLENGES
 from apps.challenges.models import Challenge
 from apps.events.models import Event
@@ -96,6 +97,35 @@ class SeededChallengeFlowTests(Phase2TestMixin, APITestCase):
         stored = Challenge.objects.get(event=self.event, slug="base64-warm-up")
         self.assertNotIn("flag{base64_is_not_encryption}", stored.flag_hash)
         self.assertTrue(stored.flag_hash)
+
+    def test_create_only_preserves_existing_records_and_creates_missing_seed_challenges(self):
+        call_command("seed_challenges", "--event", "seed-challenges", verbosity=0)
+        existing = Challenge.objects.get(event=self.event, slug="base64-warm-up")
+        existing.title = "Organizer edited title"
+        existing.fixed_points = 999
+        existing.state = Challenge.State.DISABLED
+        existing.save(update_fields=["title", "fixed_points", "state", "updated_at"])
+        Challenge.objects.filter(event=self.event, slug="layers-of-welcome").delete()
+        custom = Challenge.objects.create(
+            event=self.event,
+            slug="organizer-custom-challenge",
+            title="Organizer custom challenge",
+            category="Miscellaneous",
+            difficulty=Challenge.Difficulty.EASY,
+            state=Challenge.State.PUBLISHED,
+            flag_hash=challenge_services.hash_flag("flag{custom}"),
+        )
+
+        call_command("seed_challenges", "--event", "seed-challenges", "--create-only", verbosity=0)
+        call_command("seed_challenges", "--event", "seed-challenges", "--create-only", verbosity=0)
+
+        existing.refresh_from_db()
+        self.assertEqual(existing.title, "Organizer edited title")
+        self.assertEqual(existing.fixed_points, 999)
+        self.assertEqual(existing.state, Challenge.State.DISABLED)
+        self.assertTrue(Challenge.objects.filter(event=self.event, slug="layers-of-welcome").exists())
+        self.assertTrue(Challenge.objects.filter(pk=custom.pk, title="Organizer custom challenge").exists())
+        self.assertEqual(Challenge.objects.filter(event=self.event).count(), 51)
 
     def test_seeded_flag_submission_updates_score_leaderboard_and_blocks_duplicate(self):
         call_command("seed_challenges", "--event", "seed-challenges", verbosity=0)

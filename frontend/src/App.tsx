@@ -1,8 +1,9 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { AuthErrorScreen, LoadingScreen, RequireAuth } from "./components/Layout";
 import LogoReveal from "./components/LogoReveal";
+import { ENTRY_REVEAL_STORAGE_KEY } from "./components/transitionTiming";
 import AuthExperience from "./pages/AuthExperience";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
@@ -57,11 +58,9 @@ function HomeRoute() {
   return session.is_administrator ? <Navigate to="/admin" replace /> : <DashboardPage />;
 }
 
-const REVEAL_STORAGE_KEY = "kiut-ctf-logo-revealed";
-
 function readRevealSeen(): boolean {
   try {
-    return window.sessionStorage.getItem(REVEAL_STORAGE_KEY) === "1";
+    return window.sessionStorage.getItem(ENTRY_REVEAL_STORAGE_KEY) === "1";
   } catch {
     return false;
   }
@@ -126,10 +125,16 @@ function AppRoutes() {
   const location = useLocation();
   const [revealSeen, setRevealSeen] = useState(readRevealSeen);
 
+  useEffect(() => {
+    // A signed-out user has no active entrance reveal. The next successful
+    // sign-in must bring the dashboard in with the full transition again.
+    if (status === "anonymous") setRevealSeen(false);
+  }, [status]);
+
   const handleRevealDone = useCallback(() => {
     setRevealSeen(true);
     try {
-      window.sessionStorage.setItem(REVEAL_STORAGE_KEY, "1");
+      window.sessionStorage.setItem(ENTRY_REVEAL_STORAGE_KEY, "1");
     } catch {
       // The reveal still works for this page view.
     }

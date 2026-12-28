@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Icon } from "@iconify/react";
+import calendarIcon from "@iconify-icons/lucide/calendar";
 import { api, ApiError } from "../../api/client";
 import type { AdminEvent } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
@@ -46,7 +48,10 @@ export default function AdminEventsPage() {
             <div className="section-head">
               <div>
                 <p className="eyebrow">Administration</p>
-                <h1>Events</h1>
+                <h1>
+                  <Icon icon={calendarIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />
+                  Events
+                </h1>
               </div>
               {canConfigure && (
                 <Link className="button" to="/admin/events/new">

@@ -9,6 +9,14 @@ import {
   type ReactNode,
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { Icon } from "@iconify/react";
+import bellIcon from "@iconify-icons/lucide/bell";
+import keyRoundIcon from "@iconify-icons/lucide/key-round";
+import lockIcon from "@iconify-icons/lucide/lock";
+import paletteIcon from "@iconify-icons/lucide/palette";
+import saveIcon from "@iconify-icons/lucide/save";
+import settingsIcon from "@iconify-icons/lucide/settings";
+import userRoundIcon from "@iconify-icons/lucide/user-round";
 import { api, ApiError, fieldErrors } from "../api/client";
 import type { Gender, ProfileData, University, UsernameAvailability } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -34,68 +42,12 @@ import { usePreferences } from "../theme";
 type Section = "general" | "appearance" | "account" | "notifications" | "privacy" | "security";
 
 const SECTIONS: Array<{ id: Section; label: string; icon: ReactNode }> = [
-  {
-    id: "general",
-    label: "General",
-    icon: (
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="3" />
-        <path d="M19 13.5v-3l-2-.6a6 6 0 0 0-.6-1.4l1-1.8-2.1-2.1-1.8 1a6 6 0 0 0-1.4-.6L11.5 3h-3l-.6 2a6 6 0 0 0-1.4.6l-1.8-1L2.6 6.7l1 1.8A6 6 0 0 0 3 9.9l-2 .6v3l2 .6a6 6 0 0 0 .6 1.4l-1 1.8 2.1 2.1 1.8-1a6 6 0 0 0 1.4.6l.6 2h3l.6-2a6 6 0 0 0 1.4-.6l1.8 1 2.1-2.1-1-1.8a6 6 0 0 0 .6-1.4z" transform="translate(2 0) scale(0.83)" />
-      </svg>
-    ),
-  },
-  {
-    id: "appearance",
-    label: "Appearance",
-    icon: (
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 1.4-3.4 1.8 1.8 0 0 1 1.3-3.1H18a3 3 0 0 0 3-3.1A9 9 0 0 0 12 3Z" />
-        <circle cx="7.5" cy="11" r="1" />
-        <circle cx="10" cy="7" r="1" />
-        <circle cx="14.5" cy="7" r="1" />
-      </svg>
-    ),
-  },
-  {
-    id: "account",
-    label: "Account",
-    icon: (
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="12" cy="8.5" r="3.5" />
-        <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
-      </svg>
-    ),
-  },
-  {
-    id: "notifications",
-    label: "Notifications",
-    icon: (
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-        <path d="M10 21h4" />
-      </svg>
-    ),
-  },
-  {
-    id: "privacy",
-    label: "Privacy",
-    icon: (
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <rect x="5" y="10.5" width="14" height="10" rx="2" />
-        <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2.5" />
-      </svg>
-    ),
-  },
-  {
-    id: "security",
-    label: "Security",
-    icon: (
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="8" cy="15" r="3.5" />
-        <path d="m10.5 12.5 8.5-8.5M15 7l2.5 2.5M17.5 4.5 20 7M6.5 15h3" />
-      </svg>
-    ),
-  },
+  { id: "general", label: "General", icon: <Icon icon={settingsIcon as never} width={18} height={18} aria-hidden="true" /> },
+  { id: "appearance", label: "Appearance", icon: <Icon icon={paletteIcon as never} width={18} height={18} aria-hidden="true" /> },
+  { id: "account", label: "Account", icon: <Icon icon={userRoundIcon as never} width={18} height={18} aria-hidden="true" /> },
+  { id: "notifications", label: "Notifications", icon: <Icon icon={bellIcon as never} width={18} height={18} aria-hidden="true" /> },
+  { id: "privacy", label: "Privacy", icon: <Icon icon={lockIcon as never} width={18} height={18} aria-hidden="true" /> },
+  { id: "security", label: "Security", icon: <Icon icon={keyRoundIcon as never} width={18} height={18} aria-hidden="true" /> },
 ];
 
 const APPROVED_UNIVERSITIES = ["kiut", "udsm", "dit", "cbe", "ifm", "uniqueacademy"];
@@ -541,7 +493,10 @@ export default function SettingsPage() {
   return (
     <AppShell>
       <header className="ctf-page-head">
-        <h1>Settings</h1>
+        <h1>
+          <Icon icon={settingsIcon as never} className="ctf-page-heading-icon" width={24} height={24} aria-hidden="true" />
+          Settings
+        </h1>
       </header>
 
       {loading && (
@@ -910,6 +865,7 @@ export default function SettingsPage() {
 
                   <div className="ctf-settings-form-actions">
                     <button className="button" type="submit" disabled={savingProfile || usernameChecking}>
+                      <Icon icon={saveIcon as never} width={16} height={16} aria-hidden="true" />
                       {savingProfile ? "Saving…" : "Save changes"}
                     </button>
                   </div>
@@ -1148,6 +1104,7 @@ export default function SettingsPage() {
                       </div>
                       <div className="ctf-settings-form-actions">
                         <button className="button" type="submit" disabled={changingPassword}>
+                          <Icon icon={keyRoundIcon as never} width={16} height={16} aria-hidden="true" />
                           {changingPassword ? "Changing password…" : "Change password"}
                         </button>
                       </div>

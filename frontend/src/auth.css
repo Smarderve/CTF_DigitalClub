@@ -2080,7 +2080,7 @@ html.ctf-entry-lock {
   width: min(50vw, 66vh);
   max-width: 76vw;
   height: auto;
-  aspect-ratio: 1080 / 720;
+  aspect-ratio: 447 / 295;
   object-fit: contain;
   will-change: transform;
   animation: ctfRevealLogoDrift 1600ms cubic-bezier(0.22, 0.7, 0.25, 1) 3200ms both;
@@ -2896,7 +2896,7 @@ html.ctf-entry-lock {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 1080 / 720;
+  aspect-ratio: 447 / 295;
 }
 
 @keyframes ctfIntroDraw {

@@ -1,4 +1,9 @@
 import { useEffect, useState } from "react";
+import { Icon } from "@iconify/react";
+import awardIcon from "@iconify-icons/lucide/award";
+import downloadIcon from "@iconify-icons/lucide/download";
+import externalLinkIcon from "@iconify-icons/lucide/external-link";
+import eyeIcon from "@iconify-icons/lucide/eye";
 import { api } from "../api/client";
 import type { CertificateType, OfficialCertificate, OfficialCertificateState } from "../api/types";
 import AppShell from "../components/AppShell";
@@ -65,7 +70,10 @@ export default function CertificatesPage() {
   return (
     <AppShell>
       <header className="ctf-page-head">
-        <h1>Certificates</h1>
+        <h1>
+          <Icon icon={awardIcon as never} className="ctf-page-heading-icon" width={24} height={24} aria-hidden="true" />
+          Certificates
+        </h1>
       </header>
 
       <div className="ctf-mode-tabs" role="tablist" aria-label="Certificate modes">
@@ -78,6 +86,7 @@ export default function CertificatesPage() {
           className={`ctf-mode-tab${mode === "sample" ? " active" : ""}`}
           onClick={() => setMode("sample")}
         >
+          <Icon icon={eyeIcon as never} width={16} height={16} aria-hidden="true" />
           Sample preview
         </button>
         <button
@@ -89,6 +98,7 @@ export default function CertificatesPage() {
           className={`ctf-mode-tab${mode === "official" ? " active" : ""}`}
           onClick={() => setMode("official")}
         >
+          <Icon icon={awardIcon as never} width={16} height={16} aria-hidden="true" />
           Official certificates
         </button>
       </div>
@@ -146,9 +156,11 @@ export default function CertificatesPage() {
           </div>
           <div className="ctf-cert-actions">
             <a className="button" href={sampleDownloadUrl} download={`kiut-certificate-sample-${sampleType.toLowerCase()}.pdf`}>
+              <Icon icon={downloadIcon as never} width={16} height={16} aria-hidden="true" />
               Download sample PDF
             </a>
             <a className="button button-secondary" href={samplePreviewUrl} target="_blank" rel="noreferrer">
+              <Icon icon={externalLinkIcon as never} width={16} height={16} aria-hidden="true" />
               Open in new tab
             </a>
           </div>
@@ -208,6 +220,7 @@ export default function CertificatesPage() {
                           Verification ID <strong>{certificate.reference}</strong>
                         </span>
                         <a href={certificate.verification_url} target="_blank" rel="noreferrer">
+                          <Icon icon={externalLinkIcon as never} width={14} height={14} aria-hidden="true" />
                           Open public verification page
                         </a>
                       </div>
@@ -218,6 +231,7 @@ export default function CertificatesPage() {
                           disabled={downloading !== null}
                           onClick={() => void downloadOfficial(certificate)}
                         >
+                          <Icon icon={downloadIcon as never} width={16} height={16} aria-hidden="true" />
                           {downloading === certificate.id ? "Preparing PDF…" : "Download PDF"}
                         </button>
                       </div>

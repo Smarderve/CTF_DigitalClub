@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@iconify/react";
+import bellIcon from "@iconify-icons/lucide/bell";
+import checkCheckIcon from "@iconify-icons/lucide/check-check";
+import externalLinkIcon from "@iconify-icons/lucide/external-link";
 import { Link, useSearchParams } from "react-router-dom";
 import type { NotificationItem } from "../api/types";
 import AppShell from "../components/AppShell";
@@ -115,7 +118,10 @@ export default function NotificationsPage() {
     <AppShell>
       <header className="ctf-page-head ctf-notif-head">
         <div>
-          <h1>Notifications</h1>
+          <h1>
+            <Icon icon={bellIcon as never} className="ctf-page-heading-icon" width={24} height={24} aria-hidden="true" />
+            Notifications
+          </h1>
           <p className="ctf-muted">{unreadCount} unread notification{unreadCount === 1 ? "" : "s"}</p>
         </div>
         <button
@@ -124,6 +130,7 @@ export default function NotificationsPage() {
           disabled={unreadCount === 0 || busyId === "all"}
           onClick={() => void handleMarkAllRead()}
         >
+          <Icon icon={checkCheckIcon as never} width={15} height={15} aria-hidden="true" />
           {busyId === "all" ? "Marking…" : "Mark all as read"}
         </button>
       </header>
@@ -283,6 +290,7 @@ export default function NotificationsPage() {
                     </Link>
                   ) : (
                     <a className="button button-small" href={selectedAction} target="_blank" rel="noreferrer">
+                      <Icon icon={externalLinkIcon as never} width={14} height={14} aria-hidden="true" />
                       Open link
                     </a>
                   )

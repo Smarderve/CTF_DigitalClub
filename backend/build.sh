@@ -16,3 +16,8 @@ python manage.py migrate --noinput
 # Ensure the approved competition record and institutions exist. This command is
 # idempotent, preserves existing records and never creates challenges or users.
 python manage.py initialize_competition
+
+# Create any missing built-in challenges for the deployed competition. This is
+# create-only: existing challenges, custom challenges, flags, states, hints and
+# attachments are preserved, and stale records are never removed during deploy.
+python manage.py seed_challenges --create-only

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { Icon } from "@iconify/react";
+import flagIcon from "@iconify-icons/lucide/flag";
 import { api, ApiError } from "../api/client";
 import type { ChallengeCategoryItem, ChallengeItem, DashboardData } from "../api/types";
 import AppShell from "../components/AppShell";
+import { CategoryGlyph, DifficultyGlyph } from "../components/DashboardArt";
 import { difficultyLabels, errorMessage, labelFor } from "../format";
 
 const DIFFICULTY_ORDER: Record<string, number> = { EASY: 1, MEDIUM: 2, HARD: 3, INSANE: 4, EXPERT: 4 };
@@ -169,7 +172,10 @@ export default function ChallengesPage() {
     <AppShell>
       <header className="ctf-page-head ctf-page-head-row">
         <div>
-          <h1>{isGuest ? "Challenge metadata" : "Challenges"}</h1>
+          <h1>
+            <Icon icon={flagIcon as never} className="ctf-page-heading-icon" width={24} height={24} aria-hidden="true" />
+            {isGuest ? "Challenge metadata" : "Challenges"}
+          </h1>
         </div>
         {!isGuest && dashboard && available && challenges.length > 0 && (
           <p className="ctf-challenge-summary">
@@ -243,8 +249,18 @@ export default function ChallengesPage() {
                       {visibleMetadata.map((item) => (
                         <tr key={item.id}>
                           <td>{item.title}</td>
-                          <td>{item.category}</td>
-                          <td>{labelFor(difficultyLabels, item.difficulty)}</td>
+                          <td>
+                            <span className="ctf-meta-with-icon">
+                              <CategoryGlyph category={item.category} size={15} />
+                              {item.category}
+                            </span>
+                          </td>
+                          <td>
+                            <span className="ctf-meta-with-icon">
+                              <DifficultyGlyph difficulty={item.difficulty} size={15} />
+                              {labelFor(difficultyLabels, item.difficulty)}
+                            </span>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -294,8 +310,11 @@ export default function ChallengesPage() {
                     onClick={() => setCategory(category === stat.name ? "ALL" : stat.name)}
                   >
                     <span className="ctf-category-card-head">
+                      <span className="ctf-category-card-icon" aria-hidden="true">
+                        <CategoryGlyph category={stat.name} size={19} />
+                      </span>
                       <strong>{stat.name}</strong>
-                      <span>{stat.challenge_count}</span>
+                      <span className="ctf-category-card-count">{stat.challenge_count}</span>
                     </span>
                     {stat.description ? <span className="ctf-category-card-desc">{stat.description}</span> : null}
                     <span className="ctf-category-card-stats">
@@ -383,8 +402,14 @@ export default function ChallengesPage() {
                       <div className="ctf-challenge-row-main">
                         <strong>{item.title}</strong>
                         <span className="ctf-challenge-row-meta">
-                          <span>{item.category}</span>
-                          <span>{labelFor(difficultyLabels, item.difficulty)}</span>
+                          <span className="ctf-meta-with-icon">
+                            <CategoryGlyph category={item.category} size={15} />
+                            {item.category}
+                          </span>
+                          <span className="ctf-meta-with-icon">
+                            <DifficultyGlyph difficulty={item.difficulty} size={15} />
+                            {labelFor(difficultyLabels, item.difficulty)}
+                          </span>
                           <span>{item.solve_count ?? 0} solves</span>
                         </span>
                       </div>

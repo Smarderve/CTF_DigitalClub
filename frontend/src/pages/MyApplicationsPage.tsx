@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Icon } from "@iconify/react";
+import clipboardListIcon from "@iconify-icons/lucide/clipboard-list";
 import { api } from "../api/client";
 import type { ParticipantRegistration } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -58,7 +60,10 @@ export default function MyApplicationsPage() {
   return (
     <AppShell>
         <header className="ctf-page-head">
-          <h1>My applications</h1>
+          <h1>
+            <Icon icon={clipboardListIcon as never} className="ctf-page-heading-icon" width={24} height={24} aria-hidden="true" />
+            My applications
+          </h1>
         </header>
 
         {notice && (

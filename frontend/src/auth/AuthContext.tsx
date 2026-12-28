@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, ApiError } from "../api/client";
 import type { MfaCompleteResponse, Session } from "../api/types";
+import { clearEntryRevealMarker } from "../components/transitionTiming";
 
 type AuthStatus = "loading" | "authenticated" | "anonymous" | "error";
 
@@ -41,6 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStatus("authenticated");
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
+        clearEntryRevealMarker();
         setSession(null);
         setStatus("anonymous");
       } else {
@@ -78,6 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { mfaRequired: true };
     }
     if (result.session) {
+      clearEntryRevealMarker();
       setSession(result.session);
       setStatus("authenticated");
     }
@@ -85,12 +88,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const completeMfa = useCallback((result: MfaCompleteResponse) => {
+    clearEntryRevealMarker();
     setSession(result.session);
     setStatus("authenticated");
     setMfaChallenge(null);
   }, []);
 
   const signInWithSession = useCallback((nextSession: Session) => {
+    clearEntryRevealMarker();
     setSession(nextSession);
     setBootError(null);
     setMfaChallenge(null);
@@ -103,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // The server session may already be expired; local sign-out still completes.
     } finally {
+      clearEntryRevealMarker();
       setSession(null);
       setMfaChallenge(null);
       setStatus("anonymous");

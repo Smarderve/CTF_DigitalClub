@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { Icon } from "@iconify/react";
+import clipboardCheckIcon from "@iconify-icons/lucide/clipboard-check";
 import { api, ApiError } from "../../api/client";
 import type { AdminEvent, AdminRegistrationListResponse, University } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
@@ -104,7 +106,10 @@ export default function AdminRegistrationsPage() {
             <div className="section-head">
               <div>
                 <p className="eyebrow">Administration</p>
-                <h1>Registration applications</h1>
+                <h1>
+                  <Icon icon={clipboardCheckIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />
+                  Registration applications
+                </h1>
               </div>
             </div>
 

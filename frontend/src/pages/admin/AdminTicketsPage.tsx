@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Icon } from "@iconify/react";
+import cameraIcon from "@iconify-icons/lucide/camera";
+import scanLineIcon from "@iconify-icons/lucide/scan-line";
+import ticketIcon from "@iconify-icons/lucide/ticket";
 import { api, ApiError } from "../../api/client";
 import type {
   CheckInListResponse,
@@ -469,7 +473,10 @@ export default function AdminTicketsPage() {
       <div className="section-head">
         <div>
           <p className="eyebrow">Venue operations</p>
-          <h1>Ticket management</h1>
+          <h1>
+            <Icon icon={ticketIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />
+            Ticket management
+          </h1>
           <p className="hint">
             Scan participant QR codes or verify a ticket ID. The backend makes every verification decision.
           </p>
@@ -548,6 +555,7 @@ export default function AdminTicketsPage() {
             <div className="row-actions">
               {!scanning ? (
                 <button className="button" type="button" onClick={() => void startScan()} disabled={busy}>
+                  <Icon icon={cameraIcon as never} width={16} height={16} aria-hidden="true" />
                   Open camera scanner
                 </button>
               ) : (
@@ -577,6 +585,7 @@ export default function AdminTicketsPage() {
                   autoComplete="off"
                 />
                 <button className="button" type="submit" disabled={busy || !manualValue.trim()}>
+                  <Icon icon={scanLineIcon as never} width={16} height={16} aria-hidden="true" />
                   {busy ? "Verifying…" : "Verify ticket"}
                 </button>
               </div>

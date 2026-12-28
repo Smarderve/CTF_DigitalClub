@@ -3,6 +3,13 @@ import { Icon } from "@iconify/react";
 import arrowUpRightIcon from "@iconify-icons/lucide/arrow-up-right";
 import arrowRightIcon from "@iconify-icons/lucide/arrow-right";
 import bellIcon from "@iconify-icons/lucide/bell";
+import compassIcon from "@iconify-icons/lucide/compass";
+import flagIcon from "@iconify-icons/lucide/flag";
+import historyIcon from "@iconify-icons/lucide/history";
+import megaphoneIcon from "@iconify-icons/lucide/megaphone";
+import rocketIcon from "@iconify-icons/lucide/rocket";
+import barChartIcon from "@iconify-icons/lucide/bar-chart-3";
+import trophyIcon from "@iconify-icons/lucide/trophy";
 import userRoundIcon from "@iconify-icons/lucide/user-round";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
@@ -236,12 +243,14 @@ function PerformanceInsights({ performance }: { performance: DashboardPerformanc
 function Panel({
   title,
   subtitle,
+  icon,
   action,
   children,
   className = "",
 }: {
   title: string;
   subtitle?: string;
+  icon?: unknown;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -250,7 +259,14 @@ function Panel({
     <section className={`ctf-home-panel${className ? ` ${className}` : ""}`}>
       <header className="ctf-home-panel-head">
         <div>
-          <h2>{title}</h2>
+          <div className="ctf-home-panel-title">
+            {icon ? (
+              <span className="ctf-home-panel-icon" aria-hidden="true">
+                <ShellIcon icon={icon} size={17} />
+              </span>
+            ) : null}
+            <h2>{title}</h2>
+          </div>
           {subtitle ? <p>{subtitle}</p> : null}
         </div>
         {action}
@@ -508,6 +524,7 @@ export default function DashboardPage() {
               <Panel
                 title="Competition standings"
                 subtitle={frozen ? "Public standings are currently frozen." : "Live public leaderboard snapshot."}
+                icon={trophyIcon}
                 action={<Link to="/leaderboard" className="ctf-home-panel-link">Full leaderboard <ShellIcon icon={arrowRightIcon} size={14} /></Link>}
               >
                 {frozen ? (
@@ -530,7 +547,7 @@ export default function DashboardPage() {
                   </ol>
                 )}
               </Panel>
-              <Panel title="Explore the competition" subtitle="Guest accounts can view the released challenge lineup.">
+              <Panel title="Explore the competition" subtitle="Guest accounts can view the released challenge lineup." icon={flagIcon}>
                 <div className="ctf-home-guest-cta">
                   <div>
                     <strong>{challengeItems.length > 0 ? `${challengeItems.length} challenges are released.` : "Competition lineup"}</strong>
@@ -543,6 +560,7 @@ export default function DashboardPage() {
             <aside className="ctf-home-side-col">
               <Panel
                 title="Announcements"
+                icon={megaphoneIcon}
                 action={<Link to="/notifications" className="ctf-home-panel-link">All notifications</Link>}
               >
                 {announcementPreviews.length === 0 ? (
@@ -567,7 +585,10 @@ export default function DashboardPage() {
             <section className="ctf-home-stats" aria-label="Player performance">
               <div className="ctf-home-stat ctf-home-stat--position">
                 <div className="ctf-home-stat-top">
-                  <span className="ctf-home-stat-label">Competition position</span>
+                  <span className="ctf-home-stat-label">
+                    <ShellIcon icon={trophyIcon} size={15} />
+                    Competition position
+                  </span>
                   <Link to="/leaderboard" className="ctf-home-stat-link">View leaderboard <ShellIcon icon={arrowUpRightIcon} size={13} /></Link>
                 </div>
                 <strong className="ctf-home-stat-value">
@@ -646,6 +667,7 @@ export default function DashboardPage() {
                 <Panel
                   title="Recommended Challenges"
                   subtitle="Selected from available, unsolved challenges by category history, difficulty and your level."
+                  icon={compassIcon}
                   action={<Link to="/challenges" className="ctf-home-panel-link">All challenges <ShellIcon icon={arrowRightIcon} size={14} /></Link>}
                   className="ctf-home-panel--recs"
                 >
@@ -663,6 +685,7 @@ export default function DashboardPage() {
                 {newChallenges.length > 0 ? (
                   <Panel
                     title="New Challenges"
+                    icon={rocketIcon}
                     subtitle={
                       latestBatchCount > 1
                         ? `${latestBatchCount} challenges released together · newest first`
@@ -684,6 +707,7 @@ export default function DashboardPage() {
                 <Panel
                   title="Performance insights"
                   subtitle="Built from your real solves and the published challenge catalogue."
+                  icon={barChartIcon}
                   className="ctf-home-panel--insights"
                 >
                   <PerformanceInsights performance={performance} />
@@ -694,6 +718,7 @@ export default function DashboardPage() {
                 <Panel
                   title="Recent Activity"
                   subtitle="Your private solve and submission trail."
+                  icon={historyIcon}
                   className="ctf-home-panel--activity"
                 >
                   {activity.length === 0 ? (
@@ -710,6 +735,7 @@ export default function DashboardPage() {
                 <Panel
                   title="Announcements"
                   subtitle="Competition updates and platform notices."
+                  icon={megaphoneIcon}
                   action={<Link to="/notifications" className="ctf-home-panel-link"><ShellIcon icon={bellIcon} size={14} /> All notifications</Link>}
                   className="ctf-home-panel--announcements"
                 >
@@ -734,7 +760,7 @@ export default function DashboardPage() {
         ) : (
           <div className="ctf-home-layout">
             <div className="ctf-home-main-col">
-              <Panel title={event?.name ?? "Competition overview"} subtitle={data.dashboard_message}>
+              <Panel title={event?.name ?? "Competition overview"} subtitle={data.dashboard_message} icon={flagIcon}>
                 <dl className="ctf-home-status-grid">
                   <div>
                     <dt>Application</dt>
@@ -774,7 +800,7 @@ export default function DashboardPage() {
               </Panel>
             </div>
             <aside className="ctf-home-side-col">
-              <Panel title="Announcements" action={<Link to="/notifications" className="ctf-home-panel-link">All notifications</Link>}>
+              <Panel title="Announcements" icon={megaphoneIcon} action={<Link to="/notifications" className="ctf-home-panel-link">All notifications</Link>}>
                 {announcementPreviews.length === 0 ? (
                   <p className="ctf-home-empty">No announcements yet.</p>
                 ) : (

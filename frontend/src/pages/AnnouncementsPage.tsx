@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Icon } from "@iconify/react";
+import megaphoneIcon from "@iconify-icons/lucide/megaphone";
 import { api } from "../api/client";
 import type { OfficialAnnouncement } from "../api/types";
 import AppShell from "../components/AppShell";
@@ -33,7 +35,10 @@ export default function AnnouncementsPage() {
   return (
     <AppShell>
       <header className="ctf-page-head">
-        <h1>Announcements</h1>
+        <h1>
+          <Icon icon={megaphoneIcon as never} className="ctf-page-heading-icon" width={24} height={24} aria-hidden="true" />
+          Announcements
+        </h1>
       </header>
 
       {loading && (

@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
+import { Icon } from "@iconify/react";
+import arrowLeftIcon from "@iconify-icons/lucide/arrow-left";
+import downloadIcon from "@iconify-icons/lucide/download";
+import flagIcon from "@iconify-icons/lucide/flag";
 import { api, ApiError } from "../api/client";
 import type { ChallengeItem, SubmissionResult } from "../api/types";
 import AppShell from "../components/AppShell";
 import ChallengeResults from "../components/ChallengeResults";
 import ChallengeTimer from "../components/ChallengeTimer";
+import { CategoryGlyph, DifficultyGlyph } from "../components/DashboardArt";
 import { triggerDownload } from "../certificateDesign";
 import { difficultyLabels, formatBytes, formatDateTime, labelFor, pointsModeLabels } from "../format";
 
@@ -131,7 +136,10 @@ export default function ChallengeDetailPage() {
   return (
     <AppShell>
       <div className="ctf-challenge-back">
-        <Link to="/challenges">← Back to challenges</Link>
+        <Link to="/challenges">
+          <Icon icon={arrowLeftIcon as never} width={15} height={15} aria-hidden="true" />
+          Back to challenges
+        </Link>
       </div>
 
       {loading && (
@@ -156,8 +164,14 @@ export default function ChallengeDetailPage() {
         <>
           <header className="ctf-page-head ctf-challenge-head">
             <div>
-              <p className="ctf-challenge-category">{challenge.category}</p>
-              <h1>{challenge.title}</h1>
+              <p className="ctf-challenge-category">
+                <CategoryGlyph category={challenge.category} size={15} />
+                {challenge.category}
+              </p>
+              <h1>
+                <Icon icon={flagIcon as never} className="ctf-page-heading-icon" width={24} height={24} aria-hidden="true" />
+                {challenge.title}
+              </h1>
             </div>
             <span className={`ctf-challenge-state ctf-challenge-state-lg${challenge.solved ? " solved" : ""}`}>
               {challenge.solved ? "Solved" : "Unsolved"}
@@ -170,7 +184,10 @@ export default function ChallengeDetailPage() {
                 <dl className="ctf-challenge-meta-grid">
                   <div>
                     <dt>Difficulty</dt>
-                    <dd>{labelFor(difficultyLabels, challenge.difficulty)}</dd>
+                    <dd className="ctf-meta-with-icon">
+                      <DifficultyGlyph difficulty={challenge.difficulty} size={15} />
+                      {labelFor(difficultyLabels, challenge.difficulty)}
+                    </dd>
                   </div>
                   <div>
                     <dt>Points</dt>
@@ -235,6 +252,7 @@ export default function ChallengeDetailPage() {
                             className="button button-secondary button-small"
                             onClick={() => void downloadAttachment(file.id, file.filename)}
                           >
+                            <Icon icon={downloadIcon as never} width={14} height={14} aria-hidden="true" />
                             Download
                           </button>
                         </li>
@@ -276,7 +294,10 @@ export default function ChallengeDetailPage() {
 
             <aside className="ctf-card ctf-challenge-submit">
               <div className="ctf-card-head">
-                <h2>Submit flag</h2>
+                <h2 className="ctf-card-heading">
+                  <Icon icon={flagIcon as never} className="ctf-card-heading-icon" width={18} height={18} aria-hidden="true" />
+                  Submit flag
+                </h2>
               </div>
               <div className="ctf-card-body">
                 <ChallengeTimer challengeId={challenge.id} solved={Boolean(challenge.solved)} />
@@ -297,6 +318,7 @@ export default function ChallengeDetailPage() {
                       />
                     </div>
                     <button className="button button-full" type="submit" disabled={submitting || !flag.trim()}>
+                      <Icon icon={flagIcon as never} width={16} height={16} aria-hidden="true" />
                       {submitting ? "Checking…" : "Submit flag"}
                     </button>
                   </form>

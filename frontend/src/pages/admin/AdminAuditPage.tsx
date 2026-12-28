@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Icon } from "@iconify/react";
+import historyIcon from "@iconify-icons/lucide/history";
 import { api, ApiError } from "../../api/client";
 import type { AdminEvent, AuditEntry, RetentionHoldItem, RetentionRunItem } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
@@ -124,7 +126,10 @@ export default function AdminAuditPage() {
         <div className="section-head">
           <div>
             <p className="eyebrow">Oversight</p>
-            <h1>Audit and retention</h1>
+            <h1>
+              <Icon icon={historyIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />
+              Audit and retention
+            </h1>
           </div>
         </div>
         {notice && <div className="alert alert-success" role="status">{notice}</div>}

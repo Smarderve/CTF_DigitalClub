@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Icon } from "@iconify/react";
+import megaphoneIcon from "@iconify-icons/lucide/megaphone";
 import { api, ApiError } from "../../api/client";
 import type {
   AdminEvent,
@@ -262,7 +264,10 @@ export default function AdminAnnouncementsPage() {
         <div className="section-head">
           <div>
             <p className="eyebrow">Administration</p>
-            <h1>Notifications &amp; Announcements</h1>
+            <h1>
+              <Icon icon={megaphoneIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />
+              Notifications &amp; Announcements
+            </h1>
           </div>
         </div>
         {notice && <div className="alert alert-success" role="status">{notice}</div>}

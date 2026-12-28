@@ -38,6 +38,14 @@ class Command(BaseCommand):
             default=None,
             help="Optionally configure the event first-blood bonus points (non-negative integer).",
         )
+        parser.add_argument(
+            "--create-only",
+            action="store_true",
+            help=(
+                "Create only missing seed challenges and skip any challenge that already exists. "
+                "Existing titles, flags, states, hints, attachments and custom challenges are never changed."
+            ),
+        )
 
     def handle(self, *args, **options):
         slug = options["event"]
@@ -52,31 +60,41 @@ class Command(BaseCommand):
                 raise CommandError("--first-blood-bonus must be zero or greater.")
             event.first_blood_bonus_points = bonus
             event.save(update_fields=["first_blood_bonus_points", "updated_at"])
+        create_only = bool(options.get("create_only"))
         created = 0
         updated = 0
+        skipped = 0
         attachments_created = 0
         for index, item in enumerate(CHALLENGES, start=1):
+            if create_only and Challenge.objects.filter(event=event, slug=item["slug"]).exists():
+                skipped += 1
+                continue
             flag_hash = challenge_services.hash_flag(challenge_services.normalize_flag(item["flag"]))
-            challenge, was_created = Challenge.objects.update_or_create(
-                event=event,
-                slug=item["slug"],
-                defaults={
-                    "title": item["title"],
-                    "category": item["category"],
-                    "difficulty": item["difficulty"],
-                    "points_mode": Challenge.PointsMode.FIXED,
-                    "fixed_points": item["points"],
-                    "first_blood_bonus_points": item.get("first_blood_bonus"),
-                    "description": item["description"],
-                    "solution_guide": item["solution_guide"],
-                    "state": Challenge.State.PUBLISHED,
-                    "release_at": None,
-                    "order": index,
-                    "flag_hash": flag_hash,
-                    "case_sensitive_flag": False,
-                    "trim_whitespace_flag": True,
-                },
-            )
+            defaults = {
+                "title": item["title"],
+                "category": item["category"],
+                "difficulty": item["difficulty"],
+                "points_mode": Challenge.PointsMode.FIXED,
+                "fixed_points": item["points"],
+                "first_blood_bonus_points": item.get("first_blood_bonus"),
+                "description": item["description"],
+                "solution_guide": item["solution_guide"],
+                "state": Challenge.State.PUBLISHED,
+                "release_at": None,
+                "order": index,
+                "flag_hash": flag_hash,
+                "case_sensitive_flag": False,
+                "trim_whitespace_flag": True,
+            }
+            if create_only:
+                challenge = Challenge.objects.create(event=event, slug=item["slug"], **defaults)
+                was_created = True
+            else:
+                challenge, was_created = Challenge.objects.update_or_create(
+                    event=event,
+                    slug=item["slug"],
+                    defaults=defaults,
+                )
             if item.get("hint"):
                 title, body = item["hint"]
                 Hint.objects.update_or_create(
@@ -113,32 +131,33 @@ class Command(BaseCommand):
             else:
                 updated += 1
 
-        seeded_slugs = {item["slug"] for item in CHALLENGES}
         retired = 0
         disabled_retired = 0
-        for stale in Challenge.objects.filter(event=event).exclude(slug__in=seeded_slugs):
-            has_history = (
-                Solve.objects.filter(challenge=stale).exists()
-                or Submission.objects.filter(challenge=stale).exists()
-            )
-            if has_history:
-                if stale.state != Challenge.State.DISABLED:
-                    stale.state = Challenge.State.DISABLED
-                    stale.save(update_fields=["state", "updated_at"])
-                disabled_retired += 1
-            else:
-                for attachment in stale.attachments.all():
-                    if attachment.file:
-                        try:
-                            attachment.file.delete(save=False)
-                        except OSError:
-                            pass
-                stale.delete()
-                retired += 1
+        if not create_only:
+            seeded_slugs = {item["slug"] for item in CHALLENGES}
+            for stale in Challenge.objects.filter(event=event).exclude(slug__in=seeded_slugs):
+                has_history = (
+                    Solve.objects.filter(challenge=stale).exists()
+                    or Submission.objects.filter(challenge=stale).exists()
+                )
+                if has_history:
+                    if stale.state != Challenge.State.DISABLED:
+                        stale.state = Challenge.State.DISABLED
+                        stale.save(update_fields=["state", "updated_at"])
+                    disabled_retired += 1
+                else:
+                    for attachment in stale.attachments.all():
+                        if attachment.file:
+                            try:
+                                attachment.file.delete(save=False)
+                            except OSError:
+                                pass
+                    stale.delete()
+                    retired += 1
         self.stdout.write(
             self.style.SUCCESS(
                 f"Challenges ready for {event.slug}: {created} created, {updated} updated, "
-                f"{len(CHALLENGES)} total, {attachments_created} attachments created, "
+                f"{skipped} skipped, {len(CHALLENGES)} total, {attachments_created} attachments created, "
                 f"{retired} removed, {disabled_retired} retired with preserved history."
             )
         )
