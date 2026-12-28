@@ -1172,8 +1172,8 @@
 .ctf-home-activity-row.is-rank .ctf-home-activity-glyph,
 .ctf-home-activity-row.is-level .ctf-home-activity-glyph,
 .ctf-home-activity-row.is-achievement .ctf-home-activity-glyph {
-  color: var(--home-blue-ink);
-  background: rgb(var(--brand-blue) / 0.08);
+  border-color: transparent;
+  background: transparent;
 }
 
 .ctf-home-activity-copy {

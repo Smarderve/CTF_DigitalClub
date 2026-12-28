@@ -5,42 +5,69 @@ type ArtProps = {
   className?: string;
 };
 
-const RANK_PALETTE: Record<string, { primary: string; secondary: string }> = {
-  initiate: { primary: "#7fd8c0", secondary: "#13a9e3" },
-  analyst: { primary: "#35c8a1", secondary: "#13a9e3" },
-  operator: { primary: "#06ac6a", secondary: "#27d6a0" },
-  specialist: { primary: "#13a9e3", secondary: "#06ac6a" },
-  expert: { primary: "#39d6ad", secondary: "#13a9e3" },
-  elite: { primary: "#13a9e3", secondary: "#8de9ff" },
-  master: { primary: "#06ac6a", secondary: "#13a9e3" },
-  grandmaster: { primary: "#e8fff5", secondary: "#13a9e3" },
+type RankPalette = {
+  primary: string;
+  secondary: string;
+  highlight: string;
+  shadow: string;
+  glow: string;
 };
 
-function EmblemDefs({ id, primary, secondary }: { id: string; primary: string; secondary: string }) {
+/* Original KIUT Digital Club rank palette. Each tier has its own metallic grade. */
+const RANK_PALETTE: Record<string, RankPalette> = {
+  initiate: { primary: "#d7e8df", secondary: "#839f92", highlight: "#ffffff", shadow: "#10201a", glow: "rgba(199, 226, 213, 0.4)" },
+  analyst: { primary: "#5fe3a8", secondary: "#06ac6a", highlight: "#eafff5", shadow: "#062a1d", glow: "rgba(6, 172, 106, 0.44)" },
+  operator: { primary: "#5bc9f5", secondary: "#13a9e3", highlight: "#e8f9ff", shadow: "#062433", glow: "rgba(19, 169, 227, 0.44)" },
+  specialist: { primary: "#63e0ea", secondary: "#5a7df0", highlight: "#edffff", shadow: "#0d1b3d", glow: "rgba(90, 125, 240, 0.42)" },
+  expert: { primary: "#f7cf6a", secondary: "#d38d28", highlight: "#fff9dd", shadow: "#332006", glow: "rgba(247, 207, 106, 0.42)" },
+  elite: { primary: "#4ee4d0", secondary: "#0fa9a6", highlight: "#eafffb", shadow: "#052c2a", glow: "rgba(78, 228, 208, 0.42)" },
+  master: { primary: "#ff7f9e", secondary: "#c72d5d", highlight: "#fff0f4", shadow: "#350a18", glow: "rgba(255, 127, 158, 0.42)" },
+  grandmaster: { primary: "#ffe6a0", secondary: "#13a9e3", highlight: "#ffffff", shadow: "#2a1c04", glow: "rgba(255, 230, 160, 0.5)" },
+};
+
+function EmblemDefs({ id, palette }: { id: string; palette: RankPalette }) {
   return (
     <defs>
-      <linearGradient id={`${id}-metal`} x1="18" y1="10" x2="102" y2="112" gradientUnits="userSpaceOnUse">
+      <linearGradient id={`${id}-metal`} x1="16" y1="8" x2="104" y2="114" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stopColor={palette.highlight} />
+        <stop offset="0.24" stopColor={palette.primary} />
+        <stop offset="0.58" stopColor={palette.secondary} />
+        <stop offset="0.84" stopColor={palette.shadow} />
+        <stop offset="1" stopColor="#06120e" />
+      </linearGradient>
+      <linearGradient id={`${id}-metal-soft`} x1="20" y1="18" x2="96" y2="102" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stopColor={palette.primary} />
+        <stop offset="0.52" stopColor={palette.secondary} stopOpacity="0.82" />
+        <stop offset="1" stopColor={palette.shadow} />
+      </linearGradient>
+      <linearGradient id={`${id}-rim`} x1="14" y1="10" x2="102" y2="110" gradientUnits="userSpaceOnUse">
         <stop offset="0" stopColor="#f4fffa" />
-        <stop offset="0.32" stopColor={primary} />
-        <stop offset="0.72" stopColor="#0d5a45" />
-        <stop offset="1" stopColor="#071b16" />
+        <stop offset="0.35" stopColor={palette.primary} />
+        <stop offset="0.7" stopColor={palette.shadow} />
+        <stop offset="1" stopColor="#020a07" />
       </linearGradient>
-      <linearGradient id={`${id}-core`} x1="36" y1="32" x2="84" y2="90" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stopColor={secondary} />
-        <stop offset="1" stopColor={primary} />
+      <linearGradient id={`${id}-core`} x1="38" y1="30" x2="84" y2="92" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stopColor={palette.highlight} />
+        <stop offset="0.46" stopColor={palette.primary} />
+        <stop offset="1" stopColor={palette.secondary} />
       </linearGradient>
-      <linearGradient id={`${id}-edge`} x1="20" y1="20" x2="100" y2="104" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stopColor="#ffffff" stopOpacity="0.92" />
-        <stop offset="0.5" stopColor={secondary} stopOpacity="0.55" />
-        <stop offset="1" stopColor="#ffffff" stopOpacity="0.12" />
+      <linearGradient id={`${id}-edge`} x1="18" y1="16" x2="104" y2="108" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stopColor="#ffffff" stopOpacity="0.96" />
+        <stop offset="0.42" stopColor={palette.primary} stopOpacity="0.7" />
+        <stop offset="1" stopColor="#ffffff" stopOpacity="0.08" />
       </linearGradient>
-      <radialGradient id={`${id}-halo`} cx="0.5" cy="0.46" r="0.54">
-        <stop offset="0" stopColor={secondary} stopOpacity="0.34" />
-        <stop offset="0.55" stopColor={primary} stopOpacity="0.12" />
-        <stop offset="1" stopColor={primary} stopOpacity="0" />
+      <linearGradient id={`${id}-sheen`} x1="22" y1="12" x2="92" y2="96" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stopColor="#ffffff" stopOpacity="0.52" />
+        <stop offset="0.32" stopColor="#ffffff" stopOpacity="0.08" />
+        <stop offset="0.64" stopColor="#ffffff" stopOpacity="0" />
+      </linearGradient>
+      <radialGradient id={`${id}-halo`} cx="0.5" cy="0.45" r="0.55">
+        <stop offset="0" stopColor={palette.primary} stopOpacity="0.3" />
+        <stop offset="0.5" stopColor={palette.secondary} stopOpacity="0.13" />
+        <stop offset="1" stopColor={palette.secondary} stopOpacity="0" />
       </radialGradient>
-      <filter id={`${id}-glow`} x="-30%" y="-30%" width="160%" height="160%">
-        <feGaussianBlur stdDeviation="2.8" result="blur" />
+      <filter id={`${id}-glow`} x="-35%" y="-35%" width="170%" height="170%">
+        <feGaussianBlur stdDeviation="2.4" result="blur" />
         <feMerge>
           <feMergeNode in="blur" />
           <feMergeNode in="SourceGraphic" />
@@ -52,101 +79,146 @@ function EmblemDefs({ id, primary, secondary }: { id: string; primary: string; s
 
 function EmblemShape({ rank, id }: { rank: string; id: string }) {
   const metal = `url(#${id}-metal)`;
+  const soft = `url(#${id}-metal-soft)`;
+  const rim = `url(#${id}-rim)`;
   const core = `url(#${id}-core)`;
   const edge = `url(#${id}-edge)`;
+  const sheen = `url(#${id}-sheen)`;
   const glow = `url(#${id}-glow)`;
-  const common = {
+  const c = {
     strokeLinejoin: "round" as const,
     strokeLinecap: "round" as const,
   };
+  const darkWell = "#06130f";
 
   const shapes: Record<string, ReactNode> = {
     initiate: (
-      <g {...common}>
-        <path d="M60 30 L88 54 L78 92 L60 104 L42 92 L32 54 Z" fill={metal} stroke={edge} strokeWidth="2" />
-        <path d="M45 33 L50 16 L56 33 M75 33 L70 16 L64 33" fill="none" stroke={metal} strokeWidth="5" />
-        <path d="M60 48 L74 62 L60 86 L46 62 Z" fill="#071b16" fillOpacity="0.62" stroke={edge} strokeWidth="1.4" />
-        <path d="M60 58 L66 64 L60 74 L54 64 Z" fill={core} filter={glow} />
-        <path d="M38 54 L82 54" stroke={edge} strokeOpacity="0.45" strokeWidth="1" />
+      <g {...c}>
+        {/* Humble compass-diamond with twin ossicone prongs. */}
+        <path d="M60 22 L91 44 L85 84 L60 106 L35 84 L29 44 Z" fill={rim} stroke="#020a07" strokeWidth="2.4" strokeOpacity="0.8" />
+        <path d="M60 28 L85 46 L80 81 L60 99 L40 81 L35 46 Z" fill={metal} stroke={edge} strokeWidth="1.5" />
+        <path d="M45 37 L49 15 L56 34 M75 37 L71 15 L64 34" fill="none" stroke={soft} strokeWidth="5.2" />
+        <path d="M46 35 L50 19 L54 34 M74 35 L70 19 L66 34" fill="none" stroke={sheen} strokeWidth="1.1" />
+        <path d="M60 41 L75 56 L60 88 L45 56 Z" fill={darkWell} fillOpacity="0.82" stroke={edge} strokeWidth="1.2" />
+        <path d="M60 49 L68 57 L60 76 L52 57 Z" fill={core} filter={glow} />
+        <path d="M60 55 L63.5 58.5 L60 65 L56.5 58.5 Z" fill="#06130f" />
+        <path d="M35 46 L45 56 M85 46 L75 56 M40 81 L49 71 M80 81 L71 71" stroke={edge} strokeOpacity="0.24" strokeWidth="0.9" />
       </g>
     ),
     analyst: (
-      <g {...common}>
-        <path d="M41 36 L46 18 L53 35 M79 36 L74 18 L67 35" fill="none" stroke={metal} strokeWidth="5" />
-        <path d="M60 22 L94 41 L94 79 L60 99 L26 79 L26 41 Z" fill={metal} stroke={edge} strokeWidth="2" />
-        <path d="M60 35 L82 47 L82 73 L60 85 L38 73 L38 47 Z" fill="#071b16" fillOpacity="0.65" stroke={edge} strokeWidth="1.2" />
-        <path d="M42 60 Q60 42 78 60 Q60 78 42 60 Z" fill="none" stroke={core} strokeWidth="2.4" filter={glow} />
-        <circle cx="60" cy="60" r="6.5" fill={core} filter={glow} />
-        <path d="M60 22 L60 35 M26 41 L38 47 M94 41 L82 47 M26 79 L38 73 M94 79 L82 73 M60 99 L60 85" stroke={edge} strokeOpacity="0.55" strokeWidth="1.2" />
+      <g {...c}>
+        {/* Six-sided scanner crest with a focused lens. */}
+        <path d="M60 17 L96 37 L96 82 L60 103 L24 82 L24 37 Z" fill={rim} stroke="#020a07" strokeWidth="2.4" strokeOpacity="0.8" />
+        <path d="M60 23 L90 40 L90 79 L60 97 L30 79 L30 40 Z" fill={metal} stroke={edge} strokeWidth="1.5" />
+        <path d="M40 35 L45 16 L53 34 M80 35 L75 16 L67 34" fill="none" stroke={soft} strokeWidth="5" />
+        <path d="M41 33 L46 20 L51 34 M79 33 L74 20 L69 34" fill="none" stroke={sheen} strokeWidth="1.1" />
+        <path d="M60 34 L82 46 L82 74 L60 86 L38 74 L38 46 Z" fill={darkWell} fillOpacity="0.84" stroke={edge} strokeWidth="1.2" />
+        <path d="M41 60 Q60 41 79 60 Q60 79 41 60 Z" fill="none" stroke={core} strokeWidth="2.5" filter={glow} />
+        <circle cx="60" cy="60" r="7" fill={core} filter={glow} />
+        <circle cx="60" cy="60" r="2.7" fill={darkWell} />
+        <path d="M60 23 L60 34 M30 40 L38 46 M90 40 L82 46 M30 79 L38 74 M90 79 L82 74 M60 97 L60 86" stroke={edge} strokeOpacity="0.58" strokeWidth="1.1" />
+        <circle cx="60" cy="23" r="1.7" fill="#ffffff" />
+        <circle cx="90" cy="40" r="1.7" fill="#ffffff" fillOpacity="0.85" />
+        <circle cx="30" cy="40" r="1.7" fill="#ffffff" fillOpacity="0.85" />
       </g>
     ),
     operator: (
-      <g {...common}>
-        <path d="M60 18 L99 34 L90 74 L60 103 L30 74 L21 34 Z" fill={metal} stroke={edge} strokeWidth="2" />
-        <path d="M29 42 L9 52 L27 61 M91 42 L111 52 L93 61" fill="none" stroke={metal} strokeWidth="5" />
-        <path d="M60 35 L79 45 L73 69 L60 85 L47 69 L41 45 Z" fill="#071b16" fillOpacity="0.68" stroke={edge} strokeWidth="1.3" />
-        <path d="M48 52 L60 45 L72 52 M48 64 L60 57 L72 64" fill="none" stroke={core} strokeWidth="3" filter={glow} />
-        <circle cx="60" cy="74" r="4.5" fill={core} filter={glow} />
-        <path d="M60 18 L60 35 M21 34 L41 45 M99 34 L79 45" stroke={edge} strokeOpacity="0.5" strokeWidth="1.1" />
+      <g {...c}>
+        {/* Forward arrow shield with split wing blades. */}
+        <path d="M60 15 L102 34 L92 76 L60 105 L28 76 L18 34 Z" fill={rim} stroke="#020a07" strokeWidth="2.4" strokeOpacity="0.8" />
+        <path d="M27 43 L7 53 L26 64 M93 43 L113 53 L94 64" fill={soft} stroke={edge} strokeWidth="1.1" />
+        <path d="M60 22 L94 37 L86 72 L60 97 L34 72 L26 37 Z" fill={metal} stroke={edge} strokeWidth="1.5" />
+        <path d="M60 33 L80 44 L73 68 L60 85 L47 68 L40 44 Z" fill={darkWell} fillOpacity="0.84" stroke={edge} strokeWidth="1.2" />
+        <path d="M46 55 L60 47 L74 55 M47 65 L60 57 L73 65" fill="none" stroke={core} strokeWidth="3" filter={glow} />
+        <path d="M60 69 L66 75 L60 81 L54 75 Z" fill={core} filter={glow} />
+        <path d="M60 22 L60 33 M26 37 L40 44 M94 37 L80 44 M34 72 L47 68 M86 72 L73 68" stroke={edge} strokeOpacity="0.5" strokeWidth="1.1" />
+        <path d="M33 44 L44 49" stroke={sheen} strokeWidth="2" strokeOpacity="0.5" />
       </g>
     ),
     specialist: (
-      <g {...common}>
-        <path d="M38 35 L44 17 L52 34 M82 35 L76 17 L68 34" fill="none" stroke={metal} strokeWidth="5" />
-        <path d="M60 18 L91 34 L98 62 L82 90 L60 102 L38 90 L22 62 L29 34 Z" fill={metal} stroke={edge} strokeWidth="2" />
-        <path d="M60 32 L80 43 L85 62 L73 80 L60 88 L47 80 L35 62 L40 43 Z" fill="#071b16" fillOpacity="0.68" stroke={edge} strokeWidth="1.2" />
-        <path d="M60 38 L60 62 L76 70 M60 62 L44 70 M60 62 L60 84" fill="none" stroke={core} strokeWidth="2.2" filter={glow} />
-        <circle cx="60" cy="62" r="5.5" fill={core} filter={glow} />
-        <circle cx="60" cy="38" r="2.6" fill="#e8fff5" />
-        <circle cx="76" cy="70" r="2.6" fill="#e8fff5" />
-        <circle cx="44" cy="70" r="2.6" fill="#e8fff5" />
-        <path d="M22 62 L35 62 M98 62 L85 62 M29 34 L40 43 M91 34 L80 43" stroke={edge} strokeOpacity="0.5" strokeWidth="1.1" />
+      <g {...c}>
+        {/* Octagonal relay crest with branched signal traces. */}
+        <path d="M58 13 L64 31 M78 18 L73 34" fill="none" stroke={soft} strokeWidth="4.6" />
+        <path d="M60 17 L92 33 L100 62 L84 91 L60 104 L36 91 L20 62 L28 33 Z" fill={rim} stroke="#020a07" strokeWidth="2.4" strokeOpacity="0.8" />
+        <path d="M60 24 L86 37 L92 61 L79 84 L60 95 L41 84 L28 61 L34 37 Z" fill={metal} stroke={edge} strokeWidth="1.5" />
+        <path d="M60 33 L80 44 L85 62 L73 80 L60 88 L47 80 L35 62 L40 44 Z" fill={darkWell} fillOpacity="0.86" stroke={edge} strokeWidth="1.2" />
+        <path d="M60 39 L60 62 L76 70 M60 62 L44 70 M60 62 L60 84 M76 70 L80 47 M44 70 L40 47" fill="none" stroke={core} strokeWidth="2.1" filter={glow} />
+        <circle cx="60" cy="62" r="6" fill={core} filter={glow} />
+        <circle cx="60" cy="62" r="2.3" fill={darkWell} />
+        <circle cx="60" cy="39" r="2.7" fill={core} />
+        <circle cx="76" cy="70" r="2.7" fill={core} />
+        <circle cx="44" cy="70" r="2.7" fill={core} />
+        <circle cx="80" cy="47" r="2" fill={core} />
+        <circle cx="40" cy="47" r="2" fill={core} />
+        <path d="M20 62 L35 62 M100 62 L85 62 M28 33 L40 44 M92 33 L80 44" stroke={edge} strokeOpacity="0.48" strokeWidth="1.1" />
       </g>
     ),
     expert: (
-      <g {...common}>
-        <path d="M47 38 L50 13 L57 34 M73 38 L70 13 L63 34" fill="none" stroke={metal} strokeWidth="5.5" />
-        <path d="M60 17 L87 31 L93 58 L80 88 L60 105 L40 88 L27 58 L33 31 Z" fill={metal} stroke={edge} strokeWidth="2" />
-        <path d="M25 46 L8 24 L34 42 M95 46 L112 24 L86 42" fill={metal} stroke={edge} strokeWidth="1.4" />
-        <path d="M60 33 L80 46 L76 70 L60 90 L44 70 L40 46 Z" fill="#071b16" fillOpacity="0.7" stroke={edge} strokeWidth="1.2" />
-        <path d="M60 44 L68 58 L60 80 L52 58 Z" fill={core} filter={glow} />
-        <path d="M60 44 L60 17 M52 58 L40 46 M68 58 L80 46 M60 80 L60 105" stroke={edge} strokeOpacity="0.4" strokeWidth="1" />
+      <g {...c}>
+        {/* Tall faceted spear crest with sweeping side blades. */}
+        <path d="M47 38 L50 11 L57 33 M73 38 L70 11 L63 33 M60 28 L66 8 L71 30" fill="none" stroke={soft} strokeWidth="5" />
+        <path d="M26 50 L5 21 L35 42 M94 50 L115 21 L85 42" fill={soft} stroke={edge} strokeWidth="1.1" />
+        <path d="M60 14 L89 30 L95 58 L81 89 L60 107 L39 89 L25 58 L31 30 Z" fill={rim} stroke="#020a07" strokeWidth="2.4" strokeOpacity="0.8" />
+        <path d="M60 21 L83 34 L88 57 L77 82 L60 98 L43 82 L32 57 L37 34 Z" fill={metal} stroke={edge} strokeWidth="1.5" />
+        <path d="M60 32 L81 45 L76 69 L60 90 L44 69 L39 45 Z" fill={darkWell} fillOpacity="0.86" stroke={edge} strokeWidth="1.2" />
+        <path d="M60 42 L69 58 L60 81 L51 58 Z" fill={core} filter={glow} />
+        <path d="M60 50 L63.5 58 L60 69 L56.5 58 Z" fill={darkWell} />
+        <path d="M60 42 L60 14 M51 58 L39 45 M69 58 L81 45 M60 81 L60 107" stroke={edge} strokeOpacity="0.42" strokeWidth="1" />
+        <path d="M40 37 L54 27" stroke={sheen} strokeWidth="2.2" strokeOpacity="0.55" />
       </g>
     ),
     elite: (
-      <g {...common}>
-        <path d="M45 37 L50 15 L57 35 M75 37 L70 15 L63 35 M60 28 L65 11 L70 29" fill="none" stroke={metal} strokeWidth="4.6" />
-        <path d="M60 20 L91 36 L84 72 L60 102 L36 72 L29 36 Z" fill={metal} stroke={edge} strokeWidth="2" />
-        <path d="M30 42 L6 22 L25 52 L10 60 L34 64 M90 42 L114 22 L95 52 L110 60 L86 64" fill={metal} stroke={edge} strokeWidth="1.4" />
-        <path d="M60 34 L79 46 L74 70 L60 88 L46 70 L41 46 Z" fill="#071b16" fillOpacity="0.7" stroke={edge} strokeWidth="1.2" />
-        <path d="M49 70 L49 55 L55 55 L55 64 L60 64 L60 50 L65 50 L65 64 L71 64 L71 55 L77 55 L77 70 Z" fill={core} filter={glow} />
-        <path d="M60 20 L60 34 M29 36 L41 46 M91 36 L79 46" stroke={edge} strokeOpacity="0.5" strokeWidth="1" />
+      <g {...c}>
+        {/* Double-winged crest carrying three ascending rank bars. */}
+        <path d="M45 37 L50 13 L57 34 M75 37 L70 13 L63 34 M60 28 L65 9 L70 29" fill="none" stroke={soft} strokeWidth="4.6" />
+        <path d="M60 18 L93 34 L86 72 L60 104 L34 72 L27 34 Z" fill={rim} stroke="#020a07" strokeWidth="2.4" strokeOpacity="0.8" />
+        <path d="M86 42 L115 19 L97 51 L113 60 L88 65 M34 42 L5 19 L23 51 L7 60 L32 65" fill={soft} stroke={edge} strokeWidth="1.1" />
+        <path d="M60 25 L86 37 L80 69 L60 95 L40 69 L34 37 Z" fill={metal} stroke={edge} strokeWidth="1.5" />
+        <path d="M60 34 L79 45 L74 67 L60 86 L46 67 L41 45 Z" fill={darkWell} fillOpacity="0.86" stroke={edge} strokeWidth="1.2" />
+        <path d="M47 68 L47 58 L53 58 L53 66 L58 66 L58 51 L63 51 L63 66 L68 66 L68 58 L74 58 L74 68 Z" fill={core} filter={glow} />
+        <path d="M60 25 L60 34 M34 37 L41 45 M86 37 L79 45 M40 69 L46 67 M80 69 L74 67" stroke={edge} strokeOpacity="0.5" strokeWidth="1.1" />
       </g>
     ),
     master: (
-      <g {...common}>
-        <path d="M37 40 L37 16 L48 31 L60 11 L72 31 L83 16 L83 40" fill="none" stroke={metal} strokeWidth="5" />
-        <path d="M60 18 L96 35 L91 74 L60 104 L29 74 L24 35 Z" fill={metal} stroke={edge} strokeWidth="2" />
-        <path d="M60 30 L81 42 L78 68 L60 88 L42 68 L39 42 Z" fill="#071b16" fillOpacity="0.72" stroke={edge} strokeWidth="1.2" />
-        <ellipse cx="60" cy="60" rx="36" ry="13" fill="none" stroke={core} strokeWidth="1.8" strokeOpacity="0.9" transform="rotate(-18 60 60)" filter={glow} />
-        <ellipse cx="60" cy="60" rx="13" ry="36" fill="none" stroke={core} strokeWidth="1.4" strokeOpacity="0.55" transform="rotate(18 60 60)" />
-        <path d="M60 42 L72 60 L60 78 L48 60 Z" fill={core} filter={glow} />
-        <circle cx="60" cy="60" r="4" fill="#06130e" />
+      <g {...c}>
+        {/* Crowned master crest with orbital rings around a faceted gem. */}
+        <path d="M37 41 L37 14 L48 30 L60 9 L72 30 L83 14 L83 41" fill={rim} stroke={edge} strokeWidth="1.2" />
+        <path d="M60 18 L97 35 L92 75 L60 105 L28 75 L23 35 Z" fill={rim} stroke="#020a07" strokeWidth="2.4" strokeOpacity="0.8" />
+        <path d="M60 25 L90 39 L86 71 L60 97 L34 71 L30 39 Z" fill={metal} stroke={edge} strokeWidth="1.5" />
+        <path d="M60 30 L81 42 L78 68 L60 88 L42 68 L39 42 Z" fill={darkWell} fillOpacity="0.86" stroke={edge} strokeWidth="1.2" />
+        <ellipse cx="60" cy="59" rx="37" ry="13" fill="none" stroke={core} strokeWidth="1.8" strokeOpacity="0.9" transform="rotate(-18 60 59)" filter={glow} />
+        <ellipse cx="60" cy="59" rx="13" ry="37" fill="none" stroke={core} strokeWidth="1.4" strokeOpacity="0.55" transform="rotate(18 60 59)" />
+        <path d="M60 41 L72 59 L60 78 L48 59 Z" fill={core} filter={glow} />
+        <path d="M60 49 L65 59 L60 69 L55 59 Z" fill={darkWell} />
+        <circle cx="23" cy="35" r="2" fill="#ffffff" />
+        <circle cx="97" cy="35" r="2" fill="#ffffff" />
+        <circle cx="60" cy="18" r="2.2" fill="#ffffff" />
       </g>
     ),
     grandmaster: (
-      <g {...common}>
-        <path d="M38 42 L34 15 L47 29 L60 6 L73 29 L86 15 L82 42" fill="none" stroke={metal} strokeWidth="5" />
-        <path d="M60 8 L98 26 L106 60 L88 92 L60 112 L32 92 L14 60 L22 26 Z" fill="none" stroke={metal} strokeWidth="2" strokeOpacity="0.55" />
-        <path d="M60 19 L92 35 L88 74 L60 101 L32 74 L28 35 Z" fill={metal} stroke={edge} strokeWidth="2" />
-        <path d="M25 46 L6 34 L20 60 L6 86 L28 72 M95 46 L114 34 L100 60 L114 86 L92 72" fill={metal} stroke={edge} strokeWidth="1.4" />
-        <path d="M60 32 L81 44 L78 68 L60 86 L42 68 L39 44 Z" fill="#071b16" fillOpacity="0.74" stroke={edge} strokeWidth="1.2" />
-        <path d="M60 40 L72 60 L60 80 L48 60 Z" fill={core} filter={glow} />
-        <path d="M60 25 L65 34 L60 40 L55 34 Z M60 80 L65 88 L60 99 L55 88 Z M37 60 L45 55 L45 65 Z M83 60 L75 55 L75 65 Z" fill="#e8fff5" />
-        <circle cx="60" cy="60" r="4" fill="#06130e" />
+      <g {...c}>
+        {/* Radiant octagonal halo, layered wings and five-spire crown. */}
+        <path d="M38 41 L33 12 L48 28 L60 5 L72 28 L87 12 L82 41" fill={rim} stroke={edge} strokeWidth="1.2" />
+        <path d="M60 7 L98 25 L108 60 L89 94 L60 113 L31 94 L12 60 L22 25 Z" fill="none" stroke={soft} strokeWidth="2.2" strokeOpacity="0.62" />
+        <path d="M60 17 L93 34 L89 75 L60 102 L31 75 L27 34 Z" fill={rim} stroke="#020a07" strokeWidth="2.4" strokeOpacity="0.8" />
+        <path d="M25 45 L4 32 L20 61 L4 89 L28 73 M95 45 L116 32 L100 61 L116 89 L92 73" fill={soft} stroke={edge} strokeWidth="1.1" />
+        <path d="M60 23 L87 37 L84 71 L60 94 L36 71 L33 37 Z" fill={metal} stroke={edge} strokeWidth="1.5" />
+        <path d="M60 31 L81 43 L78 67 L60 85 L42 67 L39 43 Z" fill={darkWell} fillOpacity="0.86" stroke={edge} strokeWidth="1.2" />
+        <path d="M60 38 L73 60 L60 82 L47 60 Z" fill={core} filter={glow} />
+        <path d="M60 48 L65 60 L60 72 L55 60 Z" fill={darkWell} />
+        <path d="M60 23 L65 32 L60 38 L55 32 Z M60 82 L65 89 L60 100 L55 89 Z M34 60 L43 55 L43 65 Z M86 60 L77 55 L77 65 Z" fill="#ffffff" />
+        <circle cx="60" cy="60" r="3.4" fill={rim} />
         {[0, 45, 90, 135, 180, 225, 270, 315].map((angle) => (
-          <circle key={angle} cx={60 + 47 * Math.cos((angle * Math.PI) / 180)} cy={60 + 47 * Math.sin((angle * Math.PI) / 180)} r="1.7" fill="#e8fff5" fillOpacity="0.85" />
+          <circle
+            key={angle}
+            cx={60 + 47 * Math.cos((angle * Math.PI) / 180)}
+            cy={60 + 47 * Math.sin((angle * Math.PI) / 180)}
+            r="1.8"
+            fill="#ffffff"
+            fillOpacity="0.9"
+          />
         ))}
+        <path d="M35 39 L52 27" stroke={sheen} strokeWidth="2.4" strokeOpacity="0.62" />
       </g>
     ),
   };
@@ -158,9 +230,12 @@ export function RankEmblem({ rank = "initiate", size = 112, className = "" }: Ar
   const id = `rk-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const palette = RANK_PALETTE[rank] ?? RANK_PALETTE.initiate;
   return (
-    <span className={`ctf-rank-emblem ctf-rank-emblem--${rank}${className ? ` ${className}` : ""}`} style={{ width: size, height: size }}>
+    <span
+      className={`ctf-rank-emblem ctf-rank-emblem--${rank}${className ? ` ${className}` : ""}`}
+      style={{ width: size, height: size, filter: `drop-shadow(0 10px 22px ${palette.glow})` }}
+    >
       <svg viewBox="0 0 120 120" width={size} height={size} role="img" aria-label={`${rank} rank emblem`}>
-        <EmblemDefs id={id} primary={palette.primary} secondary={palette.secondary} />
+        <EmblemDefs id={id} palette={palette} />
         <circle cx="60" cy="58" r="55" fill={`url(#${id}-halo)`} />
         <EmblemShape rank={rank} id={id} />
       </svg>
@@ -168,21 +243,143 @@ export function RankEmblem({ rank = "initiate", size = 112, className = "" }: Ar
   );
 }
 
+export type AchievementVariant = "first-blood" | "trophy" | "medal" | "star" | "shield" | "crown" | "flag" | "target";
+
+const ACHIEVEMENT_TONES: Record<AchievementVariant, { primary: string; secondary: string }> = {
+  "first-blood": { primary: "#ff8a6b", secondary: "#c9243f" },
+  trophy: { primary: "#f7cf6a", secondary: "#b8791f" },
+  medal: { primary: "#5fe3a8", secondary: "#06ac6a" },
+  star: { primary: "#5bc9f5", secondary: "#13a9e3" },
+  shield: { primary: "#4ee4d0", secondary: "#0f8f93" },
+  crown: { primary: "#ffe6a0", secondary: "#d09b2e" },
+  flag: { primary: "#ff7f9e", secondary: "#b72a58" },
+  target: { primary: "#63e0ea", secondary: "#5571e0" },
+};
+
+function AchievementMark({ variant, id }: { variant: AchievementVariant; id: string }) {
+  const core = `url(#${id}-core)`;
+  const line = { strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  if (variant === "first-blood") {
+    return (
+      <g>
+        <path d="M16 5 C20 11 25 15 25 21 A9 9 0 1 1 7 21 C7 15 12 11 16 5 Z" fill={core} />
+        <path d="M16 13 L20 21 L16 27 L12 21 Z" fill="#21060c" fillOpacity="0.62" />
+        <path d="M13 19 C13.5 16.5 15 15.2 16 13.8" fill="none" stroke="#ffffff" strokeOpacity="0.75" strokeWidth="1.2" {...line} />
+      </g>
+    );
+  }
+  switch (variant) {
+    case "trophy":
+      return (
+        <g {...line}>
+          <path d="M10 7 H22 V13 C22 17 19.5 19.5 16 19.5 C12.5 19.5 10 17 10 13 Z" fill={core} />
+          <path d="M10 9 H6 C6 14 8 16 11 16 M22 9 H26 C26 14 24 16 21 16" fill="none" stroke={core} strokeWidth="1.8" />
+          <path d="M14.5 19.5 H17.5 V23 H20.5 V26 H11.5 V23 H14.5 Z" fill={core} />
+        </g>
+      );
+    case "medal":
+      return (
+        <g {...line}>
+          <path d="M11 4 L15 12 L19 4 M21 4 L18 13" fill="none" stroke={core} strokeWidth="2" />
+          <circle cx="16" cy="20" r="7" fill={core} />
+          <path d="M16 16 L17.6 19 L21 19.4 L18.4 21.7 L19.2 25 L16 23.2 L12.8 25 L13.6 21.7 L11 19.4 L14.4 19 Z" fill="#06130f" fillOpacity="0.75" />
+        </g>
+      );
+    case "star":
+      return <path d="M16 5 L19.2 12.2 L27 13 L21.2 18 L22.8 26 L16 22 L9.2 26 L10.8 18 L5 13 L12.8 12.2 Z" fill={core} />;
+    case "shield":
+      return (
+        <g {...line}>
+          <path d="M16 5 L26 9 V17 C26 22 21.6 25.6 16 28 C10.4 25.6 6 22 6 17 V9 Z" fill={core} />
+          <path d="M10.5 16.5 L14.5 20.5 L22 12" fill="none" stroke="#06130f" strokeWidth="2.2" />
+        </g>
+      );
+    case "crown":
+      return (
+        <g>
+          <path d="M6 21 L4 10 L11 15 L16 6 L21 15 L28 10 L26 21 Z" fill={core} />
+          <path d="M7 24 H25 V27 H7 Z" fill={core} />
+          <circle cx="16" cy="4" r="1.6" fill="#ffffff" />
+        </g>
+      );
+    case "flag":
+      return (
+        <g {...line}>
+          <path d="M9 5 V28" stroke={core} strokeWidth="2.2" />
+          <path d="M9 7 H25 L21 12.5 L25 18 H9 Z" fill={core} />
+        </g>
+      );
+    case "target":
+      return (
+        <g {...line}>
+          <circle cx="16" cy="16" r="10" fill="none" stroke={core} strokeWidth="2" />
+          <circle cx="16" cy="16" r="5.5" fill="none" stroke={core} strokeWidth="1.7" />
+          <path d="M16 3 V9 M16 23 V29 M3 16 H9 M23 16 H29" stroke={core} strokeWidth="1.8" />
+          <circle cx="16" cy="16" r="2" fill={core} />
+        </g>
+      );
+  }
+}
+
+export function AchievementBadge({
+  variant = "star",
+  size = 30,
+  className = "",
+}: ArtProps & { variant?: AchievementVariant }) {
+  const rawId = useId();
+  const id = `ach-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const tone = ACHIEVEMENT_TONES[variant];
+  return (
+    <svg viewBox="0 0 32 32" width={size} height={size} className={className} role="img" aria-label={`${variant.replace("-", " ")} achievement badge`}>
+      <defs>
+        <linearGradient id={`${id}-plate`} x1="4" y1="2" x2="28" y2="30" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#eafff5" />
+          <stop offset="0.3" stopColor={tone.primary} />
+          <stop offset="0.7" stopColor={tone.secondary} />
+          <stop offset="1" stopColor="#07130f" />
+        </linearGradient>
+        <linearGradient id={`${id}-core`} x1="8" y1="6" x2="24" y2="26" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="0.35" stopColor={tone.primary} />
+          <stop offset="1" stopColor={tone.secondary} />
+        </linearGradient>
+      </defs>
+      <path d="M16 1.5 L28.5 8.5 L28.5 23.5 L16 30.5 L3.5 23.5 L3.5 8.5 Z" fill={`url(#${id}-plate)`} stroke={`url(#${id}-core)`} strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M16 4.3 L25.8 10 L25.8 22 L16 27.7 L6.2 22 L6.2 10 Z" fill="#06130f" fillOpacity="0.72" />
+      <AchievementMark variant={variant} id={id} />
+    </svg>
+  );
+}
+
 export function FirstBloodSigil({ size = 24, className = "" }: ArtProps) {
   const rawId = useId();
   const id = `fb-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   return (
-    <svg viewBox="0 0 32 32" width={size} height={size} className={className} aria-hidden="true">
+    <svg viewBox="0 0 36 36" width={size} height={size} className={className} aria-hidden="true">
       <defs>
-        <linearGradient id={`${id}-g`} x1="4" y1="3" x2="28" y2="29" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#e8fff5" />
-          <stop offset="0.45" stopColor="#13a9e3" />
-          <stop offset="1" stopColor="#06ac6a" />
+        <linearGradient id={`${id}-rim`} x1="4" y1="3" x2="32" y2="34" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#f4fffa" />
+          <stop offset="0.35" stopColor="#bfe3d2" />
+          <stop offset="0.7" stopColor="#406b5b" />
+          <stop offset="1" stopColor="#07130f" />
         </linearGradient>
+        <linearGradient id={`${id}-gem`} x1="12" y1="7" x2="25" y2="29" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#fff1e8" />
+          <stop offset="0.38" stopColor="#ff8a6b" />
+          <stop offset="1" stopColor="#c9243f" />
+        </linearGradient>
+        <radialGradient id={`${id}-halo`} cx="0.5" cy="0.45" r="0.55">
+          <stop offset="0" stopColor="#ff7a5c" stopOpacity="0.32" />
+          <stop offset="1" stopColor="#ff7a5c" stopOpacity="0" />
+        </radialGradient>
       </defs>
-      <path d="M16 3 C20 9 26 13 26 20 A10 10 0 1 1 6 20 C6 13 12 9 16 3 Z" fill={`url(#${id}-g)`} stroke="#e8fff5" strokeOpacity="0.55" strokeWidth="1.1" />
-      <path d="M16 11 L20 19 L16 26 L12 19 Z" fill="#04120d" fillOpacity="0.75" />
-      <path d="M16 15 L18 19 L16 22 L14 19 Z" fill="#e8fff5" />
+      <circle cx="18" cy="18" r="17" fill={`url(#${id}-halo)`} />
+      <path d="M18 1.8 L30.2 6.8 L34 19 L27.8 30 L18 34.2 L8.2 30 L2 19 L5.8 6.8 Z" fill={`url(#${id}-rim)`} stroke="#eafff5" strokeOpacity="0.35" strokeWidth="0.8" />
+      <path d="M18 5.2 L27.2 9 L30 19 L25.2 27.2 L18 30.6 L10.8 27.2 L6 19 L8.8 9 Z" fill="#07130f" fillOpacity="0.82" stroke="#d8f5e7" strokeOpacity="0.28" strokeWidth="0.7" />
+      <path d="M18 6.5 C22 12.4 26 16.4 26 21.6 A8 8 0 1 1 10 21.6 C10 16.4 14 12.4 18 6.5 Z" fill={`url(#${id}-gem)`} stroke="#fff1e8" strokeOpacity="0.55" strokeWidth="0.8" />
+      <path d="M18 13.2 L21.6 21.2 L18 27.4 L14.4 21.2 Z" fill="#380711" fillOpacity="0.72" />
+      <path d="M18 16.5 L19.7 21 L18 24.1 L16.3 21 Z" fill="#fff1e8" />
+      <path d="M14.2 18.6 C14.6 16.4 15.8 14.9 17 13.4" fill="none" stroke="#ffffff" strokeOpacity="0.75" strokeWidth="1.1" strokeLinecap="round" />
     </svg>
   );
 }
@@ -217,6 +414,7 @@ export function DifficultyGlyph({ difficulty = "EASY", size = 22, className = ""
   );
 }
 
+/* Original category glyphs, drawn on one consistent 24px grid. */
 const CATEGORY_GLYPH: Record<string, ReactNode> = {
   "Web Exploitation": <path d="M4 6h16v12H4z M4 10h16 M8 10v8 M12 10v8" />,
   Cryptography: <path d="M8.5 12a3.5 3.5 0 1 0 3.3 4.6L15 13.4h2.3V11H15l-1.2 1.2A3.5 3.5 0 0 0 8.5 12Zm0 1.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z" />,
@@ -245,12 +443,12 @@ export function CategoryGlyph({ category = "Miscellaneous", size = 22, className
 
 export function ActivityGlyph({ type, size = 22, className = "" }: ArtProps & { type?: string }) {
   if (type === "FIRST_BLOOD") return <FirstBloodSigil size={size} className={className} />;
+  if (type === "ACHIEVEMENT") return <AchievementBadge variant="star" size={size} className={className} />;
+  if (type === "RANK") return <AchievementBadge variant="crown" size={size} className={className} />;
+  if (type === "LEVEL") return <AchievementBadge variant="medal" size={size} className={className} />;
   const paths: Record<string, ReactNode> = {
     SOLVE: <path d="M5 12.5 10 17.5 19.5 6.5" />,
     ATTEMPT: <path d="M4 12h4l2.5-6 3 12 2.5-6H20" />,
-    ACHIEVEMENT: <path d="M12 3 14.6 8.4 20.5 9.2 16.2 13.4 17.3 19.3 12 16.5 6.7 19.3 7.8 13.4 3.5 9.2 9.4 8.4 12 3Z" />,
-    RANK: <path d="M4 18 12 4l8 14-8-4-8 4Z" />,
-    LEVEL: <path d="M5 18 12 5l7 13M6 13h12" />,
   };
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
