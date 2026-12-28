@@ -301,7 +301,7 @@ export function AuthBrand() {
         <div className="ctf-auth-brand-copy">
           <span className="ctf-auth-title-rule" aria-hidden="true" />
           <p className="ctf-auth-display">
-            <span>Cyber</span>
+            <span>KIUT Cyber</span>
             <span>Competition</span>
           </p>
         </div>
