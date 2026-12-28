@@ -10,6 +10,8 @@ import type {
   ChallengeResultsData,
   ChallengeTimerState,
   CertificatesResponse,
+  CertificateType,
+  CertificateVerification,
   CheckInResult,
   CompetitionWorkspace,
   DashboardData,
@@ -469,6 +471,38 @@ export const api = {
   },
   getMyCertificates: () => request<CertificatesResponse>("/certificates/"),
   getMyCertificate: (id: number) => request<OfficialCertificate>(`/certificates/${id}/`),
+  certificatePdfUrl: (id: number, download = false) =>
+    `${API_BASE}/certificates/${id}/pdf/${download ? "?download=1" : ""}`,
+  certificateSamplePdfUrl: (
+    certificateType: CertificateType,
+    position: 1 | 2 | 3 | null = null,
+    download = false,
+  ) => {
+    const query = new URLSearchParams();
+    if (certificateType === "WINNER") query.set("position", String(position ?? 1));
+    if (download) query.set("download", "1");
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return `${API_BASE}/certificates/sample/${certificateType}/pdf/${suffix}`;
+  },
+  downloadCertificatePdf: async (id: number) => {
+    const response = await fetch(`${API_BASE}/certificates/${id}/pdf/?download=1`, { credentials: "include" });
+    if (!response.ok) {
+      let message = "The certificate PDF could not be downloaded.";
+      try {
+        const payload = (await response.json()) as ErrorEnvelope;
+        message = payload.error?.message ?? message;
+      } catch {
+        // Keep the fallback message.
+      }
+      throw new ApiError(response.status, "DOWNLOAD_FAILED", message);
+    }
+    const blob = await response.blob();
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const match = disposition.match(/filename="?([^";]+)"?/i);
+    return { blob, filename: match?.[1] ?? `kiut-certificate-${id}.pdf` };
+  },
+  getCertificateVerification: (reference: string) =>
+    request<CertificateVerification>(`/certificates/verify/${encodeURIComponent(reference)}/`),
   getParticipantAnnouncements: (slug: string) =>
     request<{ results: AnnouncementItem[] }>(`/events/${encodeURIComponent(slug)}/announcements/`),
 

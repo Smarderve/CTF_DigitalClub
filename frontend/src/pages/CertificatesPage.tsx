@@ -1,30 +1,25 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
-import type { OfficialCertificate, OfficialCertificateState } from "../api/types";
+import type { CertificateType, OfficialCertificate, OfficialCertificateState } from "../api/types";
 import AppShell from "../components/AppShell";
 import {
-  buildCertificateSvg,
-  downloadCertificatePdf,
-  downloadCertificatePng,
-  officialCertificateToView,
+  SAMPLE_CERTIFICATE_TYPES,
+  WINNER_POSITION_OPTIONS,
+  triggerDownload,
 } from "../certificateDesign";
 import { errorMessage } from "../format";
 
 type Mode = "sample" | "official";
 
-function certificatePreviewSrc(certificate: OfficialCertificate) {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-    buildCertificateSvg(officialCertificateToView(certificate)),
-  )}`;
-}
-
 export default function CertificatesPage() {
   const [mode, setMode] = useState<Mode>("sample");
+  const [sampleType, setSampleType] = useState<CertificateType>("COMPETITOR_PARTICIPATION");
+  const [samplePosition, setSamplePosition] = useState<1 | 2 | 3>(1);
   const [official, setOfficial] = useState<OfficialCertificateState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
-  const [downloading, setDownloading] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,16 +43,18 @@ export default function CertificatesPage() {
   }, []);
 
   const certificates = official?.certificates ?? [];
+  const sampleTitle =
+    SAMPLE_CERTIFICATE_TYPES.find((option) => option.type === sampleType)?.title ?? "Certificate";
+  const samplePositionValue = sampleType === "WINNER" ? samplePosition : null;
+  const samplePreviewUrl = api.certificateSamplePdfUrl(sampleType, samplePositionValue);
+  const sampleDownloadUrl = api.certificateSamplePdfUrl(sampleType, samplePositionValue, true);
 
-  const downloadOfficial = async (certificate: OfficialCertificate, format: "png" | "pdf") => {
-    const key = `${certificate.id}-${format}`;
-    setDownloading(key);
+  const downloadOfficial = async (certificate: OfficialCertificate) => {
+    setDownloading(certificate.id);
     setDownloadError(null);
     try {
-      const view = officialCertificateToView(certificate);
-      const base = `kiut-ctf-certificate-${certificate.reference}`;
-      if (format === "png") await downloadCertificatePng(view, `${base}.png`);
-      else await downloadCertificatePdf(view, `${base}.pdf`);
+      const { blob, filename } = await api.downloadCertificatePdf(certificate.id);
+      triggerDownload(blob, filename || `kiut-certificate-${certificate.reference}.pdf`);
     } catch (err) {
       setDownloadError(errorMessage(err, "The certificate could not be downloaded."));
     } finally {
@@ -107,28 +104,52 @@ export default function CertificatesPage() {
             <strong>SAMPLE / DEMONSTRATION only.</strong> Fictional participant and university details. This preview is
             not an official KIUT Digital Club award.
           </div>
-          <div className="ctf-cert-frame">
-            <img
-              src="/certificates/sample-certificate.png"
-              alt="Sample landscape certificate for demonstration: Competitor Participation Certificate awarded to Amani Z. Mfano, Sample Participant."
-              width={1600}
-              height={1131}
+
+          <div className="ctf-cert-sample-controls">
+            <div className="ctf-cert-sample-group" role="group" aria-label="Sample certificate type">
+              {SAMPLE_CERTIFICATE_TYPES.map((option) => (
+                <button
+                  key={option.type}
+                  type="button"
+                  className={`ctf-cert-sample-option${sampleType === option.type ? " active" : ""}`}
+                  aria-pressed={sampleType === option.type}
+                  onClick={() => setSampleType(option.type)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            {sampleType === "WINNER" && (
+              <div className="ctf-cert-sample-group" role="group" aria-label="Sample winner position">
+                {WINNER_POSITION_OPTIONS.map((option) => (
+                  <button
+                    key={option.position}
+                    type="button"
+                    className={`ctf-cert-sample-option${samplePosition === option.position ? " active" : ""}`}
+                    aria-pressed={samplePosition === option.position}
+                    onClick={() => setSamplePosition(option.position)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="ctf-cert-frame ctf-cert-frame-pdf">
+            <iframe
+              key={samplePreviewUrl}
+              src={samplePreviewUrl}
+              title={`${sampleTitle} sample preview`}
+              className="ctf-cert-pdf"
             />
           </div>
           <div className="ctf-cert-actions">
-            <a
-              className="button"
-              href="/certificates/sample-certificate.png"
-              download="kiut-ctf-sample-certificate.png"
-            >
-              Download PNG
+            <a className="button" href={sampleDownloadUrl} download={`kiut-certificate-sample-${sampleType.toLowerCase()}.pdf`}>
+              Download sample PDF
             </a>
-            <a
-              className="button button-secondary"
-              href="/certificates/sample-certificate.pdf"
-              download="kiut-ctf-sample-certificate.pdf"
-            >
-              Download PDF
+            <a className="button button-secondary" href={samplePreviewUrl} target="_blank" rel="noreferrer">
+              Open in new tab
             </a>
           </div>
         </section>
@@ -175,30 +196,29 @@ export default function CertificatesPage() {
                           <span className="ctf-cert-position">{certificate.position_label}</span>
                         )}
                       </div>
-                      <div className="ctf-cert-frame">
-                        <img
-                          src={certificatePreviewSrc(certificate)}
-                          alt={`${certificate.title} for ${certificate.participant_name}`}
-                          width={1600}
-                          height={1131}
+                      <div className="ctf-cert-frame ctf-cert-frame-pdf">
+                        <iframe
+                          src={api.certificatePdfUrl(certificate.id)}
+                          title={`${certificate.title} for ${certificate.participant_name}`}
+                          className="ctf-cert-pdf"
                         />
+                      </div>
+                      <div className="ctf-cert-meta">
+                        <span>
+                          Verification ID <strong>{certificate.reference}</strong>
+                        </span>
+                        <a href={certificate.verification_url} target="_blank" rel="noreferrer">
+                          Open public verification page
+                        </a>
                       </div>
                       <div className="ctf-cert-actions">
                         <button
                           type="button"
                           className="button"
                           disabled={downloading !== null}
-                          onClick={() => void downloadOfficial(certificate, "png")}
+                          onClick={() => void downloadOfficial(certificate)}
                         >
-                          {downloading === `${certificate.id}-png` ? "Preparing PNG…" : "Download PNG"}
-                        </button>
-                        <button
-                          type="button"
-                          className="button button-secondary"
-                          disabled={downloading !== null}
-                          onClick={() => void downloadOfficial(certificate, "pdf")}
-                        >
-                          {downloading === `${certificate.id}-pdf` ? "Preparing PDF…" : "Download PDF"}
+                          {downloading === certificate.id ? "Preparing PDF…" : "Download PDF"}
                         </button>
                       </div>
                     </article>

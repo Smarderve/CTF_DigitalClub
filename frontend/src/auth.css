@@ -1839,131 +1839,285 @@
   }
 }
 
-/* ===== Animated KIUT Digital Club logo reveal ===== */
-.ctf-reveal {
+/* ===== Dashboard-entry liquid reveal ===== */
+html.ctf-entry-lock {
+  overflow: hidden;
+}
+
+.ctf-boot {
   position: fixed;
   inset: 0;
   z-index: 9999;
   display: grid;
   place-items: center;
-  overflow: hidden;
   background:
-    radial-gradient(680px 520px at 18% 12%, rgb(6 172 106 / 0.24), transparent 68%),
-    radial-gradient(620px 540px at 86% 84%, rgb(19 169 227 / 0.18), transparent 70%),
-    linear-gradient(155deg, #02120f 0%, #05241d 56%, #03181d 100%);
-  color: #fff;
+    radial-gradient(620px 480px at 50% 38%, rgb(6 172 106 / 0.14), transparent 70%),
+    rgb(var(--canvas));
+  color: rgb(var(--ink-700));
 }
 
-.ctf-reveal-stage {
+.ctf-boot-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(18px, 3.4vh, 30px);
-  width: min(70vw, 440px);
+  gap: 18px;
 }
 
-.ctf-reveal-logo {
+.ctf-boot-card img {
+  display: block;
+  width: clamp(144px, 20vw, 196px);
+  height: auto;
+}
+
+.ctf-boot-bar {
   position: relative;
-  width: 100%;
-  aspect-ratio: 960 / 654;
-  animation: ctfRevealZoom 1250ms cubic-bezier(0.22, 0.8, 0.2, 1) both;
+  width: 132px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(var(--line));
 }
 
-.ctf-reveal-logo::before {
+.ctf-boot-bar::after {
   content: "";
   position: absolute;
-  inset: -26% -16%;
-  z-index: 0;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(6 172 106 / 0.2), transparent 72%);
+  inset: 0;
+  width: 46%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #06ac6a, #13a9e3);
+  animation: ctfBootBar 1.15s ease-in-out infinite;
+}
+
+@keyframes ctfBootBar {
+  from { transform: translate3d(-115%, 0, 0); }
+  to { transform: translate3d(250%, 0, 0); }
+}
+
+/* The dashboard is already mounted while the liquid runs, then rises over it. */
+.ctf-entry-surface {
+  min-width: 0;
+}
+
+.ctf-entry-surface.is-entering {
+  position: fixed;
+  inset: 0 var(--ctf-scrollbar-width, 0px) 0 0;
+  z-index: 10000;
+  overflow: visible;
+  background: rgb(var(--canvas));
+  transform: translate3d(0, 100%, 0);
+  pointer-events: none;
+  animation: ctfDashboardRise 1600ms cubic-bezier(0.3, 0.02, 0.16, 1) 3200ms both;
+  will-change: transform;
+}
+
+/* Keep the scrollbar gutter part of the rising surface so the page does not shift at the end. */
+.ctf-entry-surface.is-entering::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: calc(var(--ctf-scrollbar-width, 0px) * -1);
+  bottom: 0;
+  width: var(--ctf-scrollbar-width, 0px);
+  background: rgb(var(--canvas));
   pointer-events: none;
 }
 
-.ctf-reveal-layer {
+.ctf-entry-surface.is-entering::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  height: 3px;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgb(6 172 106 / 0), #38e6ad 30%, #8bffd3 50%, #2bb8f0 70%, rgb(19 169 227 / 0));
+  box-shadow: 0 0 18px rgb(56 230 173 / 0.55);
+}
+
+@keyframes ctfDashboardRise {
+  0% { transform: translate3d(0, 100%, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+.ctf-reveal {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: auto;
+  background:
+    radial-gradient(780px 560px at 50% 46%, rgb(6 172 106 / 0.20), transparent 70%),
+    radial-gradient(620px 520px at 84% 18%, rgb(19 169 227 / 0.10), transparent 72%),
+    linear-gradient(160deg, #031a15 0%, #052e24 52%, #031b1c 100%);
+  color: #fff;
+}
+
+.ctf-reveal-liquid {
   position: absolute;
   inset: 0;
-  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  pointer-events: none;
-  user-select: none;
+  opacity: 0;
+  transition: opacity 120ms linear;
 }
 
-.ctf-reveal-giraffe {
-  animation: ctfRevealGiraffe 600ms cubic-bezier(0.22, 0.8, 0.2, 1) 60ms both;
-}
-
-.ctf-reveal-kiut {
-  animation: ctfRevealKiut 480ms cubic-bezier(0.22, 0.8, 0.2, 1) 480ms both;
-}
-
-.ctf-reveal-club {
-  animation: ctfRevealClub 480ms cubic-bezier(0.22, 0.8, 0.2, 1) 820ms both;
-}
-
-.ctf-reveal-rule {
-  display: block;
-  width: min(240px, 62%);
-  height: 2px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #06ac6a 0%, #13a9e3 100%);
-  transform-origin: left center;
-  animation: ctfRevealRule 1200ms cubic-bezier(0.22, 0.8, 0.2, 1) 100ms both;
-}
-
-@keyframes ctfRevealZoom {
-  0% { opacity: 0; transform: scale(0.965); }
-  35% { opacity: 1; }
-  100% { opacity: 1; transform: scale(1); }
-}
-
-@keyframes ctfRevealGiraffe {
-  0% { opacity: 0; clip-path: inset(0 100% 0 0); transform: translate3d(-14px, 8px, 0); }
-  60% { opacity: 1; }
-  100% { opacity: 1; clip-path: inset(0 0 0 0); transform: none; }
-}
-
-@keyframes ctfRevealKiut {
-  0% { opacity: 0; clip-path: inset(0 100% 0 0); transform: translate3d(-12px, 0, 0); }
-  100% { opacity: 1; clip-path: inset(0 0 0 0); transform: none; }
-}
-
-@keyframes ctfRevealClub {
-  0% { opacity: 0; clip-path: inset(0 100% 0 0); transform: translate3d(0, 8px, 0); }
-  100% { opacity: 1; clip-path: inset(0 0 0 0); transform: none; }
-}
-
-@keyframes ctfRevealRule {
-  0% { opacity: 0; transform: scaleX(0); }
-  30% { opacity: 1; }
-  100% { opacity: 0.85; transform: scaleX(1); }
-}
-
-.ctf-reveal.is-quick .ctf-reveal-logo {
-  animation: ctfRevealQuick 260ms ease both;
-}
-
-.ctf-reveal.is-quick .ctf-reveal-layer {
-  animation: none !important;
+.ctf-reveal[data-mode="webgl"] .ctf-reveal-liquid {
   opacity: 1;
-  clip-path: none;
-  transform: none;
 }
 
-.ctf-reveal.is-quick .ctf-reveal-rule {
+.ctf-reveal-fallback {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.ctf-reveal[data-mode="webgl"] .ctf-reveal-fallback,
+.ctf-reveal[data-mode="reduced"] .ctf-reveal-fallback {
   display: none;
 }
 
-@keyframes ctfRevealQuick {
-  from { opacity: 0; }
-  to { opacity: 1; }
+.ctf-reveal[data-mode="pending"] .ctf-reveal-fallback,
+.ctf-reveal[data-mode="pending"] .ctf-reveal-logo-wrap {
+  visibility: hidden;
 }
 
-@keyframes ctfRevealReduced {
-  from { opacity: 0; }
-  to { opacity: 1; }
+.ctf-reveal[data-mode="reduced"] .ctf-reveal-liquid {
+  display: none;
+}
+
+.ctf-reveal-blob {
+  position: absolute;
+  top: -128vh;
+  left: 50%;
+  width: 132vw;
+  height: 146vh;
+  border-radius: 46% 54% 58% 42% / 48% 44% 56% 52%;
+  transform: translate3d(-50%, 0, 0);
+  will-change: transform;
+  box-shadow:
+    inset 0 0 90px rgb(150 255 214 / 0.20),
+    inset 0 -70px 120px rgb(1 22 18 / 0.55),
+    0 30px 80px rgb(0 22 18 / 0.45);
+}
+
+.ctf-reveal-blob-a {
+  background:
+    radial-gradient(ellipse at 38% 26%, rgb(190 255 226 / 0.65) 0%, rgb(38 208 146 / 0.85) 12%, rgb(6 172 106 / 0.96) 28%, #04805b 48%, #043c2f 74%, #021a17 100%);
+  animation: ctfBlobA 2300ms cubic-bezier(0.24, 0.58, 0.2, 1) 0ms both;
+}
+
+.ctf-reveal-blob-b {
+  top: -124vh;
+  left: 34%;
+  width: 96vw;
+  height: 140vh;
+  border-radius: 54% 46% 44% 56% / 52% 48% 52% 48%;
+  background:
+    radial-gradient(ellipse at 56% 24%, rgb(126 255 214 / 0.50) 0%, rgb(8 150 104 / 0.95) 24%, #045744 52%, #022a23 82%, #021815 100%);
+  animation: ctfBlobB 2200ms cubic-bezier(0.26, 0.56, 0.2, 1) 60ms both;
+}
+
+.ctf-reveal-blob-c {
+  top: -130vh;
+  left: 68%;
+  width: 88vw;
+  height: 142vh;
+  border-radius: 44% 56% 52% 48% / 46% 54% 46% 54%;
+  background:
+    radial-gradient(ellipse at 42% 22%, rgb(148 236 255 / 0.28) 0%, rgb(8 128 132 / 0.92) 22%, #045a54 50%, #02302d 84%, #021817 100%);
+  animation: ctfBlobC 2250ms cubic-bezier(0.25, 0.57, 0.2, 1) 30ms both;
+}
+
+@keyframes ctfBlobA {
+  0% { transform: translate3d(-50%, 0, 0) rotate(-4deg) scale(1); }
+  100% { transform: translate3d(-50%, 166vh, 0) rotate(5deg) scale(1.05); }
+}
+
+@keyframes ctfBlobB {
+  0% { transform: translate3d(-50%, 0, 0) rotate(6deg) scale(1.04); }
+  100% { transform: translate3d(-50%, 164vh, 0) rotate(-6deg) scale(1.08); }
+}
+
+@keyframes ctfBlobC {
+  0% { transform: translate3d(-50%, 0, 0) rotate(-3deg) scale(1.02); }
+  100% { transform: translate3d(-50%, 168vh, 0) rotate(4deg) scale(1.06); }
+}
+
+.ctf-reveal-sheen {
+  position: absolute;
+  inset: -20%;
+  background: radial-gradient(closest-side at 50% 45%, rgb(170 255 225 / 0.18), transparent 62%);
+  pointer-events: none;
+  animation: ctfSheenPulse 2400ms ease-in-out both;
+}
+
+@keyframes ctfSheenPulse {
+  0% { opacity: 0; transform: translate3d(0, -12%, 0) scale(0.9); }
+  35% { opacity: 0.8; }
+  100% { opacity: 0.5; transform: translate3d(0, 0, 0) scale(1.1); }
+}
+
+.ctf-reveal-logo-wrap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0 5vw;
+  pointer-events: none;
+  opacity: 0;
+  animation: ctfRevealLogo 1400ms cubic-bezier(0.2, 0.66, 0.22, 1) 2000ms both;
+}
+
+.ctf-reveal[data-mode="webgl"] .ctf-reveal-logo-wrap {
+  display: none;
+}
+
+.ctf-reveal-logo-img {
+  display: block;
+  width: min(50vw, 66vh);
+  max-width: 76vw;
+  height: auto;
+  aspect-ratio: 960 / 654;
+  object-fit: contain;
+  filter: drop-shadow(0 24px 38px rgb(0 24 18 / 0.50)) drop-shadow(0 2px 2px rgb(210 255 236 / 0.22));
+  will-change: transform, filter;
+  animation: ctfRevealLogoDrift 1600ms cubic-bezier(0.22, 0.7, 0.25, 1) 3200ms both;
+}
+
+@keyframes ctfRevealLogo {
+  0% { opacity: 0; filter: blur(18px) brightness(1.35); transform: translate3d(0, 34px, 0) scale(0.86); }
+  45% { opacity: 1; }
+  100% { opacity: 1; filter: blur(0) brightness(1); transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes ctfRevealLogoDrift {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(0, -2.2vh, 0); }
+}
+
+.ctf-reveal[data-mode="reduced"] {
+  animation: ctfRevealReducedFade 800ms ease both;
+}
+
+.ctf-reveal[data-mode="reduced"] .ctf-reveal-logo-wrap {
+  animation: none;
+  opacity: 1;
+  filter: none;
+  transform: none;
+}
+
+.ctf-reveal[data-mode="reduced"] .ctf-reveal-logo-img {
+  animation: none;
+  filter: drop-shadow(0 20px 32px rgb(0 24 18 / 0.45));
+  transform: none;
+}
+
+@keyframes ctfRevealReducedFade {
+  0%, 55% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 /* ===== Exchanging branding and form sections ===== */
@@ -2200,17 +2354,47 @@
     transform: none !important;
   }
 
-  .ctf-reveal-logo,
-  .ctf-reveal-layer,
-  .ctf-reveal-rule {
-    animation: none !important;
-    opacity: 1;
-    clip-path: none;
-    transform: none;
+  .ctf-boot-bar::after {
+    width: 100%;
+    opacity: 0.65;
+    animation: none;
   }
 
-  .ctf-reveal-stage {
-    animation: ctfRevealReduced 520ms ease both;
+  .ctf-entry-surface.is-entering {
+    position: fixed;
+    inset: 0 var(--ctf-scrollbar-width, 0px) 0 0;
+    z-index: 9998;
+    overflow: visible;
+    background: rgb(var(--canvas));
+    pointer-events: none;
+    transform: none !important;
+    animation: none !important;
+  }
+
+  .ctf-entry-surface.is-entering::before {
+    display: none;
+  }
+
+  .ctf-reveal {
+    animation: ctfRevealReducedFade 800ms ease both;
+  }
+
+  .ctf-reveal-blob,
+  .ctf-reveal-sheen,
+  .ctf-reveal-fallback {
+    display: none !important;
+  }
+
+  .ctf-reveal-logo-wrap {
+    animation: none !important;
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+  }
+
+  .ctf-reveal-logo-img {
+    animation: none !important;
+    transform: none !important;
   }
 }
 
@@ -2336,6 +2520,8 @@
 /* ===== Route-specific auth pages and controlled transition ===== */
 .ctf-auth.ctf-auth-page {
   --auth-curve: clamp(30px, 3.6vw, 54px);
+  --auth-exchange-duration: 760ms;
+  --auth-exchange-ease: cubic-bezier(0.65, 0, 0.2, 1);
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -2347,29 +2533,26 @@
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background: rgb(var(--surface-2));
+  background: linear-gradient(155deg, #031915 0%, #062a22 56%, #041c22 100%);
 }
 
 .ctf-auth.ctf-auth-page .ctf-auth-brand {
   position: relative;
   top: auto;
+  grid-column: 1;
   grid-row: 1;
   align-self: stretch;
   width: 100%;
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  transform: none !important;
-  transition: none;
+  transform: translate3d(0, 0, 0);
+  transition: transform var(--auth-exchange-duration) var(--auth-exchange-ease);
   z-index: 1;
 }
 
-.ctf-auth.ctf-auth-page[data-mode="login"] .ctf-auth-brand {
-  grid-column: 1;
-}
-
 .ctf-auth.ctf-auth-page[data-mode="register"] .ctf-auth-brand {
-  grid-column: 2;
+  transform: translate3d(100%, 0, 0);
 }
 
 .ctf-auth.ctf-auth-page .ctf-auth-brand-inner {
@@ -2398,11 +2581,14 @@
   position: relative;
   z-index: 2;
   display: block;
+  grid-column: 2;
   grid-row: 1;
   width: calc(100% + var(--auth-curve));
   height: 100%;
   min-height: 0;
   margin-top: 0;
+  margin-left: calc(var(--auth-curve) * -1);
+  margin-right: 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -2412,28 +2598,33 @@
     radial-gradient(760px 420px at 88% 4%, rgb(19 169 227 / 0.07), transparent 64%),
     radial-gradient(680px 460px at 6% 96%, rgb(6 172 106 / 0.09), transparent 64%),
     rgb(var(--surface-2));
-  transform: none !important;
-  transition: none;
-}
-
-.ctf-auth.ctf-auth-page[data-mode="login"] .ctf-auth-panel {
-  grid-column: 2;
-  margin-left: calc(var(--auth-curve) * -1);
-  margin-right: 0;
   border-radius: var(--auth-curve) 0 0 var(--auth-curve);
   box-shadow:
     -22px 0 48px rgb(0 20 16 / 0.22),
     inset 1px 0 0 rgb(255 255 255 / 0.6);
+  transform: translate3d(0, 0, 0);
+  transition: transform var(--auth-exchange-duration) var(--auth-exchange-ease);
 }
 
 .ctf-auth.ctf-auth-page[data-mode="register"] .ctf-auth-panel {
-  grid-column: 1;
-  margin-left: 0;
-  margin-right: calc(var(--auth-curve) * -1);
+  transform: translate3d(calc(-100% + var(--auth-curve) * 2), 0, 0);
   border-radius: 0 var(--auth-curve) var(--auth-curve) 0;
   box-shadow:
     22px 0 48px rgb(0 20 16 / 0.22),
     inset -1px 0 0 rgb(255 255 255 / 0.6);
+}
+
+.ctf-auth.ctf-auth-page.is-morphing .ctf-auth-brand,
+.ctf-auth.ctf-auth-page.is-morphing .ctf-auth-panel {
+  will-change: transform;
+}
+
+.ctf-auth.ctf-auth-page.is-morphing .ctf-auth-panel {
+  pointer-events: none;
+}
+
+.ctf-auth.ctf-auth-page.is-morphing .ctf-auth-utility {
+  visibility: hidden;
 }
 
 .ctf-auth.ctf-auth-page .ctf-auth-panel-inner,
@@ -2465,6 +2656,65 @@
   justify-content: flex-start;
 }
 
+.ctf-auth-content-stage {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+}
+
+.ctf-auth-content-layer {
+  width: 100%;
+}
+
+.ctf-auth-content-layer.is-leaving {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  width: 100%;
+  pointer-events: none;
+}
+
+.ctf-auth-page.is-morphing .ctf-auth-content-stage {
+  overflow: hidden;
+}
+
+.ctf-auth-page.is-morphing[data-transition="login-to-register"] .ctf-auth-content-layer.is-leaving {
+  animation: ctfAuthFormOutLeft var(--auth-exchange-duration) var(--auth-exchange-ease) both;
+}
+
+.ctf-auth-page.is-morphing[data-transition="login-to-register"] .ctf-auth-content-layer.is-entering {
+  animation: ctfAuthFormInRight var(--auth-exchange-duration) var(--auth-exchange-ease) both;
+}
+
+.ctf-auth-page.is-morphing[data-transition="register-to-login"] .ctf-auth-content-layer.is-leaving {
+  animation: ctfAuthFormOutRight var(--auth-exchange-duration) var(--auth-exchange-ease) both;
+}
+
+.ctf-auth-page.is-morphing[data-transition="register-to-login"] .ctf-auth-content-layer.is-entering {
+  animation: ctfAuthFormInLeft var(--auth-exchange-duration) var(--auth-exchange-ease) both;
+}
+
+@keyframes ctfAuthFormOutLeft {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-100%, 0, 0); }
+}
+
+@keyframes ctfAuthFormInRight {
+  from { transform: translate3d(100%, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes ctfAuthFormOutRight {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(100%, 0, 0); }
+}
+
+@keyframes ctfAuthFormInLeft {
+  from { transform: translate3d(-100%, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
 .ctf-auth.ctf-auth-page .ctf-auth-form-wrap,
 .ctf-auth.ctf-auth-page .ctf-auth-form-wrap.wide {
   width: 100%;
@@ -2493,121 +2743,164 @@
   font-size: clamp(1.75rem, 2.4vw, 2.15rem);
 }
 
-/* Transition layer: fixed, never contributes to document scroll height. */
-.ctf-auth-transition-placeholder {
-  width: 100%;
-  height: 100vh;
-  height: 100dvh;
-  background: rgb(var(--surface-2));
-}
-
-.ctf-auth-transition {
+/* ===== First-visit authentication introduction ===== */
+.ctf-auth-intro {
   position: fixed;
   inset: 0;
-  z-index: 160;
+  z-index: 300;
   overflow: hidden;
-  background: rgb(var(--surface-2));
-  pointer-events: none;
+  background: transparent;
 }
 
-.ctf-auth-layer {
+.ctf-auth-intro-panel {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  background:
+    radial-gradient(900px 600px at 50% 48%, rgb(6 172 106 / 0.18), transparent 70%),
+    radial-gradient(760px 520px at 86% 12%, rgb(19 169 227 / 0.12), transparent 72%),
+    radial-gradient(700px 520px at 8% 92%, rgb(6 172 106 / 0.10), transparent 70%),
+    linear-gradient(160deg, #031a15 0%, #052e24 52%, #031b1c 100%);
+  transform: translate3d(0, 0, 0);
+  animation: ctfIntroPanelExit 850ms cubic-bezier(0.65, 0, 0.2, 1) 2900ms forwards;
+  will-change: transform;
+  box-shadow: 36px 0 90px rgb(1 18 15 / 0.55);
 }
 
-.ctf-auth-layer .ctf-auth.ctf-auth-page {
+.ctf-auth-intro-panel::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 4;
+  width: 3px;
   height: 100%;
+  background: linear-gradient(180deg, transparent, #06ac6a 24%, #13a9e3 72%, transparent);
+  box-shadow: 0 0 26px 7px rgb(6 172 106 / 0.35);
+  opacity: 0;
+  animation: ctfIntroEdge 520ms cubic-bezier(0.2, 0.7, 0.2, 1) 2700ms both;
 }
 
-.ctf-auth-transition-out {
-  z-index: 1;
-  animation: ctfAuthLayerOut 560ms cubic-bezier(0.4, 0, 0.2, 1) both;
+.ctf-auth-intro-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgb(19 169 227 / 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(19 169 227 / 0.06) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at 50% 50%, #000 18%, transparent 76%);
+  pointer-events: none;
 }
 
-.ctf-auth-transition-in {
+.ctf-auth-intro-circuit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ctf-auth-intro-line,
+.ctf-auth-intro-shape {
+  fill: none;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.ctf-auth-intro-line {
+  stroke-width: 2.1;
+  stroke-opacity: 0.92;
+  animation:
+    ctfIntroDraw 1100ms cubic-bezier(0.3, 0.7, 0.2, 1) var(--draw-delay, 0ms) both,
+    ctfIntroRetract 760ms cubic-bezier(0.45, 0, 0.25, 1) var(--retract-delay, 0ms) forwards;
+}
+
+.ctf-auth-intro-shape {
+  stroke-width: 2;
+  stroke-opacity: 0.82;
+  animation: ctfIntroDraw 1200ms cubic-bezier(0.3, 0.7, 0.2, 1) var(--draw-delay, 0ms) both;
+}
+
+.ctf-auth-intro-shape-inner {
+  stroke-width: 1.7;
+  stroke-opacity: 0.56;
+}
+
+.ctf-auth-intro-node {
+  opacity: 0;
+  animation:
+    ctfIntroNodeIn 420ms ease var(--node-delay, 0ms) both,
+    ctfIntroNodeOut 460ms ease var(--node-out-delay, 1400ms) forwards;
+}
+
+.ctf-auth-intro-logo {
+  position: absolute;
+  top: 50%;
+  left: 50%;
   z-index: 2;
+  width: clamp(240px, 27vw, 336px);
+  opacity: 0;
+  animation: ctfIntroLogoReveal 900ms cubic-bezier(0.18, 0.72, 0.22, 1) 2000ms both;
 }
 
-.ctf-auth-transition[data-to="register"] .ctf-auth-transition-in .ctf-auth-brand {
-  animation: ctfAuthBrandFromLeft 720ms cubic-bezier(0.65, 0, 0.2, 1) 40ms both;
+.ctf-auth-intro-logo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 960 / 654;
+  filter: drop-shadow(0 18px 30px rgb(0 18 14 / 0.45));
 }
 
-.ctf-auth-transition[data-to="register"] .ctf-auth-transition-in .ctf-auth-panel {
-  animation: ctfAuthPanelFromRight 720ms cubic-bezier(0.65, 0, 0.2, 1) 40ms both;
+@keyframes ctfIntroDraw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
 }
 
-.ctf-auth-transition[data-to="login"] .ctf-auth-transition-in .ctf-auth-brand {
-  animation: ctfAuthBrandFromRight 720ms cubic-bezier(0.65, 0, 0.2, 1) 40ms both;
+@keyframes ctfIntroRetract {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -1; }
 }
 
-.ctf-auth-transition[data-to="login"] .ctf-auth-transition-in .ctf-auth-panel {
-  animation: ctfAuthPanelFromLeft 720ms cubic-bezier(0.65, 0, 0.2, 1) 40ms both;
+@keyframes ctfIntroNodeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-.ctf-auth-transition[data-from="login"] .ctf-auth-transition-out .ctf-auth-brand {
-  animation: ctfAuthBrandLeaveRight 640ms cubic-bezier(0.4, 0, 0.2, 1) both;
+@keyframes ctfIntroNodeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
-.ctf-auth-transition[data-from="login"] .ctf-auth-transition-out .ctf-auth-panel {
-  animation: ctfAuthPanelLeaveLeft 640ms cubic-bezier(0.4, 0, 0.2, 1) both;
+@keyframes ctfIntroLogoReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, calc(-50% + 24px), 0) scale(0.86);
+    filter: blur(12px) brightness(1.35);
+  }
+  55% { opacity: 1; }
+  100% {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0) scale(1);
+    filter: blur(0) brightness(1);
+  }
 }
 
-.ctf-auth-transition[data-from="register"] .ctf-auth-transition-out .ctf-auth-brand {
-  animation: ctfAuthBrandLeaveLeft 640ms cubic-bezier(0.4, 0, 0.2, 1) both;
+@keyframes ctfIntroEdge {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-.ctf-auth-transition[data-from="register"] .ctf-auth-transition-out .ctf-auth-panel {
-  animation: ctfAuthPanelLeaveRight 640ms cubic-bezier(0.4, 0, 0.2, 1) both;
+@keyframes ctfIntroPanelExit {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-101%, 0, 0); }
 }
 
-@keyframes ctfAuthLayerOut {
-  0% { opacity: 1; }
-  100% { opacity: 0; }
-}
-
-@keyframes ctfAuthBrandFromLeft {
-  0% { opacity: 0; transform: translateX(-46%); }
-  35% { opacity: 1; }
-  100% { opacity: 1; transform: translateX(0); }
-}
-
-@keyframes ctfAuthPanelFromRight {
-  0% { opacity: 0; transform: translateX(46%); }
-  35% { opacity: 1; }
-  100% { opacity: 1; transform: translateX(0); }
-}
-
-@keyframes ctfAuthBrandFromRight {
-  0% { opacity: 0; transform: translateX(46%); }
-  35% { opacity: 1; }
-  100% { opacity: 1; transform: translateX(0); }
-}
-
-@keyframes ctfAuthPanelFromLeft {
-  0% { opacity: 0; transform: translateX(-46%); }
-  35% { opacity: 1; }
-  100% { opacity: 1; transform: translateX(0); }
-}
-
-@keyframes ctfAuthBrandLeaveRight {
-  0% { opacity: 1; transform: translateX(0); }
-  100% { opacity: 0; transform: translateX(30%); }
-}
-
-@keyframes ctfAuthPanelLeaveLeft {
-  0% { opacity: 1; transform: translateX(0); }
-  100% { opacity: 0; transform: translateX(-30%); }
-}
-
-@keyframes ctfAuthBrandLeaveLeft {
-  0% { opacity: 1; transform: translateX(0); }
-  100% { opacity: 0; transform: translateX(-30%); }
-}
-
-@keyframes ctfAuthPanelLeaveRight {
-  0% { opacity: 1; transform: translateX(0); }
-  100% { opacity: 0; transform: translateX(30%); }
+@media (max-width: 1120px) {
+  .ctf-auth.ctf-auth-page .ctf-auth-panel-inner,
+  .ctf-auth.ctf-auth-page .ctf-auth-panel-inner.wide {
+    padding-right: clamp(22px, 3.2vw, 48px);
+    padding-left: clamp(22px, 3.2vw, 48px);
+  }
 }
 
 @media (max-width: 900px) {
@@ -2621,15 +2914,22 @@
     min-height: 100dvh;
     padding: 12px;
     overflow: visible;
+    overflow-x: clip;
+    background: rgb(var(--surface-2));
   }
 
-  .ctf-auth.ctf-auth-page .ctf-auth-brand {
+  .ctf-auth.ctf-auth-page .ctf-auth-brand,
+  .ctf-auth.ctf-auth-page[data-mode="register"] .ctf-auth-brand {
     order: 0;
+    grid-column: auto;
+    grid-row: auto;
     width: 100%;
     height: auto;
     min-height: 0;
     border-radius: 24px;
     box-shadow: 0 18px 42px rgb(0 12 10 / 0.18);
+    transform: none;
+    transition: none;
   }
 
   .ctf-auth.ctf-auth-page .ctf-auth-brand-inner,
@@ -2656,15 +2956,24 @@
     border-radius: 24px;
     background: rgb(var(--surface));
     box-shadow: 0 16px 36px rgb(4 28 24 / 0.08);
+    transform: none;
+    transition: none;
   }
 
-  .ctf-auth.ctf-auth-page .ctf-auth-panel::-webkit-scrollbar {
-    width: 6px;
+  .ctf-auth.ctf-auth-page.is-morphing[data-transition="login-to-register"] .ctf-auth-brand {
+    animation: ctfAuthMobileBrandFromLeft var(--auth-exchange-duration) var(--auth-exchange-ease) both;
   }
 
-  .ctf-auth.ctf-auth-page .ctf-auth-panel::-webkit-scrollbar-thumb {
-    border-radius: 999px;
-    background: rgb(var(--line));
+  .ctf-auth.ctf-auth-page.is-morphing[data-transition="login-to-register"] .ctf-auth-panel {
+    animation: ctfAuthMobilePanelFromRight var(--auth-exchange-duration) var(--auth-exchange-ease) both;
+  }
+
+  .ctf-auth.ctf-auth-page.is-morphing[data-transition="register-to-login"] .ctf-auth-brand {
+    animation: ctfAuthMobileBrandFromRight var(--auth-exchange-duration) var(--auth-exchange-ease) both;
+  }
+
+  .ctf-auth.ctf-auth-page.is-morphing[data-transition="register-to-login"] .ctf-auth-panel {
+    animation: ctfAuthMobilePanelFromLeft var(--auth-exchange-duration) var(--auth-exchange-ease) both;
   }
 
   .ctf-auth.ctf-auth-page .ctf-auth-panel-inner,
@@ -2693,12 +3002,29 @@
     box-shadow: none;
   }
 
-  .ctf-auth-transition-in .ctf-auth-brand,
-  .ctf-auth-transition-in .ctf-auth-panel,
-  .ctf-auth-transition-out .ctf-auth-brand,
-  .ctf-auth-transition-out .ctf-auth-panel {
-    animation: ctfAuthMobileFade 420ms ease both !important;
+  .ctf-auth-intro-logo {
+    width: clamp(210px, 56vw, 290px);
   }
+}
+
+@keyframes ctfAuthMobileBrandFromLeft {
+  from { transform: translate3d(-36px, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes ctfAuthMobileBrandFromRight {
+  from { transform: translate3d(36px, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes ctfAuthMobilePanelFromRight {
+  from { transform: translate3d(36px, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes ctfAuthMobilePanelFromLeft {
+  from { transform: translate3d(-36px, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
 }
 
 @media (max-width: 560px) {
@@ -2724,15 +3050,19 @@
   }
 }
 
-@keyframes ctfAuthMobileFade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .ctf-auth-transition-out,
-  .ctf-auth-transition-in .ctf-auth-brand,
-  .ctf-auth-transition-in .ctf-auth-panel {
+  .ctf-auth.ctf-auth-page .ctf-auth-brand,
+  .ctf-auth.ctf-auth-page .ctf-auth-panel,
+  .ctf-auth-content-layer {
+    transition: none !important;
     animation: none !important;
+  }
+
+  .ctf-auth-content-layer.is-leaving {
+    display: none;
+  }
+
+  .ctf-auth-intro {
+    display: none !important;
   }
 }

@@ -1,8 +1,11 @@
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { AuthErrorScreen, LoadingScreen, RequireAuth } from "./components/Layout";
+import LogoReveal from "./components/LogoReveal";
 import AuthExperience from "./pages/AuthExperience";
+import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/RegisterPage";
 import AdminPage from "./pages/AdminPage";
 import CheckinPage from "./pages/CheckinPage";
 import ChallengeDetailPage from "./pages/ChallengeDetailPage";
@@ -21,6 +24,7 @@ import NotificationsPage from "./pages/NotificationsPage";
 import SettingsPage from "./pages/SettingsPage";
 import TicketPage from "./pages/TicketPage";
 import CertificatesPage from "./pages/CertificatesPage";
+import CertificateVerifyPage from "./pages/CertificateVerifyPage";
 import AdminAnnouncementsPage from "./pages/admin/AdminAnnouncementsPage";
 import AdminAuditPage from "./pages/admin/AdminAuditPage";
 import AdminChallengesPage from "./pages/admin/AdminChallengesPage";
@@ -54,14 +58,66 @@ function readRevealSeen(): boolean {
   }
 }
 
+function isAuthEntryPath(pathname: string): boolean {
+  return (
+    pathname === "/login" ||
+    pathname === "/register" ||
+    pathname === "/mfa" ||
+    pathname === "/change-password" ||
+    pathname === "/denied" ||
+    pathname.startsWith("/verify/certificate/")
+  );
+}
+
+function measureScrollbarWidth(): number {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:absolute;top:-9999px;width:100px;height:100px;overflow-y:scroll;scrollbar-width:thin;visibility:hidden;pointer-events:none;";
+  document.body.appendChild(probe);
+  const width = probe.offsetWidth - probe.clientWidth;
+  probe.remove();
+  return Math.max(0, width);
+}
+
+function EntrySurface({ active, children }: { active: boolean; children: ReactNode }) {
+  const surfaceRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const node = surfaceRef.current;
+    const root = document.documentElement;
+    if (!node) return undefined;
+    if (active) {
+      root.style.setProperty("--ctf-scrollbar-width", `${measureScrollbarWidth()}px`);
+      node.setAttribute("inert", "");
+      root.classList.add("ctf-entry-lock");
+    } else {
+      node.removeAttribute("inert");
+      root.classList.remove("ctf-entry-lock");
+      root.style.removeProperty("--ctf-scrollbar-width");
+    }
+    return () => {
+      node.removeAttribute("inert");
+      root.classList.remove("ctf-entry-lock");
+      root.style.removeProperty("--ctf-scrollbar-width");
+    };
+  }, [active]);
+
+  return (
+    <div
+      ref={surfaceRef}
+      className={`ctf-entry-surface${active ? " is-entering" : ""}`}
+      aria-hidden={active || undefined}
+    >
+      {children}
+    </div>
+  );
+}
+
 function AppRoutes() {
   const { status, bootError, retryBoot, session } = useAuth();
   const location = useLocation();
   const [revealSeen, setRevealSeen] = useState(readRevealSeen);
-  const [revealDone, setRevealDone] = useState(() => readRevealSeen());
 
   const handleRevealDone = useCallback(() => {
-    setRevealDone(true);
     setRevealSeen(true);
     try {
       window.sessionStorage.setItem(REVEAL_STORAGE_KEY, "1");
@@ -70,14 +126,11 @@ function AppRoutes() {
     }
   }, []);
 
-  if (!revealSeen) {
-    if (status === "loading" || !revealDone) {
-      return <LoadingScreen onDone={handleRevealDone} />;
-    }
-  } else if (status === "loading") {
-    return <LoadingScreen quick />;
+  const isPublicVerification = location.pathname.startsWith("/verify/certificate/");
+  if (!isPublicVerification) {
+    if (status === "loading") return <LoadingScreen />;
+    if (status === "error") return <AuthErrorScreen message={bootError ?? "Cannot check your session."} onRetry={() => void retryBoot()} />;
   }
-  if (status === "error") return <AuthErrorScreen message={bootError ?? "Cannot check your session."} onRetry={() => void retryBoot()} />;
   if (
     status === "authenticated" &&
     location.pathname.startsWith("/admin") &&
@@ -86,12 +139,22 @@ function AppRoutes() {
     return <Navigate to={session?.must_change_password ? "/change-password" : "/denied"} replace />;
   }
 
+  const playReveal =
+    !isPublicVerification &&
+    status === "authenticated" &&
+    Boolean(session) &&
+    !revealSeen &&
+    !isAuthEntryPath(location.pathname);
+
   return (
-    <Routes>
+    <>
+      <EntrySurface active={playReveal}>
+        <Routes>
       <Route element={<AuthExperience />}>
-        <Route path="/register" element={null} />
-        <Route path="/login" element={null} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
       </Route>
+      <Route path="/verify/certificate/:reference" element={<CertificateVerifyPage />} />
       <Route path="/mfa" element={<MfaPage />} />
       <Route path="/denied" element={<DeniedPage />} />
       <Route
@@ -305,7 +368,10 @@ function AppRoutes() {
         }
       />
       <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+        </Routes>
+      </EntrySurface>
+      {playReveal && <LogoReveal onDone={handleRevealDone} />}
+    </>
   );
 }
 

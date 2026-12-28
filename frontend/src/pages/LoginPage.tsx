@@ -64,7 +64,7 @@ interface LoginLocationState {
   notice?: string;
 }
 
-export default function LoginForm() {
+function LoginForm() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -208,5 +208,20 @@ export default function LoginForm() {
         </p>
       </form>
     </>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <div className="ctf-auth-content" data-auth-page="login">
+      <div className="ctf-auth-form-wrap">
+        <header className="ctf-auth-head">
+          <h1>Welcome back</h1>
+        </header>
+        <div className="ctf-auth-body">
+          <LoginForm />
+        </div>
+      </div>
+    </div>
   );
 }

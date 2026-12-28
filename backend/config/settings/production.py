@@ -105,6 +105,12 @@ if any("*" in origin for origin in CSRF_TRUSTED_ORIGINS):
 if any(not origin.startswith(("http://", "https://")) for origin in CSRF_TRUSTED_ORIGINS):
     raise ValueError("DJANGO_CSRF_TRUSTED_ORIGINS entries must include http:// or https://.")
 
+if not CERTIFICATE_PUBLIC_BASE_URL or CERTIFICATE_PUBLIC_BASE_URL.startswith("http://127.0.0.1"):  # noqa: F405
+    if CSRF_TRUSTED_ORIGINS:
+        CERTIFICATE_PUBLIC_BASE_URL = CSRF_TRUSTED_ORIGINS[0].rstrip("/")
+    elif os.environ.get("VERCEL_PROJECT_PRODUCTION_URL", "").strip():
+        CERTIFICATE_PUBLIC_BASE_URL = f"https://{os.environ['VERCEL_PROJECT_PRODUCTION_URL'].strip()}"
+
 if MFA_ENCRYPTION_KEY:  # noqa: F405
     try:
         Fernet(MFA_ENCRYPTION_KEY.encode())  # noqa: F405

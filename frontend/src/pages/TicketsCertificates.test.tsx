@@ -11,8 +11,21 @@ const mocks = vi.hoisted(() => ({
   lookupCheckIn: vi.fn(),
   manualCheckIn: vi.fn(),
   triggerDownload: vi.fn(),
-  downloadCertificatePng: vi.fn(async () => {}),
-  downloadCertificatePdf: vi.fn(async () => {}),
+  certificatePdfUrl: vi.fn((id: number, download = false) => `/api/v1/certificates/${id}/pdf/${download ? "?download=1" : ""}`),
+  certificateSamplePdfUrl: vi.fn(
+    (certificateType: string, position: number | null = null, download = false) => {
+      const query = new URLSearchParams();
+      if (certificateType === "WINNER") query.set("position", String(position ?? 1));
+      if (download) query.set("download", "1");
+      const suffix = query.toString() ? `?${query.toString()}` : "";
+      return `/api/v1/certificates/sample/${certificateType}/pdf/${suffix}`;
+    },
+  ),
+  downloadCertificatePdf: vi.fn(async (_id: number) => ({
+    blob: new Blob(["pdf"], { type: "application/pdf" }),
+    filename: "kiut-certificate.pdf",
+  })),
+  getCertificateVerification: vi.fn(),
   downloadTicketPng: vi.fn(async () => {}),
   downloadTicketPdf: vi.fn(async () => {}),
 }));
@@ -44,8 +57,6 @@ vi.mock("../certificateDesign", async (importOriginal) => {
   return {
     ...actual,
     triggerDownload: mocks.triggerDownload,
-    downloadCertificatePng: mocks.downloadCertificatePng,
-    downloadCertificatePdf: mocks.downloadCertificatePdf,
   };
 });
 
@@ -210,8 +221,8 @@ const participationCertificate = {
   mode: "OFFICIAL",
   status: "ISSUED",
   certificate_type: "COMPETITOR_PARTICIPATION",
-  certificate_type_label: "Competitor Participation Certificate",
-  title: "Competitor Participation Certificate",
+  certificate_type_label: "Certificate of Participation",
+  title: "Certificate of Participation",
   category: "COMPETITOR",
   category_label: "Competitor",
   position: null,
@@ -221,9 +232,16 @@ const participationCertificate = {
   university_short_name: "KIUT",
   event_name: "KIUT Cyber CTF 2026",
   event_date: "21 December 2026",
-  wording: "for participating as a Competitor in the Capture the Flag challenges at",
+  wording:
+    "In recognition of participation in KIUT Cyber CTF 2026, an inter-university cybersecurity competition organized by KIUT Digital Club.",
   issued_at: "2026-12-21T10:00:00Z",
+  signatories: [
+    { name: "", role: "Authorised Signatory" },
+    { name: "", role: "Event Coordinator" },
+  ],
   designations: ["Authorised Signatory", "Event Coordinator"],
+  verification_url: "http://127.0.0.1:5173/verify/certificate/KIUTCTF-1234ABCD",
+  pdf_url: "/api/v1/certificates/5/pdf/",
 };
 
 const winnerCertificate = {
@@ -231,12 +249,15 @@ const winnerCertificate = {
   id: 6,
   reference: "KIUTCTF-WINNER01",
   certificate_type: "WINNER",
-  certificate_type_label: "Winner Certificate",
-  title: "Winner Certificate",
-  category_label: "1st Position",
+  certificate_type_label: "Certificate of Achievement",
+  title: "Certificate of Achievement",
+  category_label: "First Place",
   position: 1,
-  position_label: "1st Position",
-  wording: "for achieving the 1st Position in the Capture the Flag competition at",
+  position_label: "First Place",
+  wording:
+    "For achieving FIRST PLACE in KIUT Cyber CTF 2026, in recognition of outstanding technical performance.",
+  verification_url: "http://127.0.0.1:5173/verify/certificate/KIUTCTF-WINNER01",
+  pdf_url: "/api/v1/certificates/6/pdf/",
 };
 
 const guestCertificate = {
@@ -244,15 +265,18 @@ const guestCertificate = {
   id: 7,
   reference: "KIUTCTF-GUEST01",
   certificate_type: "GUEST_ATTENDANCE",
-  certificate_type_label: "Guest Attendance Certificate",
-  title: "Guest Attendance Certificate",
+  certificate_type_label: "Certificate of Appreciation",
+  title: "Certificate of Appreciation",
   category: "GUEST",
-  category_label: "Guest / Attendee",
-  wording: "for attending as a Guest at",
+  category_label: "Guest Attendee",
+  wording:
+    "In recognition of your presence as a guest at KIUT Cyber CTF 2026, and your support in promoting cybersecurity awareness.",
+  verification_url: "http://127.0.0.1:5173/verify/certificate/KIUTCTF-GUEST01",
+  pdf_url: "/api/v1/certificates/7/pdf/",
 };
 
 describe("CertificatesPage", () => {
-  it("renders the sample preview with PNG and PDF download assets and marks it as sample", async () => {
+  it("renders sample PDF previews and downloads for all types and winner positions", async () => {
     authState.session = participantSession;
     mocks.getMyCertificates.mockResolvedValue({
       official: {
@@ -266,15 +290,47 @@ describe("CertificatesPage", () => {
     expect(await screen.findByRole("heading", { name: "Certificates" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Sample preview" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText(/SAMPLE \/ DEMONSTRATION only/)).toBeInTheDocument();
-    const preview = screen.getByRole("img", { name: /Sample landscape certificate/i });
-    expect(preview).toHaveAttribute("src", "/certificates/sample-certificate.png");
-    expect(screen.getByRole("link", { name: "Download PNG" })).toHaveAttribute(
+    const preview = screen.getByTitle("Certificate of Participation sample preview");
+    expect(preview.tagName).toBe("IFRAME");
+    expect(preview).toHaveAttribute("src", "/api/v1/certificates/sample/COMPETITOR_PARTICIPATION/pdf/");
+    expect(screen.getByRole("link", { name: "Download sample PDF" })).toHaveAttribute(
       "href",
-      "/certificates/sample-certificate.png",
+      "/api/v1/certificates/sample/COMPETITOR_PARTICIPATION/pdf/?download=1",
     );
-    expect(screen.getByRole("link", { name: "Download PDF" })).toHaveAttribute(
+
+    fireEvent.click(screen.getByRole("button", { name: "Guest appreciation" }));
+    expect(screen.getByTitle("Certificate of Appreciation sample preview")).toHaveAttribute(
+      "src",
+      "/api/v1/certificates/sample/GUEST_ATTENDANCE/pdf/",
+    );
+    expect(screen.getByRole("link", { name: "Download sample PDF" })).toHaveAttribute(
       "href",
-      "/certificates/sample-certificate.pdf",
+      "/api/v1/certificates/sample/GUEST_ATTENDANCE/pdf/?download=1",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Achievement" }));
+    expect(screen.getByTitle("Certificate of Achievement sample preview")).toHaveAttribute(
+      "src",
+      "/api/v1/certificates/sample/WINNER/pdf/?position=1",
+    );
+    expect(screen.getByRole("link", { name: "Download sample PDF" })).toHaveAttribute(
+      "href",
+      "/api/v1/certificates/sample/WINNER/pdf/?position=1&download=1",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Second Place" }));
+    expect(screen.getByTitle("Certificate of Achievement sample preview")).toHaveAttribute(
+      "src",
+      "/api/v1/certificates/sample/WINNER/pdf/?position=2",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Third Place" }));
+    expect(screen.getByTitle("Certificate of Achievement sample preview")).toHaveAttribute(
+      "src",
+      "/api/v1/certificates/sample/WINNER/pdf/?position=3",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "First Place" }));
+    expect(screen.getByTitle("Certificate of Achievement sample preview")).toHaveAttribute(
+      "src",
+      "/api/v1/certificates/sample/WINNER/pdf/?position=1",
     );
   });
 
@@ -292,71 +348,67 @@ describe("CertificatesPage", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "Official certificates" }));
     expect(await screen.findByRole("heading", { name: "Official certificates not yet available" })).toBeInTheDocument();
     expect(screen.queryByText(/after the competition is completed/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Download PNG" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Download PDF" })).not.toBeInTheDocument();
   });
 
-  it("uses backend-issued official data for the preview and PNG/PDF downloads", async () => {
+  it("uses backend-issued official data for the PDF preview and download", async () => {
     authState.session = participantSession;
     mocks.getMyCertificates.mockResolvedValue({
       official: { available: true, reason: "", certificates: [participationCertificate] },
     });
+    mocks.downloadCertificatePdf.mockResolvedValue({
+      blob: new Blob(["pdf"], { type: "application/pdf" }),
+      filename: "kiut-certificate-KIUTCTF-1234ABCD.pdf",
+    });
 
     renderWithRouter(<CertificatesPage />);
     fireEvent.click(await screen.findByRole("tab", { name: "Official certificates" }));
-    const preview = await screen.findByRole("img", {
-      name: /Competitor Participation Certificate for Amina Hassan/,
-    });
-    const src = preview.getAttribute("src") ?? "";
-    expect(src).toMatch(/^data:image\/svg\+xml/);
-    const decoded = decodeURIComponent(src);
-    expect(decoded).toContain("Amina Hassan");
-    expect(decoded).toContain("KIUT Cyber CTF 2026");
-    expect(decoded).toContain("Competitor Participation Certificate");
-    expect(decoded).toContain("KIUTCTF-1234ABCD");
-    expect(screen.queryByText(/Issued by the backend/)).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Download PNG" }));
-    await waitFor(() =>
-      expect(mocks.downloadCertificatePng).toHaveBeenCalledWith(
-        expect.objectContaining({
-          participantName: "Amina Hassan",
-          mode: "OFFICIAL",
-          title: "Competitor Participation Certificate",
-        }),
-        "kiut-ctf-certificate-KIUTCTF-1234ABCD.png",
-      ),
+    const preview = await screen.findByTitle("Certificate of Participation for Amina Hassan");
+    expect(preview.tagName).toBe("IFRAME");
+    expect(preview).toHaveAttribute("src", "/api/v1/certificates/5/pdf/");
+    expect(screen.getByText("KIUTCTF-1234ABCD")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open public verification page" })).toHaveAttribute(
+      "href",
+      "http://127.0.0.1:5173/verify/certificate/KIUTCTF-1234ABCD",
     );
+    expect(screen.queryByRole("button", { name: "Download PNG" })).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));
+    await waitFor(() => expect(mocks.downloadCertificatePdf).toHaveBeenCalledWith(5));
     await waitFor(() =>
-      expect(mocks.downloadCertificatePdf).toHaveBeenCalledWith(
-        expect.objectContaining({ participantName: "Amina Hassan", mode: "OFFICIAL" }),
-        "kiut-ctf-certificate-KIUTCTF-1234ABCD.pdf",
+      expect(mocks.triggerDownload).toHaveBeenCalledWith(
+        expect.any(Blob),
+        "kiut-certificate-KIUTCTF-1234ABCD.pdf",
       ),
     );
   });
 
-  it("shows a winner two separate certificates, each with preview and PNG/PDF downloads", async () => {
+  it("shows a winner two separate certificate PDFs and downloads the selected one", async () => {
     authState.session = participantSession;
     mocks.getMyCertificates.mockResolvedValue({
       official: { available: true, reason: "", certificates: [participationCertificate, winnerCertificate] },
     });
+    mocks.downloadCertificatePdf.mockImplementation(async (id: number) => ({
+      blob: new Blob(["pdf"], { type: "application/pdf" }),
+      filename: `kiut-certificate-${id}.pdf`,
+    }));
 
     const { container } = renderWithRouter(<CertificatesPage />);
     fireEvent.click(await screen.findByRole("tab", { name: "Official certificates" }));
 
     await waitFor(() => expect(container.querySelectorAll(".ctf-cert-item")).toHaveLength(2));
-    expect(screen.getByRole("heading", { name: "Competitor Participation Certificate" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Winner Certificate" })).toBeInTheDocument();
-    expect(screen.getAllByRole("img")).toHaveLength(2);
-    expect(screen.getAllByRole("img", { name: /Competitor Participation Certificate for Amina Hassan/ })).toHaveLength(1);
-    const winnerImage = screen.getByRole("img", { name: /Winner Certificate for Amina Hassan/ });
-    const winnerSrc = decodeURIComponent(winnerImage.getAttribute("src") ?? "");
-    expect(winnerSrc).toContain("Winner Certificate");
-    expect(winnerSrc).toContain("1st Position");
-    expect(winnerSrc).toContain("for achieving the 1st Position in the Capture the Flag");
-    expect(winnerSrc).toContain("competition at");
-    expect(winnerSrc).toContain("KIUTCTF-WINNER01");
-    expect(screen.getByText("1st Position", { selector: ".ctf-cert-position" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Certificate of Participation" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Certificate of Achievement" })).toBeInTheDocument();
+    expect(screen.getAllByTitle(/for Amina Hassan/)).toHaveLength(2);
+    expect(screen.getByTitle("Certificate of Participation for Amina Hassan")).toHaveAttribute(
+      "src",
+      "/api/v1/certificates/5/pdf/",
+    );
+    expect(screen.getByTitle("Certificate of Achievement for Amina Hassan")).toHaveAttribute(
+      "src",
+      "/api/v1/certificates/6/pdf/",
+    );
+    expect(screen.getByText("First Place", { selector: ".ctf-cert-position" })).toBeInTheDocument();
 
     const winnerCard = container.querySelector('[data-certificate-type="WINNER"]') as HTMLElement;
     const participationCard = container.querySelector(
@@ -364,41 +416,22 @@ describe("CertificatesPage", () => {
     ) as HTMLElement;
     expect(winnerCard).toBeTruthy();
     expect(participationCard).toBeTruthy();
-    const participationSrc = decodeURIComponent(
-      (within(participationCard).getByRole("img") as HTMLImageElement).getAttribute("src") ?? "",
-    );
-    expect(participationSrc).toContain("KIUTCTF-1234ABCD");
-    expect(within(winnerCard).queryByText(/Issued by the backend/)).not.toBeInTheDocument();
-    expect(within(participationCard).queryByText(/Issued by the backend/)).not.toBeInTheDocument();
+    expect(within(winnerCard).getByText("KIUTCTF-WINNER01")).toBeInTheDocument();
+    expect(within(participationCard).getByText("KIUTCTF-1234ABCD")).toBeInTheDocument();
 
-    fireEvent.click(within(winnerCard).getByRole("button", { name: "Download PNG" }));
-    await waitFor(() =>
-      expect(mocks.downloadCertificatePng).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: "Winner Certificate",
-          category: "1st Position",
-          wording: "for achieving the 1st Position in the Capture the Flag competition at",
-        }),
-        "kiut-ctf-certificate-KIUTCTF-WINNER01.png",
-      ),
-    );
     fireEvent.click(within(winnerCard).getByRole("button", { name: "Download PDF" }));
+    await waitFor(() => expect(mocks.downloadCertificatePdf).toHaveBeenCalledWith(6));
     await waitFor(() =>
-      expect(mocks.downloadCertificatePdf).toHaveBeenCalledWith(
-        expect.objectContaining({ title: "Winner Certificate" }),
-        "kiut-ctf-certificate-KIUTCTF-WINNER01.pdf",
-      ),
+      expect(mocks.triggerDownload).toHaveBeenCalledWith(expect.any(Blob), "kiut-certificate-6.pdf"),
     );
     fireEvent.click(within(participationCard).getByRole("button", { name: "Download PDF" }));
+    await waitFor(() => expect(mocks.downloadCertificatePdf).toHaveBeenCalledWith(5));
     await waitFor(() =>
-      expect(mocks.downloadCertificatePdf).toHaveBeenCalledWith(
-        expect.objectContaining({ title: "Competitor Participation Certificate" }),
-        "kiut-ctf-certificate-KIUTCTF-1234ABCD.pdf",
-      ),
+      expect(mocks.triggerDownload).toHaveBeenCalledWith(expect.any(Blob), "kiut-certificate-5.pdf"),
     );
   });
 
-  it("shows an attending guest one guest attendance certificate only", async () => {
+  it("shows an attending guest one guest appreciation certificate only", async () => {
     authState.session = participantSession;
     mocks.getMyCertificates.mockResolvedValue({
       official: { available: true, reason: "", certificates: [guestCertificate] },
@@ -407,12 +440,13 @@ describe("CertificatesPage", () => {
     const { container } = renderWithRouter(<CertificatesPage />);
     fireEvent.click(await screen.findByRole("tab", { name: "Official certificates" }));
     await waitFor(() => expect(container.querySelectorAll(".ctf-cert-item")).toHaveLength(1));
-    expect(screen.getByRole("heading", { name: "Guest Attendance Certificate" })).toBeInTheDocument();
-    const preview = screen.getByRole("img", { name: /Guest Attendance Certificate for Amina Hassan/ });
-    const decoded = decodeURIComponent(preview.getAttribute("src") ?? "");
-    expect(decoded).toContain("Guest Attendance Certificate");
-    expect(decoded).toContain("Guest / Attendee");
-    expect(decoded).not.toContain("Winner Certificate");
+    expect(screen.getByRole("heading", { name: "Certificate of Appreciation" })).toBeInTheDocument();
+    expect(screen.getByTitle("Certificate of Appreciation for Amina Hassan")).toHaveAttribute(
+      "src",
+      "/api/v1/certificates/7/pdf/",
+    );
+    expect(screen.getByText("KIUTCTF-GUEST01")).toBeInTheDocument();
+    expect(screen.queryByText(/Winner/)).not.toBeInTheDocument();
     expect(container.querySelector('[data-certificate-type="WINNER"]')).toBeNull();
   });
 });

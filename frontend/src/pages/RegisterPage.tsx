@@ -70,7 +70,7 @@ function focusFirstError(fields: Record<string, string>) {
   }
 }
 
-export default function RegisterForm() {
+function RegisterForm() {
   const navigate = useNavigate();
   const { signInWithSession } = useAuth();
 
@@ -684,5 +684,20 @@ export default function RegisterForm() {
           Already have an account? <Link to="/login">Login</Link>
         </p>
       </form>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <div className="ctf-auth-content" data-auth-page="register">
+      <div className="ctf-auth-form-wrap wide">
+        <header className="ctf-auth-head">
+          <h1>Create account</h1>
+        </header>
+        <div className="ctf-auth-body">
+          <RegisterForm />
+        </div>
+      </div>
+    </div>
   );
 }

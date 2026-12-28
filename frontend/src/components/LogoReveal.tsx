@@ -1,76 +1,105 @@
-import { useEffect, useRef } from "react";
-import { LiquidGlassLogo } from "./liquid-glass-logo/liquid-glass-logo";
-import { liquidGlassLogoDefaults, liquidGlassLogoFinishTime } from "./liquid-glass-logo/liquid-glass-logo-renderer";
+import { useEffect, useRef, useState } from "react";
+import { createLiquidRevealRenderer, type LiquidRevealRenderer } from "./liquid-reveal-webgl";
 
-const QUICK_REVEAL_MS = 280;
-const REDUCED_REVEAL_MS = 700;
+export const REVEAL_TIMELINE = {
+  pourEnd: 1200,
+  coverEnd: 2500,
+  logoStart: 2000,
+  logoEnd: 3400,
+  dashboardStart: 3200,
+  total: 4800,
+} as const;
 
-export default function LogoReveal({
-  quick = false,
-  onDone,
-}: {
-  quick?: boolean;
-  onDone?: () => void;
-}) {
+export const REDUCED_REVEAL_MS = 800;
+
+const LOGO_SRC = "/brand/kiut-digital-club-logo.png";
+
+type RevealMode = "pending" | "webgl" | "fallback" | "reduced";
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+export default function LogoReveal({ onDone }: { onDone?: () => void }) {
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
-
-  const tuning = {
-    ...liquidGlassLogoDefaults,
-    theme: "dark" as const,
-    background: "#000000",
-    logo: "/brand/kiut-digital-club-logo.png",
-    mark: "",
-    text: "",
-    ending: "logo" as const,
-    tile: false,
-    logoColor: "original",
-    logoSize: 320,
-    logoScale: 0.82,
-    finalLogoScale: 1,
-    speed: quick ? 1.6 : 1,
-  };
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [reduced] = useState(prefersReducedMotion);
+  const [mode, setMode] = useState<RevealMode>(() => (reduced ? "reduced" : "pending"));
 
   useEffect(() => {
-    const reduced =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let disposed = false;
 
-    let duration = quick ? QUICK_REVEAL_MS : reduced ? REDUCED_REVEAL_MS : liquidGlassLogoFinishTime(tuning) * 1000 / tuning.speed;
-    // Keep a sensible minimum so the animation is visible.
-    duration = Math.max(duration, quick ? 200 : reduced ? 400 : 900);
+    if (reduced) {
+      const timer = window.setTimeout(() => {
+        if (!disposed) doneRef.current?.();
+      }, REDUCED_REVEAL_MS);
+      return () => {
+        disposed = true;
+        window.clearTimeout(timer);
+      };
+    }
 
-    const timer = window.setTimeout(() => doneRef.current?.(), duration);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quick]);
+    let renderer: LiquidRevealRenderer | null = null;
+    const canvas = canvasRef.current;
+    if (canvas) {
+      try {
+        renderer = createLiquidRevealRenderer(canvas, {
+          logoSrc: LOGO_SRC,
+          durationMs: REVEAL_TIMELINE.total,
+          onFailure: () => {
+            if (!disposed) setMode("fallback");
+          },
+        });
+      } catch {
+        renderer = null;
+      }
+    }
+    setMode(renderer ? "webgl" : "fallback");
+
+    const timer = window.setTimeout(() => {
+      if (!disposed) doneRef.current?.();
+    }, REVEAL_TIMELINE.total);
+
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+      renderer?.dispose();
+    };
+  }, [reduced]);
+
+  const isReduced = reduced || mode === "reduced";
 
   return (
     <div
-      className="ctf-reveal"
+      className={`ctf-reveal${isReduced ? " is-reduced" : ""}`}
       role="status"
       aria-live="polite"
       aria-label="KIUT Digital Club"
-      data-reveal={quick ? "quick" : "full"}
-      style={{ position: "fixed", inset: 0, background: "#000000", zIndex: 9999 }}
+      data-reveal={isReduced ? "reduced" : "full"}
+      data-mode={mode}
     >
-      <LiquidGlassLogo
-        height="100%"
-        logo={tuning.logo}
-        mark={tuning.mark}
-        text={tuning.text}
-        ending={tuning.ending}
-        theme={tuning.theme}
-        background={tuning.background}
-        tile={tuning.tile}
-        logoColor={tuning.logoColor}
-        logoSize={tuning.logoSize}
-        logoScale={tuning.logoScale}
-        finalLogoScale={tuning.finalLogoScale}
-        speed={tuning.speed}
-        style={{ width: "100%", height: "100%" }}
-        aria-label="KIUT Digital Club"
-      />
+      <canvas ref={canvasRef} className="ctf-reveal-liquid" aria-hidden="true" />
+      <div className="ctf-reveal-fallback" aria-hidden="true">
+        <span className="ctf-reveal-blob ctf-reveal-blob-a" />
+        <span className="ctf-reveal-blob ctf-reveal-blob-b" />
+        <span className="ctf-reveal-blob ctf-reveal-blob-c" />
+        <span className="ctf-reveal-sheen" />
+      </div>
+      <div className="ctf-reveal-logo-wrap" aria-hidden="true">
+        <img
+          className="ctf-reveal-logo-img"
+          src={LOGO_SRC}
+          alt=""
+          width={960}
+          height={654}
+          draggable={false}
+        />
+      </div>
     </div>
   );
 }

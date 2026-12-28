@@ -856,7 +856,41 @@ export interface OfficialCertificate {
   event_date: string;
   wording: string;
   issued_at: string;
+  signatories: CertificateSignatory[];
   designations: string[];
+  verification_url: string;
+  pdf_url: string;
+}
+
+export interface CertificateSignatory {
+  name: string;
+  role: string;
+}
+
+export interface CertificateVerification {
+  valid: boolean;
+  sample: boolean;
+  status: string;
+  reference: string;
+  certificate_type: CertificateType;
+  certificate_type_label: string;
+  title: string;
+  category: "COMPETITOR" | "GUEST";
+  category_label: string;
+  position: 1 | 2 | 3 | null;
+  position_label: string | null;
+  participant_name: string;
+  university: string;
+  university_short_name?: string;
+  event_name: string;
+  event_date: string;
+  issued_at: string | null;
+  revoked_at: string | null;
+  verification_url: string;
+  wording?: string;
+  signatories?: CertificateSignatory[];
+  designations?: string[];
+  pdf_url?: string;
 }
 
 export interface OfficialCertificateState {

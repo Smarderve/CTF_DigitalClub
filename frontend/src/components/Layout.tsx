@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import LogoReveal from "./LogoReveal";
 
 export const DIGITAL_CLUB_URL =
   (import.meta.env.VITE_DIGITAL_CLUB_URL as string | undefined) ?? "https://digitalclubwebmcp.vercel.app/";
@@ -292,7 +291,7 @@ export function AuthBrand() {
       <div className="ctf-auth-brand-inner">
         <a href={DIGITAL_CLUB_URL} className="ctf-auth-logo" aria-label="KIUT Digital Club website">
           <img
-            src="/brand/kiut-digital-club-logo.png"
+            src="/brand/kiut-digital-club-logo.svg"
             alt="KIUT Digital Club"
             width={960}
             height={654}
@@ -363,14 +362,15 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-export function LoadingScreen({
-  quick = false,
-  onDone,
-}: {
-  quick?: boolean;
-  onDone?: () => void;
-}) {
-  return <LogoReveal quick={quick} onDone={onDone} />;
+export function LoadingScreen() {
+  return (
+    <div className="ctf-boot" role="status" aria-live="polite" aria-label="Loading">
+      <div className="ctf-boot-card">
+        <img src="/brand/kiut-digital-club-logo.png" alt="KIUT Digital Club" width={960} height={654} />
+        <span className="ctf-boot-bar" aria-hidden="true" />
+      </div>
+    </div>
+  );
 }
 
 export function AuthErrorScreen({ message, onRetry }: { message: string; onRetry: () => void }) {

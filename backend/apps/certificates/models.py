@@ -16,9 +16,9 @@ class Certificate(models.Model):
         GUEST = "GUEST", "Guest"
 
     class CertificateType(models.TextChoices):
-        COMPETITOR_PARTICIPATION = "COMPETITOR_PARTICIPATION", "Competitor Participation Certificate"
-        WINNER = "WINNER", "Winner Certificate"
-        GUEST_ATTENDANCE = "GUEST_ATTENDANCE", "Guest Attendance Certificate"
+        COMPETITOR_PARTICIPATION = "COMPETITOR_PARTICIPATION", "Certificate of Participation"
+        WINNER = "WINNER", "Certificate of Achievement"
+        GUEST_ATTENDANCE = "GUEST_ATTENDANCE", "Certificate of Appreciation"
 
     class Status(models.TextChoices):
         ISSUED = "ISSUED", "Issued"
@@ -44,6 +44,7 @@ class Certificate(models.Model):
     event_name = models.CharField(max_length=150)
     event_date = models.CharField(max_length=80)
     wording = models.TextField()
+    signatories = models.JSONField(default=list, blank=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.ISSUED)
     issued_at = models.DateTimeField(default=timezone.now)
     issued_by = models.ForeignKey(

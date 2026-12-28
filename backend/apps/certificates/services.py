@@ -7,13 +7,26 @@ Official certificate types:
 """
 
 import secrets
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.audit import services as audit
 from apps.certificates.models import Certificate
+from apps.certificates.presentation import (
+    CATEGORY_LABELS,
+    CERTIFICATE_TITLES,
+    COMPETITOR_TYPE,
+    GUEST_TYPE,
+    POSITION_LABELS,
+    WINNER_TYPE,
+    build_signatories,
+    build_wording,
+    signatory_designations,
+)
 from apps.events.models import Event
 from apps.registrations.models import Registration, RegistrationStatus
 from apps.scoring import services as scoring_services
@@ -22,14 +35,12 @@ from apps.tickets.models import CheckIn
 from common.exceptions import ApiError
 
 COMPLETED_EVENT_STATES = (Event.State.COMPLETED, Event.State.ARCHIVED)
-COMPETITOR_WORDING = "for participating as a Competitor in the Capture the Flag challenges at"
-GUEST_WORDING = "for attending as a Guest at"
-POSITION_LABELS = {1: "1st Position", 2: "2nd Position", 3: "3rd Position"}
 TYPE_ORDER = {
     Certificate.CertificateType.COMPETITOR_PARTICIPATION: 0,
     Certificate.CertificateType.WINNER: 1,
     Certificate.CertificateType.GUEST_ATTENDANCE: 2,
 }
+SAMPLE_REFERENCE = "SAMPLE-DEMO-0000"
 
 
 def _event_date(event: Event) -> str:
@@ -173,23 +184,29 @@ def evaluate_eligibility(user, registration: Registration | None = None) -> dict
     return {"eligible": True, "reason": "", "registration": registration, "certificates": certificates}
 
 
+def certificate_verification_url(reference: str) -> str:
+    base = (getattr(settings, "CERTIFICATE_PUBLIC_BASE_URL", "") or "http://127.0.0.1:5173").rstrip("/")
+    return f"{base}/verify/certificate/{quote(reference, safe='')}"
+
+
 def certificate_payload(certificate: Certificate) -> dict:
+    signatories = certificate.signatories or build_signatories(certificate.event)
     position_label = None
     if certificate.certificate_type == Certificate.CertificateType.WINNER:
         position_label = POSITION_LABELS.get(certificate.position)
     if certificate.certificate_type == Certificate.CertificateType.WINNER:
         category_label = position_label or "Winner"
     elif certificate.category == Certificate.Category.COMPETITOR:
-        category_label = "Competitor"
+        category_label = CATEGORY_LABELS["COMPETITOR"]
     else:
-        category_label = "Guest / Attendee"
+        category_label = CATEGORY_LABELS["GUEST"]
     return {
         "id": certificate.pk,
         "reference": certificate.reference,
         "mode": "OFFICIAL",
         "status": certificate.status,
         "certificate_type": certificate.certificate_type,
-        "certificate_type_label": certificate.get_certificate_type_display(),
+        "certificate_type_label": CERTIFICATE_TITLES.get(certificate.certificate_type, certificate.title),
         "title": certificate.title,
         "category": certificate.category,
         "category_label": category_label,
@@ -202,7 +219,10 @@ def certificate_payload(certificate: Certificate) -> dict:
         "event_date": certificate.event_date,
         "wording": certificate.wording,
         "issued_at": certificate.issued_at.isoformat(),
-        "designations": ["Authorised Signatory", "Event Coordinator"],
+        "signatories": signatories,
+        "designations": signatory_designations(signatories),
+        "verification_url": certificate_verification_url(certificate.reference),
+        "pdf_url": f"/api/v1/certificates/{certificate.pk}/pdf/",
     }
 
 
@@ -211,13 +231,13 @@ def _new_reference(event: Event) -> str:
     return f"{prefix}-{secrets.token_hex(4).upper()}"
 
 
-def _certificate_content(spec: dict) -> tuple[str, str, str, int | None]:
+def _certificate_content(spec: dict, event_name: str) -> tuple[str, str, str, int | None]:
     certificate_type = spec["certificate_type"]
     if certificate_type == Certificate.CertificateType.GUEST_ATTENDANCE:
         return (
-            Certificate.CertificateType.GUEST_ATTENDANCE.label,
+            CERTIFICATE_TITLES[GUEST_TYPE],
             Certificate.Category.GUEST,
-            GUEST_WORDING,
+            build_wording(GUEST_TYPE, event_name),
             None,
         )
     if certificate_type == Certificate.CertificateType.WINNER:
@@ -225,15 +245,15 @@ def _certificate_content(spec: dict) -> tuple[str, str, str, int | None]:
         if position not in POSITION_LABELS:
             raise ApiError("CERTIFICATE_ISSUE_FAILED", "Verified winner position is required.", 409)
         return (
-            Certificate.CertificateType.WINNER.label,
+            CERTIFICATE_TITLES[WINNER_TYPE],
             Certificate.Category.COMPETITOR,
-            f"for achieving the {POSITION_LABELS[position]} in the Capture the Flag competition at",
+            build_wording(WINNER_TYPE, event_name, position),
             position,
         )
     return (
-        Certificate.CertificateType.COMPETITOR_PARTICIPATION.label,
+        CERTIFICATE_TITLES[COMPETITOR_TYPE],
         Certificate.Category.COMPETITOR,
-        COMPETITOR_WORDING,
+        build_wording(COMPETITOR_TYPE, event_name),
         None,
     )
 
@@ -242,7 +262,8 @@ def _issue_certificate(registration: Registration, spec: dict):
     user = registration.user
     event = registration.event
     university = registration.university
-    title, category, wording, position = _certificate_content(spec)
+    title, category, wording, position = _certificate_content(spec, event.name)
+    signatories = build_signatories(event)
     certificate_type = spec["certificate_type"]
     for _ in range(5):
         reference = _new_reference(event)
@@ -267,6 +288,7 @@ def _issue_certificate(registration: Registration, spec: dict):
                 event_name=event.name,
                 event_date=_event_date(event),
                 wording=wording,
+                signatories=signatories,
             )
             audit.record(
                 actor=None,
@@ -344,9 +366,119 @@ def official_certificate_state(user) -> dict:
 
 
 def participant_certificate(user, pk: int) -> dict:
-    certificate = Certificate.objects.filter(
+    certificate = Certificate.objects.select_related("event").filter(
         pk=pk, user=user, status=Certificate.Status.ISSUED
     ).first()
     if certificate is None:
         raise ApiError("NOT_FOUND", "Certificate not found.", 404)
     return certificate_payload(certificate)
+
+
+def public_verification_payload(reference: str) -> dict:
+    """Public certificate verification data; never exposes private identity data."""
+    reference = (reference or "").strip()
+    if reference.upper().startswith("SAMPLE-DEMO"):
+        return {
+            "valid": False,
+            "sample": True,
+            "status": "SAMPLE",
+            "reference": reference.upper(),
+            "certificate_type": COMPETITOR_TYPE,
+            "certificate_type_label": "Sample Certificate Preview",
+            "title": "Certificate Sample Preview",
+            "category": "COMPETITOR",
+            "category_label": "Sample Participant",
+            "position": None,
+            "position_label": None,
+            "participant_name": "Amani Z. Mfano (Sample Participant)",
+            "university": "Sample University — Demonstration Only",
+            "event_name": "KIUT Cyber Competition — Sample Preview",
+            "event_date": "Sample only",
+            "issued_at": None,
+            "revoked_at": None,
+            "verification_url": certificate_verification_url(reference.upper()),
+        }
+    certificate = (
+        Certificate.objects.select_related("event")
+        .filter(reference=reference)
+        .first()
+    )
+    if certificate is None:
+        raise ApiError("NOT_FOUND", "Certificate not found.", 404)
+    payload = certificate_payload(certificate)
+    payload.update(
+        {
+            "valid": certificate.status == Certificate.Status.ISSUED,
+            "sample": False,
+            "revoked_at": certificate.revoked_at.isoformat() if certificate.revoked_at else None,
+        }
+    )
+    return payload
+
+
+def participant_certificate_pdf(user, pk: int) -> bytes:
+    certificate = Certificate.objects.select_related("event", "event__responsible_administrator").filter(
+        pk=pk, user=user, status=Certificate.Status.ISSUED
+    ).first()
+    if certificate is None:
+        raise ApiError("NOT_FOUND", "Certificate not found.", 404)
+    from apps.certificates.pdf import render_certificate_pdf
+
+    return render_certificate_pdf(certificate_payload(certificate))
+
+
+def sample_certificate_pdf(certificate_type: str, position: int | None = None) -> bytes:
+    from apps.certificates.pdf import render_certificate_pdf
+
+    normalized = certificate_type.upper()
+    if normalized == Certificate.CertificateType.WINNER:
+        normalized = WINNER_TYPE
+        if position not in POSITION_LABELS:
+            position = 1
+    elif normalized == Certificate.CertificateType.GUEST_ATTENDANCE:
+        normalized = GUEST_TYPE
+        position = None
+    elif normalized == Certificate.CertificateType.COMPETITOR_PARTICIPATION:
+        normalized = COMPETITOR_TYPE
+        position = None
+    else:
+        raise ApiError("NOT_FOUND", "Sample certificate not found.", 404)
+    event_name = "KIUT Cyber Competition"
+    title = CERTIFICATE_TITLES[normalized]
+    category = "GUEST" if normalized == GUEST_TYPE else "COMPETITOR"
+    if normalized == WINNER_TYPE:
+        category_label = POSITION_LABELS[position]
+        position_label = POSITION_LABELS[position]
+    elif normalized == GUEST_TYPE:
+        category_label = CATEGORY_LABELS["GUEST"]
+        position_label = None
+    else:
+        category_label = CATEGORY_LABELS["COMPETITOR"]
+        position_label = None
+    sample = {
+        "id": 0,
+        "reference": SAMPLE_REFERENCE,
+        "mode": "SAMPLE",
+        "status": "SAMPLE",
+        "certificate_type": normalized,
+        "certificate_type_label": title,
+        "title": title,
+        "category": category,
+        "category_label": category_label,
+        "position": position,
+        "position_label": position_label,
+        "participant_name": "Amani Z. Mfano",
+        "university": "Sample University — Demonstration Only",
+        "university_short_name": "SAMPLE",
+        "event_name": event_name,
+        "event_date": "21 December 2026",
+        "wording": build_wording(normalized, event_name, position),
+        "issued_at": "2026-12-21T10:00:00+00:00",
+        "signatories": [
+            {"name": "Sample Signatory", "role": "Authorised Signatory"},
+            {"name": "Sample Coordinator", "role": "Event Coordinator"},
+        ],
+        "designations": ["Authorised Signatory", "Event Coordinator"],
+        "verification_url": certificate_verification_url(SAMPLE_REFERENCE),
+    }
+    return render_certificate_pdf(sample)
