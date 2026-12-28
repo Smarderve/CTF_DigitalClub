@@ -1,7 +1,6 @@
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.accounts.models import User
 from apps.notifications import services
 from common.permissions import SessionAccount, SecureAPIView
 
@@ -10,7 +9,12 @@ class NotificationListView(SecureAPIView):
     permission_classes = [IsAuthenticated, SessionAccount]
 
     def get(self, request):
-        queryset = services.notifications_for_user(request.user)
+        services.process_scheduled_notifications()
+        queryset = services.notifications_for_user(
+            request.user,
+            filter_name=request.query_params.get("filter"),
+            category=request.query_params.get("category"),
+        )
         try:
             limit = min(max(int(request.query_params.get("limit", 100)), 1), 200)
         except (TypeError, ValueError):
@@ -25,12 +29,39 @@ class NotificationListView(SecureAPIView):
         )
 
 
+class NotificationDetailView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request, pk: int):
+        from common.exceptions import ApiError
+
+        notification = (
+            services.base_queryset_for_user(request.user).filter(pk=pk).first()
+        )
+        if notification is None:
+            raise ApiError("NOT_FOUND", "Notification not found.", 404)
+        return Response(services.notification_payload(notification))
+
+
+class NotificationCountView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request):
+        services.process_scheduled_notifications()
+        return Response({"unread_count": services.unread_count_for_user(request.user)})
+
+
 class NotificationReadView(SecureAPIView):
     permission_classes = [IsAuthenticated, SessionAccount]
 
     def post(self, request, pk: int):
         notification = services.mark_notification_read(user=request.user, notification_id=pk)
-        return Response(services.notification_payload(notification))
+        return Response(
+            {
+                **services.notification_payload(notification),
+                "unread_count": services.unread_count_for_user(request.user),
+            }
+        )
 
 
 class NotificationReadAllView(SecureAPIView):
@@ -39,3 +70,14 @@ class NotificationReadAllView(SecureAPIView):
     def post(self, request):
         updated = services.mark_all_read(user=request.user)
         return Response({"updated": updated, "unread_count": services.unread_count_for_user(request.user)})
+
+
+class NotificationSettingsView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request):
+        return Response(services.preference_payload(services.preference_for_user(request.user)))
+
+    def patch(self, request):
+        preference = services.update_preferences(request.user, request.data)
+        return Response(services.preference_payload(preference))

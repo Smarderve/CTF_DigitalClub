@@ -7,9 +7,12 @@ import {
   challengeStateLabels,
   difficultyLabels,
   formatBytes,
+  formatDateTime,
+  fromDateTimeLocal,
   labelFor,
   pointsModeLabels,
   statusClass,
+  toDateTimeLocal,
 } from "../../format";
 
 export default function AdminChallengesPage() {
@@ -23,7 +26,7 @@ export default function AdminChallengesPage() {
   const [error, setError] = useState("");
   const [form, setForm] = useState({ title: "", category: "Web Exploitation", difficulty: "EASY", description: "", points_mode: "FIXED", fixed_points: "100", first_blood_bonus_points: "25", initial_points: "500", minimum_points: "100", decay_span: "20", hint_limit: "" });
   const [flags, setFlags] = useState<Record<number, string>>({});
-  const [edits, setEdits] = useState<Record<number, { title: string; category: string; difficulty: string; description: string; fixed_points: string; first_blood_bonus_points: string; state: string }>>({});
+  const [edits, setEdits] = useState<Record<number, { title: string; category: string; difficulty: string; description: string; fixed_points: string; first_blood_bonus_points: string; state: string; lock_at: string }>>({});
   const [hintForms, setHintForms] = useState<Record<number, { title: string; body: string; order: string }>>({});
   const [activity, setActivity] = useState<Record<number, AdminChallengeActivity>>({});
 
@@ -47,6 +50,7 @@ export default function AdminChallengesPage() {
                   ? ""
                   : String(item.first_blood_bonus_points),
               state: item.state ?? "DRAFT",
+              lock_at: toDateTimeLocal(item.lock_at),
             },
           ]),
         ),
@@ -123,6 +127,7 @@ export default function AdminChallengesPage() {
         fixed_points: Number(values.fixed_points),
         first_blood_bonus_points:
           values.first_blood_bonus_points === "" ? null : Number(values.first_blood_bonus_points),
+        lock_at: fromDateTimeLocal(values.lock_at),
       });
       setNotice("Challenge updated.");
       await load();
@@ -147,6 +152,16 @@ export default function AdminChallengesPage() {
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Challenge could not be updated.");
+    }
+  };
+
+  const lockNow = async (challenge: ChallengeItem) => {
+    try {
+      await api.lockChallenge(challenge.id);
+      setNotice(`Challenge ${challenge.title} locked. Participants were notified.`);
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Challenge could not be locked.");
     }
   };
 
@@ -263,11 +278,19 @@ export default function AdminChallengesPage() {
                   <p className="hint">
                     {item.category} · {labelFor(difficultyLabels, item.difficulty)} · {labelFor(pointsModeLabels, item.points_mode)} · current {item.current_points} pts · First Blood bonus {item.effective_first_blood_bonus_points ?? item.first_blood_bonus_points ?? 0} pts · {item.solve_count ?? 0} solves · {item.attempt_count ?? 0} attempts · flag {item.flag_configured ? "configured" : "missing"}
                     {item.first_blood_username ? ` · First Blood @${item.first_blood_username}` : " · First Blood open"}
+                    {item.is_locked
+                      ? ` · Locked${item.locked_at ? ` ${formatDateTime(item.locked_at)}` : ""}`
+                      : item.lock_at
+                        ? ` · Lock scheduled ${formatDateTime(item.lock_at)}`
+                        : ""}
                   </p>
                 </div>
                 {permissions.has("challenge.manage") && (
                   <div className="row-actions">
                     <button className="button button-secondary button-small" type="button" onClick={() => void updateState(item, item.state === "PUBLISHED" ? "DISABLED" : "PUBLISHED")}>{item.state === "PUBLISHED" ? "Disable" : "Publish"}</button>
+                    {item.state === "PUBLISHED" && !item.is_locked && (
+                      <button className="button button-secondary button-small" type="button" onClick={() => void lockNow(item)}>Lock now</button>
+                    )}
                   </div>
                 )}
               </div>
@@ -285,6 +308,7 @@ export default function AdminChallengesPage() {
                     <div className="field-row">
                       <div className="field"><label htmlFor={`edit-points-${item.id}`}>Base points</label><input id={`edit-points-${item.id}`} type="number" min={1} value={edits[item.id].fixed_points} onChange={(e) => setEdits({ ...edits, [item.id]: { ...edits[item.id], fixed_points: e.target.value } })} /></div>
                       <div className="field"><label htmlFor={`edit-fb-${item.id}`}>First Blood bonus (empty = event default)</label><input id={`edit-fb-${item.id}`} type="number" min={0} value={edits[item.id].first_blood_bonus_points} onChange={(e) => setEdits({ ...edits, [item.id]: { ...edits[item.id], first_blood_bonus_points: e.target.value } })} /></div>
+                      <div className="field"><label htmlFor={`edit-lock-${item.id}`}>Scheduled lock (optional)</label><input id={`edit-lock-${item.id}`} type="datetime-local" value={edits[item.id].lock_at} onChange={(e) => setEdits({ ...edits, [item.id]: { ...edits[item.id], lock_at: e.target.value } })} /><small className="hint">Only challenges with an explicit lock schedule become unavailable at that time.</small></div>
                     </div>
                     <button className="button button-small" type="submit">Save changes</button>
                     <p className="hint">Points changes affect future solves only. Existing ledger entries stay unchanged.</p>

@@ -685,19 +685,35 @@ export interface PublicCompetition {
 export interface NotificationItem {
   id: number;
   kind: string;
+  category: string;
   title: string;
   message: string;
+  action_url?: string;
+  destination?: string;
+  sender?: { id: number; name: string; username?: string } | null;
+  published_at?: string | null;
+  announcement_id?: number | null;
   data: Record<string, unknown>;
   event: { id: number; name: string; slug: string } | null;
   read: boolean;
   read_at: string | null;
   created_at: string;
+  unread_count?: number;
 }
 
 export interface NotificationListResponse {
   results: NotificationItem[];
   count: number;
   unread_count: number;
+}
+
+export interface NotificationSettings {
+  sound_enabled: boolean;
+  in_app_enabled: boolean;
+  disabled_categories: string[];
+  optional_categories: string[];
+  essential_categories: string[];
+  updated_at: string;
 }
 
 export interface ChallengeAttachment {
@@ -737,6 +753,9 @@ export interface ChallengeItem {
   attachments?: ChallengeAttachment[];
   solved?: boolean;
   release_at?: string | null;
+  lock_at?: string | null;
+  locked_at?: string | null;
+  is_locked?: boolean;
   first_blood_at?: string | null;
   state?: string;
   flag_configured?: boolean;
@@ -783,10 +802,59 @@ export interface AnnouncementItem {
   event: { id: number; name: string; slug: string };
   title: string;
   body: string;
+  category?: string;
   audience: string;
+  target_type?: string;
+  target_university?: { id: number; name: string; short_name?: string } | null;
+  target_users?: Array<{ id: number; username: string; full_name: string }>;
+  action_url?: string;
+  source?: string;
+  sender?: { id: number; name: string; username?: string } | null;
   published_at: string | null;
   status?: string;
+  stats?: {
+    intended_recipients: number;
+    delivered: number;
+    read_count: number;
+    unread_count: number;
+    read_percentage: number;
+  };
   revisions?: Array<{ title: string; body: string; audience: string; edited_at: string }>;
+}
+
+export interface AnnouncementAnalytics {
+  total_published: number;
+  total_recipients: number;
+  total_read: number;
+  total_unread: number;
+  read_percentage: number;
+}
+
+export interface AdminAnnouncementListResponse {
+  results: AnnouncementItem[];
+  analytics: AnnouncementAnalytics;
+}
+
+export interface AnnouncementRecipient {
+  id: number;
+  username: string;
+  full_name: string;
+  email: string;
+  audience: string;
+  account_category: string;
+  university: { id: number; name: string; short_name?: string } | null;
+}
+
+export interface AnnouncementPreview {
+  title: string;
+  message: string;
+  category: string;
+  target_type: string;
+  audience: string;
+  action_url: string;
+  event: { id: number; name: string; slug: string };
+  target_count: number;
+  sample_recipients: Array<{ id: number; username: string; full_name: string }>;
 }
 
 export interface TicketItem {

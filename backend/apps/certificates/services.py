@@ -305,6 +305,22 @@ def _issue_certificate(registration: Registration, spec: dict):
                     "registration_id": registration.pk,
                 },
             )
+            from apps.notifications import services as notification_services
+
+            notification_services.notify(
+                user=user,
+                event=event,
+                kind="CERTIFICATES",
+                category="CERTIFICATES",
+                title="Certificate Available",
+                message=(
+                    f"Your {certificate.title} for {event.name} is now available. "
+                    "Visit the Certificates section to view and download it."
+                ),
+                action_url="/certificates",
+                data={"certificate_id": certificate.pk, "reference": certificate.reference},
+                dedupe_key=f"certificate-issued:{certificate.pk}",
+            )
             return certificate
     except IntegrityError:
         existing = Certificate.objects.filter(

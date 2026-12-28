@@ -47,6 +47,8 @@ class Challenge(models.Model):
     decay_span = models.PositiveIntegerField(default=50)
     state = models.CharField(max_length=12, choices=State.choices, default=State.DRAFT)
     release_at = models.DateTimeField(null=True, blank=True)
+    lock_at = models.DateTimeField(null=True, blank=True)
+    locked_at = models.DateTimeField(null=True, blank=True)
     order = models.PositiveIntegerField(default=0)
     hint_limit = models.PositiveSmallIntegerField(null=True, blank=True)
     case_sensitive_flag = models.BooleanField(default=False)
@@ -85,7 +87,11 @@ class Challenge(models.Model):
     @property
     def is_released(self):
         now = timezone.now()
-        return self.state == self.State.PUBLISHED and (self.release_at is None or self.release_at <= now)
+        if self.state != self.State.PUBLISHED or self.locked_at is not None:
+            return False
+        if self.lock_at is not None and self.lock_at <= now:
+            return False
+        return self.release_at is None or self.release_at <= now
 
 
 class ChallengeAttachment(models.Model):

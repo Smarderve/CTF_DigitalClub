@@ -469,6 +469,37 @@ def transition_event(actor, event_id: int, to_state: str, *, reason: str = "", r
         before={"state": previous},
         after={"state": event.state, "archived_attachments_removed": archived_attachments_removed},
     )
+    from apps.notifications import services as notifications
+
+    if to_state == Event.State.ACTIVE:
+        deadline = ""
+        if event.ends_at:
+            local_end = timezone.localtime(event.ends_at)
+            deadline = f" The competition is scheduled to end on {local_end.strftime('%d %b %Y, %H:%M %Z')}."
+        notifications.create_group_notification(
+            event=event,
+            category="COMPETITION",
+            title="Competition Started",
+            message=f"{event.name} is now live. Visit the Challenges section to begin solving.{deadline}",
+            target_type="ALL",
+            audience="PUBLIC",
+            action_url="/challenges",
+            dedupe_key=f"event-started:{event.pk}",
+        )
+    elif to_state == Event.State.COMPLETED:
+        notifications.create_group_notification(
+            event=event,
+            category="COMPETITION",
+            title="Competition Ended",
+            message=(
+                f"{event.name} has ended. Thank you for participating. "
+                "Review the leaderboard for final standings and updates."
+            ),
+            target_type="ALL",
+            audience="PUBLIC",
+            action_url="/leaderboard",
+            dedupe_key=f"event-ended:{event.pk}",
+        )
     return event
 
 
@@ -517,6 +548,34 @@ def publish_results(actor, event_id: int, *, reason: str = "", request=None) -> 
         reason=reason,
         request=request,
         after={"results_published_at": event.results_published_at.isoformat()},
+    )
+    from apps.notifications import services as notifications
+
+    notifications.create_group_notification(
+        event=event,
+        category="LEADERBOARD",
+        title="Final Results Published",
+        message=(
+            f"The official final standings for {event.name} have been published. "
+            "Visit the Leaderboard to review the results."
+        ),
+        target_type="ALL",
+        audience="PUBLIC",
+        action_url="/leaderboard",
+        dedupe_key=f"event-results:{event.pk}",
+    )
+    notifications.create_group_notification(
+        event=event,
+        category="CERTIFICATES",
+        title="Certificates Available",
+        message=(
+            "Official certificates are now being issued for eligible participants. "
+            "Visit the Certificates section to view and download yours."
+        ),
+        target_type="ALL",
+        audience="PUBLIC",
+        action_url="/certificates",
+        dedupe_key=f"event-certificates:{event.pk}",
     )
     return event
 

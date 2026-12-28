@@ -18,7 +18,8 @@ import { FieldError } from "../components/Layout";
 import ParticipantAvatar from "../components/ParticipantAvatar";
 import PasswordStrengthMeter from "../components/PasswordStrengthMeter";
 import PhoneInput from "../components/PhoneInput";
-import { errorMessage } from "../format";
+import { errorMessage, labelFor, notificationCategoryLabels } from "../format";
+import { useOptionalNotifications } from "../notifications/NotificationContext";
 import { validatePasswordClient } from "../passwordValidation";
 import {
   DEFAULT_COUNTRY,
@@ -30,7 +31,7 @@ import {
 } from "../phone";
 import { usePreferences } from "../theme";
 
-type Section = "general" | "appearance" | "account" | "privacy" | "security";
+type Section = "general" | "appearance" | "account" | "notifications" | "privacy" | "security";
 
 const SECTIONS: Array<{ id: Section; label: string; icon: ReactNode }> = [
   {
@@ -62,6 +63,16 @@ const SECTIONS: Array<{ id: Section; label: string; icon: ReactNode }> = [
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <circle cx="12" cy="8.5" r="3.5" />
         <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+      </svg>
+    ),
+  },
+  {
+    id: "notifications",
+    label: "Notifications",
+    icon: (
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+        <path d="M10 21h4" />
       </svg>
     ),
   },
@@ -124,6 +135,7 @@ function formatUniversityLabel(university: University) {
 
 export default function SettingsPage() {
   const { session, refreshSession, logout } = useAuth();
+  const notificationState = useOptionalNotifications();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { reset: resetPreferences } = usePreferences();
@@ -167,6 +179,9 @@ export default function SettingsPage() {
   const [savingPreference, setSavingPreference] = useState(false);
   const [preferenceNotice, setPreferenceNotice] = useState<string | null>(null);
   const [preferenceError, setPreferenceError] = useState<string | null>(null);
+  const [notificationError, setNotificationError] = useState<string | null>(null);
+  const [notificationNotice, setNotificationNotice] = useState<string | null>(null);
+  const [savingNotificationKey, setSavingNotificationKey] = useState<string | null>(null);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -421,6 +436,48 @@ export default function SettingsPage() {
       setPreferenceError(errorMessage(err, "Your preference could not be saved."));
     } finally {
       setSavingPreference(false);
+    }
+  }
+
+  async function updateNotificationPreference(
+    key: "sound_enabled" | "in_app_enabled" | "category",
+    value: boolean | string,
+  ) {
+    if (!notificationState) return;
+    setSavingNotificationKey(key === "category" ? `category:${String(value)}` : key);
+    setNotificationError(null);
+    setNotificationNotice(null);
+    try {
+      if (key === "category") {
+        const category = String(value);
+        const disabled = new Set(notificationState.settings.disabled_categories ?? []);
+        if (disabled.has(category)) disabled.delete(category);
+        else disabled.add(category);
+        await notificationState.updateSettings({ disabled_categories: Array.from(disabled) });
+        setNotificationNotice("Notification categories updated.");
+      } else {
+        await notificationState.updateSettings({ [key]: Boolean(value) });
+        setNotificationNotice(key === "sound_enabled" ? "Notification sound preference saved." : "In-platform notification preference saved.");
+      }
+    } catch (err) {
+      setNotificationError(errorMessage(err, "Notification preferences could not be saved."));
+    } finally {
+      setSavingNotificationKey(null);
+    }
+  }
+
+  async function handleNotificationMarkAll() {
+    if (!notificationState) return;
+    setSavingNotificationKey("mark-all");
+    setNotificationError(null);
+    setNotificationNotice(null);
+    try {
+      await notificationState.markAllRead();
+      setNotificationNotice("All notifications marked as read.");
+    } catch (err) {
+      setNotificationError(errorMessage(err, "Notifications could not be marked as read."));
+    } finally {
+      setSavingNotificationKey(null);
     }
   }
 
@@ -857,6 +914,111 @@ export default function SettingsPage() {
                     </button>
                   </div>
                 </form>
+              </div>
+            )}
+
+            {section === "notifications" && (
+              <div id="settings-panel-notifications" className="ctf-settings-stack">
+                <section className="ctf-card" aria-labelledby="settings-notifications-title">
+                  <div className="ctf-card-head">
+                    <h2 id="settings-notifications-title">Notification preferences</h2>
+                  </div>
+                  <div className="ctf-card-body ctf-settings-stack">
+                    {!notificationState ? (
+                      <p className="ctf-muted">Notification preferences are unavailable right now.</p>
+                    ) : (
+                      <>
+                        {notificationNotice && (
+                          <div className="alert alert-success" role="status">{notificationNotice}</div>
+                        )}
+                        {notificationError && (
+                          <div className="alert alert-error" role="alert">{notificationError}</div>
+                        )}
+                        <div className="ctf-setting-row">
+                          <div>
+                            <strong>Notification sound</strong>
+                            <small>Play a short, subtle chime when a new notification arrives. Audio starts after your first interaction with the page.</small>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={notificationState.settings.sound_enabled}
+                            aria-label="Notification sound"
+                            className={`ctf-switch${notificationState.settings.sound_enabled ? " is-on" : ""}`}
+                            disabled={savingNotificationKey === "sound_enabled"}
+                            onClick={() => void updateNotificationPreference("sound_enabled", !notificationState.settings.sound_enabled)}
+                          >
+                            <span aria-hidden="true" />
+                          </button>
+                        </div>
+                        <div className="ctf-setting-row">
+                          <div>
+                            <strong>In-platform notification popups</strong>
+                            <small>Show temporary popups in the corner of the dashboard for new notifications.</small>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={notificationState.settings.in_app_enabled}
+                            aria-label="In-platform notification popups"
+                            className={`ctf-switch${notificationState.settings.in_app_enabled ? " is-on" : ""}`}
+                            disabled={savingNotificationKey === "in_app_enabled"}
+                            onClick={() => void updateNotificationPreference("in_app_enabled", !notificationState.settings.in_app_enabled)}
+                          >
+                            <span aria-hidden="true" />
+                          </button>
+                        </div>
+                        <div className="ctf-notification-pref-block">
+                          <strong>Notification categories</strong>
+                          <p className="ctf-muted ctf-settings-note">
+                            Essential account, security and competition notices cannot be disabled.
+                          </p>
+                          <div className="ctf-notification-pref-list">
+                            {(notificationState.settings.essential_categories ?? []).map((value) => (
+                              <div key={value} className="ctf-notification-pref-row is-locked">
+                                <span>{labelFor(notificationCategoryLabels, value)}</span>
+                                <span className="badge">Always on</span>
+                              </div>
+                            ))}
+                            {(notificationState.settings.optional_categories ?? []).map((value) => {
+                              const disabled = (notificationState.settings.disabled_categories ?? []).includes(value);
+                              return (
+                                <div key={value} className="ctf-notification-pref-row">
+                                  <span>{labelFor(notificationCategoryLabels, value)}</span>
+                                  <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={!disabled}
+                                    aria-label={`${labelFor(notificationCategoryLabels, value)} notifications`}
+                                    className={`ctf-switch${!disabled ? " is-on" : ""}`}
+                                    disabled={savingNotificationKey === `category:${value}`}
+                                    onClick={() => void updateNotificationPreference("category", value)}
+                                  >
+                                    <span aria-hidden="true" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        <div className="ctf-setting-row">
+                          <div>
+                            <strong>Unread notifications</strong>
+                            <small>{notificationState.unreadCount} unread notification{notificationState.unreadCount === 1 ? "" : "s"} in your notification centre.</small>
+                          </div>
+                          <button
+                            type="button"
+                            className="button button-secondary button-small"
+                            disabled={notificationState.unreadCount === 0 || savingNotificationKey === "mark-all"}
+                            onClick={() => void handleNotificationMarkAll()}
+                          >
+                            Mark all as read
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </section>
               </div>
             )}
 

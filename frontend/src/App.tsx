@@ -21,6 +21,7 @@ import MfaPage from "./pages/MfaPage";
 import MyApplicationsPage from "./pages/MyApplicationsPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import NotificationsPage from "./pages/NotificationsPage";
+import AnnouncementsPage from "./pages/AnnouncementsPage";
 import SettingsPage from "./pages/SettingsPage";
 import TicketPage from "./pages/TicketPage";
 import CertificatesPage from "./pages/CertificatesPage";
@@ -187,6 +188,14 @@ function AppRoutes() {
         element={
           <Protected>
             <NotificationsPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/announcements"
+        element={
+          <Protected>
+            <AnnouncementsPage />
           </Protected>
         }
       />

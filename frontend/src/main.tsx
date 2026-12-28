@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { AuthProvider } from "./auth/AuthContext";
+import { NotificationProvider } from "./notifications/NotificationContext";
 import { initPreferences } from "./theme";
 import "./styles.css";
 import "./features.css";
@@ -15,7 +16,9 @@ initPreferences();
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BrowserRouter>
     <AuthProvider>
-      <App />
+      <NotificationProvider>
+        <App />
+      </NotificationProvider>
     </AuthProvider>
   </BrowserRouter>,
 );

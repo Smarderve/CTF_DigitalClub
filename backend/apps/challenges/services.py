@@ -9,6 +9,7 @@ import uuid
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.utils.text import slugify
 
 from apps.accounts.models import User
@@ -184,6 +185,9 @@ def admin_challenge_payload(challenge: Challenge) -> dict:
         "current_points": scoring.current_points(challenge),
         "state": challenge.state,
         "release_at": challenge.release_at.isoformat() if challenge.release_at else None,
+        "lock_at": challenge.lock_at.isoformat() if challenge.lock_at else None,
+        "locked_at": challenge.locked_at.isoformat() if challenge.locked_at else None,
+        "is_locked": challenge.locked_at is not None or (challenge.lock_at is not None and challenge.lock_at <= timezone.now()),
         "order": challenge.order,
         "hint_limit": challenge.hint_limit,
         "case_sensitive_flag": challenge.case_sensitive_flag,
@@ -248,6 +252,11 @@ def create_challenge(actor, data: dict, *, request=None) -> Challenge:
     )
     hint_limit = _clean_int(data.get("hint_limit"), "hint_limit", errors, minimum=0, allow_none=True)
     order = _clean_int(data.get("order", 0), "order", errors, minimum=0)
+    lock_at = None
+    if data.get("lock_at") not in (None, ""):
+        lock_at = _parse_datetime_value(data.get("lock_at"))
+        if lock_at is None:
+            errors.setdefault("lock_at", []).append("Enter a valid date and time.")
     if errors:
         raise _validation_error(errors)
     challenge = Challenge.objects.create(
@@ -267,6 +276,7 @@ def create_challenge(actor, data: dict, *, request=None) -> Challenge:
         decay_span=int(decay_span),
         order=order,
         hint_limit=hint_limit,
+        lock_at=lock_at,
         case_sensitive_flag=bool(data.get("case_sensitive_flag", False)),
         trim_whitespace_flag=bool(data.get("trim_whitespace_flag", True)),
         created_by=actor,
@@ -331,6 +341,17 @@ def update_challenge(actor, challenge_id: int, data: dict, *, request=None) -> C
             setattr(challenge, field, bool(data[field]))
     if "release_at" in data:
         challenge.release_at = data["release_at"]
+    previous_lock_at = challenge.lock_at
+    if "lock_at" in data:
+        raw_lock = data.get("lock_at")
+        if raw_lock in (None, ""):
+            challenge.lock_at = None
+        else:
+            parsed_lock = _parse_datetime_value(raw_lock)
+            if parsed_lock is None:
+                errors.setdefault("lock_at", []).append("Enter a valid date and time.")
+            else:
+                challenge.lock_at = parsed_lock
     if "state" in data and data["state"] is not None:
         if data["state"] not in Challenge.State.values:
             errors.setdefault("state", []).append("Unknown challenge state.")
@@ -362,9 +383,258 @@ def update_challenge(actor, challenge_id: int, data: dict, *, request=None) -> C
         event_id=challenge.event_id,
         request=request,
         before={"state": before["state"], "title": before["title"], "points_mode": before["points_mode"]},
-        after={"state": challenge.state, "title": challenge.title, "points_mode": challenge.points_mode},
+        after={"state": challenge.state, "title": challenge.title, "points_mode": challenge.points_mode, "lock_at": challenge.lock_at.isoformat() if challenge.lock_at else None},
+    )
+    _emit_challenge_update_notifications(challenge, before, previous_lock_at)
+    return challenge
+
+
+def _parse_datetime_value(value):
+    if value is None or value == "":
+        return None
+    if hasattr(value, "tzinfo"):
+        parsed = value
+    else:
+        try:
+            parsed = parse_datetime(str(value))
+        except (TypeError, ValueError):
+            return None
+    if parsed is None:
+        return None
+    if timezone.is_naive(parsed):
+        parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
+    return parsed
+
+
+def _category_slug(value: str) -> str:
+    return slugify(value or "general")[:60] or "general"
+
+
+def _notify_new_category(challenge: Challenge) -> None:
+    from apps.notifications import services as notifications
+
+    event = challenge.event
+    already_exists = (
+        Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED, category__iexact=challenge.category)
+        .exclude(pk=challenge.pk)
+        .exists()
+    )
+    if already_exists:
+        return
+    notifications.create_group_notification(
+        event=event,
+        category="CHALLENGES",
+        title="New Challenge Category",
+        message=(
+            f"A new category, {challenge.category}, has been introduced in {event.name}. "
+            "Visit the Challenges section to explore the new exercises."
+        ),
+        target_type="COMPETITORS",
+        audience="COMPETITORS",
+        action_url="/challenges",
+        dedupe_key=f"challenge-category:{event.pk}:{_category_slug(challenge.category)}",
+    )
+
+
+def _emit_challenge_update_notifications(challenge: Challenge, before: dict, previous_lock_at) -> None:
+    from apps.notifications import services as notifications
+
+    event = challenge.event
+    was_published = before.get("state") == Challenge.State.PUBLISHED
+    now_published = challenge.state == Challenge.State.PUBLISHED
+    if now_published and not was_published:
+        notifications.create_group_notification(
+            event=event,
+            category="CHALLENGES",
+            title="New Challenge Available",
+            message=(
+                f"A new {challenge.category} challenge, {challenge.title}, has been added to the competition. "
+                "Visit the Challenges section to explore the new exercise and earn additional points."
+            ),
+            target_type="COMPETITORS",
+            audience="COMPETITORS",
+            action_url="/challenges",
+            dedupe_key=f"challenge-published:{challenge.pk}",
+        )
+        _notify_new_category(challenge)
+    elif was_published and now_published:
+        material_fields = (
+            "title",
+            "description",
+            "difficulty",
+            "points_mode",
+            "fixed_points",
+            "initial_points",
+            "minimum_points",
+            "decay_span",
+            "first_blood_bonus_points",
+            "category",
+        )
+        changed = [field for field in material_fields if before.get(field) != getattr(challenge, field)]
+        if changed:
+            digest = hashlib.sha1(
+                "|".join(f"{field}={getattr(challenge, field)}" for field in material_fields).encode()
+            ).hexdigest()[:16]
+            notifications.create_group_notification(
+                event=event,
+                category="CHALLENGES",
+                title="Challenge Updated",
+                message=(
+                    f"Important details for {challenge.title} have been updated. "
+                    "Review the challenge description and scoring before your next submission."
+                ),
+                target_type="COMPETITORS",
+                audience="COMPETITORS",
+                action_url=f"/challenges/{challenge.pk}",
+                dedupe_key=f"challenge-updated:{challenge.pk}:{digest}",
+            )
+            if "category" in changed:
+                _notify_new_category(challenge)
+    if challenge.lock_at is not None and challenge.lock_at != previous_lock_at and challenge.locked_at is None and now_published:
+        local_lock = timezone.localtime(challenge.lock_at)
+        notifications.create_group_notification(
+            event=event,
+            category="CHALLENGES",
+            title="Challenge Lock Scheduled",
+            message=(
+                f"{challenge.title} is scheduled to lock on {local_lock.strftime('%d %b %Y, %H:%M %Z')}. "
+                "Submit your flag before the scheduled lock time."
+            ),
+            target_type="COMPETITORS",
+            audience="COMPETITORS",
+            action_url=f"/challenges/{challenge.pk}",
+            dedupe_key=f"challenge-lock-scheduled:{challenge.pk}:{challenge.lock_at.isoformat()}",
+        )
+
+
+@transaction.atomic
+def lock_challenge(actor, challenge_id: int, *, request=None) -> Challenge:
+    from apps.notifications import services as notifications
+
+    _require_permission(actor, PermissionCode.CHALLENGE_MANAGE)
+    challenge = Challenge.objects.select_for_update().select_related("event").filter(pk=challenge_id).first()
+    if challenge is None:
+        raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+    if challenge.locked_at is not None:
+        return challenge
+    if challenge.state != Challenge.State.PUBLISHED:
+        raise ApiError("CHALLENGE_NOT_PUBLISHED", "Only published challenges can be locked.", 409)
+    now = timezone.now()
+    challenge.locked_at = now
+    challenge.updated_by = actor
+    challenge.save(update_fields=["locked_at", "updated_by", "updated_at"])
+    audit.record(
+        actor=actor,
+        action_code="challenge.locked",
+        target_type="challenge",
+        target_id=challenge.pk,
+        event_id=challenge.event_id,
+        request=request,
+        after={"title": challenge.title, "locked_at": now.isoformat()},
+    )
+    notifications.create_group_notification(
+        event=challenge.event,
+        category="CHALLENGES",
+        title="Challenge Locked",
+        message=(
+            f"{challenge.title} has been locked by the organisers and is no longer available for submissions."
+        ),
+        target_type="COMPETITORS",
+        audience="COMPETITORS",
+        action_url="/challenges",
+        dedupe_key=f"challenge-locked:{challenge.pk}",
     )
     return challenge
+
+
+@transaction.atomic
+def bulk_publish_challenges(actor, data: dict, *, request=None) -> list[Challenge]:
+    from apps.notifications import services as notifications
+
+    _require_permission(actor, PermissionCode.CHALLENGE_MANAGE)
+    raw_ids = data.get("challenge_ids") or data.get("ids") or []
+    if not isinstance(raw_ids, (list, tuple)) or not raw_ids:
+        raise _validation_error({"challenge_ids": ["Choose at least one challenge to publish."]})
+    try:
+        ids = sorted({int(value) for value in raw_ids})
+    except (TypeError, ValueError):
+        raise _validation_error({"challenge_ids": ["Challenge ids must be numbers."]})
+    challenges = list(
+        Challenge.objects.select_for_update().select_related("event").filter(pk__in=ids).order_by("id")
+    )
+    if len(challenges) != len(ids):
+        raise ApiError("NOT_FOUND", "One or more challenges were not found.", 404)
+    event_ids = {item.event_id for item in challenges}
+    if len(event_ids) != 1:
+        raise _validation_error({"challenge_ids": ["Challenges must belong to the same event."]})
+    event = challenges[0].event
+    if event.state == Event.State.ARCHIVED:
+        raise ApiError("EVENT_ARCHIVED", "Archived event challenges cannot be changed.", 409)
+    before_categories = set(
+        Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED).values_list("category", flat=True)
+    )
+    newly_published: list[Challenge] = []
+    errors = {}
+    for challenge in challenges:
+        if challenge.state == Challenge.State.PUBLISHED:
+            continue
+        if not challenge.flag_hash:
+            errors.setdefault(f"challenge_{challenge.pk}", []).append(f"{challenge.title}: configure a flag before publishing.")
+        if not (challenge.title or "").strip() or not (challenge.description or "").strip():
+            errors.setdefault(f"challenge_{challenge.pk}", []).append(f"{challenge.title}: title and description are required.")
+        newly_published.append(challenge)
+    if errors:
+        raise _validation_error(errors)
+    if not newly_published:
+        return challenges
+    for challenge in newly_published:
+        before_state = challenge.state
+        challenge.state = Challenge.State.PUBLISHED
+        challenge.updated_by = actor
+        challenge.save(update_fields=["state", "updated_by", "updated_at"])
+        audit.record(
+            actor=actor,
+            action_code="challenge.published",
+            target_type="challenge",
+            target_id=challenge.pk,
+            event_id=challenge.event_id,
+            request=request,
+            before={"state": before_state},
+            after={"state": challenge.state, "title": challenge.title, "category": challenge.category},
+        )
+    digest = hashlib.sha1(",".join(str(item.pk) for item in newly_published).encode()).hexdigest()[:16]
+    titles = ", ".join(item.title for item in newly_published[:8])
+    suffix = f" and {len(newly_published) - 8} more" if len(newly_published) > 8 else ""
+    notifications.create_group_notification(
+        event=event,
+        category="CHALLENGES",
+        title="New Challenges Uploaded",
+        message=(
+            f"{len(newly_published)} new challenge{'s' if len(newly_published) != 1 else ''} "
+            f"have been added to the competition: {titles}{suffix}. "
+            "Visit the Challenges section to explore the new exercises and earn additional points."
+        ),
+        target_type="COMPETITORS",
+        audience="COMPETITORS",
+        action_url="/challenges",
+        dedupe_key=f"challenges-bulk-published:{event.pk}:{digest}",
+    )
+    new_categories = sorted({item.category for item in newly_published} - before_categories)
+    for category in new_categories:
+        notifications.create_group_notification(
+            event=event,
+            category="CHALLENGES",
+            title="New Challenge Category",
+            message=(
+                f"A new category, {category}, has been introduced in {event.name}. "
+                "Visit the Challenges section to explore the new exercises."
+            ),
+            target_type="COMPETITORS",
+            audience="COMPETITORS",
+            action_url="/challenges",
+            dedupe_key=f"challenge-category:{event.pk}:{_category_slug(category)}",
+        )
+    return challenges
 
 
 def _validate_attachment(uploaded) -> tuple[str, bytes]:
@@ -610,7 +880,11 @@ def released_challenges_for_user(user, event: Event | None = None):
 def models_q_release(now):
     from django.db.models import Q
 
-    return Q(release_at__isnull=True) | Q(release_at__lte=now)
+    return (
+        (Q(release_at__isnull=True) | Q(release_at__lte=now))
+        & Q(locked_at__isnull=True)
+        & (Q(lock_at__isnull=True) | Q(lock_at__gt=now))
+    )
 
 
 def get_released_challenge(user, challenge_id: int):

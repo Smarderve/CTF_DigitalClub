@@ -2,7 +2,11 @@ import type {
   AdminChallengeActivity,
   AdminEvent,
   AdminLeaderboardRow,
+  AdminAnnouncementListResponse,
+  AnnouncementAnalytics,
   AnnouncementItem,
+  AnnouncementPreview,
+  AnnouncementRecipient,
   AuditEntry,
   ChallengeCategoryItem,
   ChallengeItem,
@@ -45,6 +49,7 @@ import type {
   MfaEnrollResponse,
   NotificationItem,
   NotificationListResponse,
+  NotificationSettings,
   ParticipantRegistration,
   RegisterRequest,
   RegisterResponse,
@@ -303,13 +308,28 @@ export const api = {
     }),
 
   // Notifications
-  getNotifications: () => request<NotificationListResponse>("/notifications/"),
+  getNotifications: (params?: { filter?: string; category?: string; limit?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.filter && params.filter !== "all") query.set("filter", params.filter);
+    if (params?.category) query.set("category", params.category);
+    if (params?.limit) query.set("limit", String(params.limit));
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request<NotificationListResponse>(`/notifications/${suffix}`);
+  },
+  getNotification: (id: number) => request<NotificationItem>(`/notifications/${id}/`),
+  getNotificationCount: () => request<{ unread_count: number }>("/notifications/count/"),
   markNotificationRead: (id: number) =>
     request<NotificationItem>(`/notifications/${id}/read/`, { method: "POST", body: JSON.stringify({}) }),
   markAllNotificationsRead: () =>
     request<{ updated: number; unread_count: number }>("/notifications/read-all/", {
       method: "POST",
       body: JSON.stringify({}),
+    }),
+  getNotificationSettings: () => request<NotificationSettings>("/notifications/settings/"),
+  updateNotificationSettings: (payload: Partial<Pick<NotificationSettings, "sound_enabled" | "in_app_enabled" | "disabled_categories">>) =>
+    request<NotificationSettings>("/notifications/settings/", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
     }),
 
   // Event administration
@@ -517,6 +537,13 @@ export const api = {
     request<ChallengeItem>("/admin/challenges/", { method: "POST", body: JSON.stringify(payload) }),
   updateChallenge: (id: number, payload: Record<string, unknown>) =>
     request<ChallengeItem>(`/admin/challenges/${id}/`, { method: "PATCH", body: JSON.stringify(payload) }),
+  lockChallenge: (id: number) =>
+    request<ChallengeItem>(`/admin/challenges/${id}/lock/`, { method: "POST", body: JSON.stringify({}) }),
+  bulkPublishChallenges: (challengeIds: number[]) =>
+    request<{ results: ChallengeItem[] }>("/admin/challenges/bulk-publish/", {
+      method: "POST",
+      body: JSON.stringify({ challenge_ids: challengeIds }),
+    }),
   setChallengeFlag: (id: number, flag: string, reason: string) =>
     request<{ flag_configured: boolean }>(`/admin/challenges/${id}/flag/`, {
       method: "POST",
@@ -541,11 +568,15 @@ export const api = {
     }),
 
   // Administrator announcements
-  getAdminAnnouncements: () => request<{ results: AnnouncementItem[] }>("/admin/announcements/"),
+  getAdminAnnouncements: () => request<AdminAnnouncementListResponse>("/admin/announcements/"),
   createAnnouncement: (payload: Record<string, unknown>) =>
     request<AnnouncementItem>("/admin/announcements/", { method: "POST", body: JSON.stringify(payload) }),
   updateAnnouncement: (id: number, payload: Record<string, unknown>) =>
     request<AnnouncementItem>(`/admin/announcements/${id}/`, { method: "PATCH", body: JSON.stringify(payload) }),
+  previewAnnouncement: (payload: Record<string, unknown>) =>
+    request<AnnouncementPreview>("/admin/announcements/preview/", { method: "POST", body: JSON.stringify(payload) }),
+  getAnnouncementRecipients: (eventId?: number) =>
+    request<{ results: AnnouncementRecipient[]; count: number }>(`/admin/announcement-recipients/${eventId ? `?event_id=${eventId}` : ""}`),
   publishAnnouncement: (id: number) =>
     request<AnnouncementItem>(`/admin/announcements/${id}/publish/`, { method: "POST", body: JSON.stringify({}) }),
 

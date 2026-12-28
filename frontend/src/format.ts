@@ -51,6 +51,25 @@ export const difficultyLabels: Record<string, string> = {
   EXPERT: "Expert",
 };
 
+export const notificationCategoryLabels: Record<string, string> = {
+  CHALLENGES: "Challenges",
+  COMPETITION: "Competition",
+  ANNOUNCEMENT: "Announcement",
+  LEADERBOARD: "Leaderboard",
+  CERTIFICATES: "Certificates",
+  ACCOUNT: "Account",
+  SECURITY: "Security",
+};
+
+export const announcementTargetLabels: Record<string, string> = {
+  ALL: "All registered participants",
+  UNIVERSITY: "Participants from a university",
+  COMPETITORS: "Challenger accounts",
+  GUESTS: "Guest accounts",
+  INDIVIDUALS: "Individual participants",
+  ADMINISTRATORS: "Administrators",
+};
+
 export function formatDuration(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined || Number.isNaN(seconds)) return "—";
   const total = Math.max(0, Math.floor(seconds));

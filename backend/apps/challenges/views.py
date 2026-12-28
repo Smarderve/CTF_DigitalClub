@@ -199,6 +199,26 @@ class AdminChallengeDetailView(SecureAPIView):
         return Response(services.admin_challenge_payload(challenge))
 
 
+class AdminChallengeBulkPublishView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.CHALLENGE_MANAGE)]
+
+    def post(self, request):
+        challenges = services.bulk_publish_challenges(request.user, request.data, request=request)
+        refreshed = Challenge.objects.select_related("event", "first_blood_user").prefetch_related("attachments", "hints").filter(
+            pk__in=[item.pk for item in challenges]
+        )
+        return Response({"results": [services.admin_challenge_payload(item) for item in refreshed]})
+
+
+class AdminChallengeLockView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.CHALLENGE_MANAGE)]
+
+    def post(self, request, pk: int):
+        challenge = services.lock_challenge(request.user, pk, request=request)
+        challenge = Challenge.objects.select_related("event", "first_blood_user").prefetch_related("attachments", "hints").get(pk=challenge.pk)
+        return Response(services.admin_challenge_payload(challenge))
+
+
 class AdminChallengeCategoriesView(SecureAPIView):
     permission_classes = [RequiresAnyAdminAccess]
 

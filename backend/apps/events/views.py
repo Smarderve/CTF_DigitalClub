@@ -133,3 +133,13 @@ class AdminEventPublishResultsView(SecureAPIView):
         event = services.publish_results(request.user, pk, reason=request.data.get("reason", ""), request=request)
         event = Event.objects.select_related("created_by", "responsible_administrator").get(pk=event.pk)
         return Response(services.event_admin_payload(event))
+
+
+class AdminEventProcessNotificationsView(SecureAPIView):
+    permission_classes = [RequiresAnyAdminAccess]
+
+    def post(self, request, pk: int):
+        from apps.notifications import services as notification_services
+
+        notification_services.process_scheduled_notifications()
+        return Response({"processed": True})

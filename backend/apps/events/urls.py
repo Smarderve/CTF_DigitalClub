@@ -12,4 +12,5 @@ urlpatterns = [
     path("admin/events/<int:pk>/statistics/", views.AdminEventStatisticsView.as_view(), name="admin-event-statistics"),
     path("admin/events/<int:pk>/scoreboard-freeze/", views.AdminEventScoreboardFreezeView.as_view(), name="admin-event-freeze"),
     path("admin/events/<int:pk>/publish-results/", views.AdminEventPublishResultsView.as_view(), name="admin-event-publish-results"),
+    path("admin/events/<int:pk>/process-notifications/", views.AdminEventProcessNotificationsView.as_view(), name="admin-event-process-notifications"),
 ]

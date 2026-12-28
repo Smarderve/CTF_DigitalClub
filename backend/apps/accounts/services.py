@@ -603,6 +603,19 @@ def change_password(request, user: User, current_password: str, new_password: st
             request=request,
             outcome=AuditLog.Outcome.SUCCESS,
         )
+        from apps.notifications import services as notification_services
+
+        notification_services.notify(
+            user=user,
+            kind="SECURITY",
+            category="SECURITY",
+            title="Password changed",
+            message=(
+                "Your account password was changed. If you did not make this change, "
+                "contact the competition organisers immediately."
+            ),
+            action_url="/settings?section=security",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -757,6 +770,20 @@ def update_account_profile(user: User, data: dict, *, request=None) -> dict:
             "university_id": user.university_id,
         },
     )
+    if before.get("email") != user.email or before.get("username") != user.username:
+        from apps.notifications import services as notification_services
+
+        notification_services.notify(
+            user=user,
+            kind="ACCOUNT",
+            category="ACCOUNT",
+            title="Account details updated",
+            message=(
+                "Your sign-in email or username was updated. If you did not make this change, "
+                "contact the competition organisers immediately."
+            ),
+            action_url="/settings?section=account",
+        )
     return account_profile_payload(user)
 
 
