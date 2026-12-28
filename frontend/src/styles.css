@@ -4119,3 +4119,14 @@ html[data-motion="reduced"] *::after {
     scroll-behavior: auto !important;
   }
 }
+
+html.is-logging-out .site-shell {
+  animation: siteShellExit 220ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes siteShellExit {
+  to {
+    transform: translateY(-100vh);
+  }
+}

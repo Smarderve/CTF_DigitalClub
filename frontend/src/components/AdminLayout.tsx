@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "@iconify/react";
@@ -23,6 +24,8 @@ import chevronRightIcon from "@iconify-icons/lucide/chevron-right";
 import searchIcon from "@iconify-icons/lucide/search";
 import bellIcon from "@iconify-icons/lucide/bell";
 import { DIGITAL_CLUB_LOGO_TRANSPARENT } from "../brand";
+import LogoReveal from "./LogoReveal";
+import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { useOptionalNotifications } from "../notifications/NotificationContext";
 import { formatDateTime } from "../format";
@@ -81,6 +84,7 @@ export default function AdminLayout() {
   });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [logoutPhase, setLogoutPhase] = useState<"idle" | "exiting" | "revealing">("idle");
   const location = useLocation();
   const navigate = useNavigate();
   const { session, logout } = useAuth();
@@ -132,8 +136,25 @@ export default function AdminLayout() {
     [navigate, query],
   );
 
+  function handleLogout() {
+    if (logoutPhase !== "idle") return;
+    setMobileOpen(false);
+    setLogoutPhase("exiting");
+    window.setTimeout(() => {
+      setLogoutPhase("revealing");
+      void api.logout().catch(() => undefined);
+    }, 220);
+  }
+
+  function finishLogout() {
+    void logout().finally(() => {
+      setLogoutPhase("idle");
+      navigate("/login", { replace: true });
+    });
+  }
+
   return (
-    <div className={`admin-shell${collapsed ? " is-collapsed" : ""}${mobileOpen ? " is-mobile-open" : ""}`}>
+    <div className={`admin-shell${collapsed ? " is-collapsed" : ""}${mobileOpen ? " is-mobile-open" : ""}${logoutPhase !== "idle" ? " is-logging-out" : ""}`}>
       {mobileOpen && <button className="admin-mobile-backdrop" type="button" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
       <aside className="admin-sidebar" aria-label="Administration navigation">
         <div className="admin-sidebar-brand">
@@ -164,7 +185,7 @@ export default function AdminLayout() {
             <Icon icon={userCircleIcon} width={18} height={18} />
             {!collapsed && <span>Settings</span>}
           </NavLink>
-          <button type="button" className="admin-nav-item admin-nav-logout" onClick={() => void logout()} title={collapsed ? "Log out" : undefined}>
+          <button type="button" className="admin-nav-item admin-nav-logout" onClick={handleLogout} title={collapsed ? "Log out" : undefined}>
             <Icon icon={logOutIcon} width={18} height={18} />
             {!collapsed && <span>Log out</span>}
           </button>
@@ -201,6 +222,7 @@ export default function AdminLayout() {
         <main className="admin-content">
           <div className="admin-content-transition" key={location.pathname}>
             <Outlet />
+        {logoutPhase === "revealing" && createPortal(<LogoReveal onDone={finishLogout} />, document.body)}
           </div>
         </main>
       </div>

@@ -1,6 +1,9 @@
+import { createPortal } from "react-dom";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import LogoReveal from "./LogoReveal";
+import { api } from "../api/client";
 import { DIGITAL_CLUB_LOGO_HEIGHT, DIGITAL_CLUB_LOGO_TRANSPARENT, DIGITAL_CLUB_LOGO_WIDTH } from "../brand";
 
 export const DIGITAL_CLUB_URL =
@@ -52,6 +55,7 @@ function primaryLinks(session: ReturnType<typeof useAuth>["session"]) {
 
 export function TopBar() {
   const [open, setOpen] = useState(false);
+  const [logoutPhase, setLogoutPhase] = useState<"idle" | "exiting" | "revealing">("idle");
   const { session, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -61,10 +65,23 @@ export function TopBar() {
     setOpen(false);
   }, [pathname]);
 
-  async function handleLogout() {
-    await logout();
+  function handleLogout() {
+    if (logoutPhase !== "idle") return;
     setOpen(false);
-    navigate("/login", { replace: true });
+    setLogoutPhase("exiting");
+    document.documentElement.classList.add("is-logging-out");
+    window.setTimeout(() => {
+      setLogoutPhase("revealing");
+      void api.logout().catch(() => undefined);
+    }, 220);
+  }
+
+  function finishLogout() {
+    document.documentElement.classList.remove("is-logging-out");
+    void logout().finally(() => {
+      setLogoutPhase("idle");
+      navigate("/login", { replace: true });
+    });
   }
 
   const navLinks = links.map((link) => (
@@ -88,6 +105,10 @@ export function TopBar() {
       )}
     </>
   );
+
+  if (logoutPhase === "revealing") {
+    return createPortal(<LogoReveal onDone={finishLogout} />, document.body);
+  }
 
   return (
     <header className="site-header">

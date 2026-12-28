@@ -16,6 +16,7 @@ const correctionStatusLabels: Record<string, string> = {
 export default function AdminTicketsPage() {
   const [query, setQuery] = useState("");
   const [tickets, setTickets] = useState<TicketItem[]>([]);
+  const [ticketStats, setTicketStats] = useState<{ issued: number; verified: number; not_checked_in: number; revoked: number } | null>(null);
   const [corrections, setCorrections] = useState<Array<{ id: number; ticket_id: number; reason: string; status: string; replacement_ticket_id: number | null }>>([]);
   const [registrationId, setRegistrationId] = useState("");
   const [notice, setNotice] = useState("");
@@ -27,9 +28,14 @@ export default function AdminTicketsPage() {
 
   const load = async (search = query) => {
     try {
-      const [ticketData, correctionData] = await Promise.all([api.getAdminTickets(search), api.getTicketCorrections()]);
+      const [ticketData, correctionData, dashboard] = await Promise.all([
+        api.getAdminTickets(search),
+        api.getTicketCorrections(),
+        api.getAdminDashboard(),
+      ]);
       setTickets(ticketData.results);
       setCorrections(correctionData.results);
+      setTicketStats(dashboard.tickets);
       setError("");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Tickets could not be loaded.");
@@ -106,6 +112,27 @@ export default function AdminTicketsPage() {
         </div>
         {notice && <div className="alert alert-success" role="status">{notice}</div>}
         {error && <div className="alert alert-error" role="alert">{error}</div>}
+
+        {ticketStats && (
+          <div className="stat-grid" style={{ marginBottom: 18 }}>
+            <div className="stat-card">
+              <span>Total issued</span>
+              <strong>{ticketStats.issued}</strong>
+            </div>
+            <div className="stat-card">
+              <span>Verified</span>
+              <strong>{ticketStats.verified}</strong>
+            </div>
+            <div className="stat-card">
+              <span>Unverified</span>
+              <strong>{ticketStats.not_checked_in}</strong>
+            </div>
+            <div className="stat-card">
+              <span>Revoked</span>
+              <strong>{ticketStats.revoked}</strong>
+            </div>
+          </div>
+        )}
 
         <div className="split-layout">
           <section className="panel">
