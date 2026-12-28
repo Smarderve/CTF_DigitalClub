@@ -16,6 +16,7 @@ from apps.challenges import services as challenge_services
 from apps.challenges import timers as timer_services
 from apps.challenges.models import Challenge
 from apps.events.models import Event
+from apps.progression import services as progression
 from apps.registrations.models import RegistrationStatus
 from apps.scoring import services as scoring
 from apps.scoring.models import ScoreLedger
@@ -262,6 +263,7 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
                     reason="First blood bonus",
                     unique_key=f"first_blood:{locked.pk}",
                 )
+            progress_result = progression.award_for_solve(solve, request=request)
             audit.record(
                 actor=user,
                 action_code="submission.correct",
@@ -277,6 +279,8 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
                     "first_blood_bonus": bonus_awarded,
                     "ledger_entry_id": entry.pk,
                     "first_blood_ledger_entry_id": bonus_entry.pk if bonus_entry else None,
+                    "progression_award_id": progress_result["award"].pk,
+                    "progression_xp_awarded": progress_result["xp_awarded"],
                 },
             )
             return {
@@ -291,6 +295,8 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
                 "time_spent_seconds": duration_seconds,
                 "total_score": total_before + points + bonus_awarded,
                 "submission_id": submission.pk,
+                "progression_xp_awarded": progress_result["xp_awarded"],
+                "progression": progress_result["progression"],
             }
 
     except IntegrityError:

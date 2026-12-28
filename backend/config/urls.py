@@ -8,6 +8,7 @@ urlpatterns = [
     path("api/v1/", include("apps.challenges.urls")),
     path("api/v1/", include("apps.submissions.urls")),
     path("api/v1/", include("apps.scoring.urls")),
+    path("api/v1/", include("apps.progression.urls")),
     path("api/v1/", include("apps.announcements.urls")),
     path("api/v1/", include("apps.tickets.urls")),
     path("api/v1/", include("apps.certificates.urls")),

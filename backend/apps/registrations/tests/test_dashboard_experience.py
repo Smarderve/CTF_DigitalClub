@@ -106,11 +106,12 @@ class DashboardExperienceTests(Phase2TestMixin, APITestCase):
         progression = performance["progression"]
         self.assertEqual(progression["xp"], 0)
         self.assertEqual(progression["level"], 1)
-        self.assertEqual(progression["rank"]["key"], "initiate")
+        self.assertEqual(progression["tier"]["key"], "initiate")
         self.assertEqual(progression["level_xp"], 0)
-        self.assertEqual(progression["level_xp_required"], 50)
-        self.assertEqual(progression["next_rank"]["key"], "analyst")
-        self.assertEqual(progression["next_rank"]["min_level"], 3)
+        self.assertEqual(progression["level_xp_required"], 100)
+        self.assertEqual(progression["next_tier"]["key"], "analyst")
+        self.assertEqual(progression["next_tier"]["min_xp"], 300)
+        self.assertEqual(progression["next_tier"]["xp_remaining"], 300)
         self.assertEqual(data["activity"], [])
         self.assertEqual([item["id"] for item in data["new_challenges"]], [newer.pk, older.pk])
         self.assertTrue(all(item["is_new"] for item in data["new_challenges"]))
@@ -144,9 +145,10 @@ class DashboardExperienceTests(Phase2TestMixin, APITestCase):
         self.assertEqual(performance["incorrect_submissions"], 1)
         self.assertEqual(performance["duplicate_submissions"], 1)
         self.assertEqual(performance["first_bloods"], 1)
-        self.assertEqual(performance["progression"]["xp"], 12)
-        self.assertEqual(performance["progression"]["level"], 1)
-        self.assertEqual(performance["progression"]["level_xp"], 12)
+        self.assertEqual(performance["progression"]["xp"], 100)
+        self.assertEqual(performance["progression"]["level"], 2)
+        self.assertEqual(performance["progression"]["level_xp"], 0)
+        self.assertEqual(performance["progression"]["tier"]["key"], "initiate")
         self.assertEqual(performance["position"], 1)
         self.assertEqual(performance["insights"]["first_blood_history"][0]["challenge"]["id"], web.pk)
         recommended_ids = {item["id"] for item in data["recommended_challenges"]}
@@ -162,6 +164,7 @@ class DashboardExperienceTests(Phase2TestMixin, APITestCase):
 
     def test_progression_formula_is_difficulty_aware_and_ranks_follow_level(self):
         scholar = self.make_approved("scholar@example.ac.tz", "scholar", "REG/ARENA/002")
+        scholar_client = self.participant_client(scholar)
         for index in range(5):
             for difficulty in ("EASY", "MEDIUM", "HARD", "INSANE", "EXPERT"):
                 challenge = self.make_challenge(
@@ -170,23 +173,23 @@ class DashboardExperienceTests(Phase2TestMixin, APITestCase):
                     difficulty=difficulty,
                     flag=f"flag{{{difficulty.lower()}{index}}}",
                 )
-                Solve.objects.create(
-                    event=self.event,
-                    challenge=challenge,
-                    user=scholar,
-                    awarded_points=100,
-                    scoring_mode="FIXED",
-                    scoring_context={"strategy_key": "fixed"},
+                solved = self.api_post(
+                    scholar_client,
+                    "/api/v1/competition/submissions/",
+                    {"challenge_id": challenge.pk, "flag": f"flag{{{difficulty.lower()}{index}}}"},
                 )
-        data = self.dashboard(self.participant_client(scholar))
+                self.assertEqual(solved.status_code, 200, solved.content)
+                self.assertTrue(solved.json()["correct"], solved.content)
+        data = self.dashboard(scholar_client)
         progression = data["performance"]["progression"]
-        self.assertEqual(progression["xp"], 5 * (12 + 22 + 36 + 55 + 80))
-        self.assertEqual(progression["level"], 11)
-        self.assertEqual(progression["rank"]["key"], "expert")
-        self.assertEqual(progression["rank"]["min_level"], 10)
-        self.assertEqual(progression["level_xp"], 1025 - progression["level_start_xp"])
-        self.assertEqual(progression["next_rank"]["key"], "elite")
-        self.assertEqual(progression["next_rank"]["min_level"], 13)
+        self.assertEqual(progression["xp"], 5 * (100 + 175 + 275 + 350 + 400))
+        self.assertEqual(progression["level"], 20)
+        self.assertEqual(progression["tier"]["key"], "elite")
+        self.assertEqual(progression["tier"]["min_xp"], 5000)
+        self.assertEqual(progression["level_xp"], 6500 - progression["level_start_xp"])
+        self.assertEqual(progression["next_tier"]["key"], "master")
+        self.assertEqual(progression["next_tier"]["min_xp"], 8000)
+        self.assertEqual(progression["next_tier"]["xp_remaining"], 1500)
         self.assertEqual(data["performance"]["solved"], 25)
         self.assertGreater(progression["level_progress_pct"], 0)
         self.assertLessEqual(progression["level_progress_pct"], 100)
@@ -224,7 +227,7 @@ class DashboardExperienceTests(Phase2TestMixin, APITestCase):
         self.assertEqual(hidden["performance"]["position_reason"], "HIDDEN")
         self.assertEqual(hidden["performance"]["score"], 125)
         self.assertEqual(hidden["performance"]["solved"], 1)
-        self.assertEqual(hidden["performance"]["progression"]["xp"], 12)
+        self.assertEqual(hidden["performance"]["progression"]["xp"], 100)
 
         self.player.public_listing_opt_out = False
         self.player.save(update_fields=["public_listing_opt_out"])
@@ -238,7 +241,7 @@ class DashboardExperienceTests(Phase2TestMixin, APITestCase):
         self.assertEqual(frozen["performance"]["score"], 125)
         self.assertEqual(frozen["performance"]["solved"], 1)
         self.assertEqual(frozen["performance"]["attempts"], 1)
-        self.assertEqual(frozen["performance"]["progression"]["xp"], 12)
+        self.assertEqual(frozen["performance"]["progression"]["xp"], 100)
         self.assertTrue(frozen["activity"])
         self.assertTrue(frozen["recommended_challenges"])
 

@@ -14,7 +14,6 @@ import {
   CategoryGlyph,
   DifficultyGlyph,
   FirstBloodSigil,
-  PointsGlyph,
   RankEmblem,
   SolvedSigil,
 } from "../components/DashboardArt";
@@ -410,7 +409,7 @@ export default function DashboardPage() {
                 <div className="ctf-home-player-meta">
                   <span>@{data.username}</span>
                   {universityName ? <span>{universityName}</span> : null}
-                  {progression ? <span>{progression.rank.label} · Level {progression.level}</span> : null}
+                  {progression ? <span>{progression.tier.label} · Level {progression.level}</span> : null}
                   {!progression ? <span>{isGuest ? "Competition observer" : data.approved ? "Competitor" : "Application pending"}</span> : null}
                 </div>
                 <div className="ctf-home-hero-actions">
@@ -436,15 +435,15 @@ export default function DashboardPage() {
             {progression && performance ? (
               <div className="ctf-home-rank-panel">
                 <div className="ctf-home-rank-art">
-                  <RankEmblem rank={progression.rank.key} size={132} />
+                  <RankEmblem rank={progression.tier.key} size={132} />
                 </div>
                 <div className="ctf-home-rank-copy">
-                  <p className="ctf-home-rank-kicker">Progression rank</p>
-                  <h2>{progression.rank.label}</h2>
-                  <p className="ctf-home-rank-desc">{progression.rank.description}</p>
+                  <p className="ctf-home-rank-kicker">Player progression</p>
+                  <h2>{progression.tier.label}</h2>
+                  <p className="ctf-home-rank-desc">{progression.tier.description}</p>
                   <div className="ctf-home-xp-head">
                     <span>Level {progression.level}</span>
-                    <span>{progression.xp} XP</span>
+                    <span>{progression.xp.toLocaleString()} XP</span>
                   </div>
                   <div
                     className="ctf-home-xp-bar"
@@ -458,8 +457,8 @@ export default function DashboardPage() {
                   </div>
                   <p className="ctf-home-xp-note">
                     {progression.level_xp} / {progression.level_xp_required} XP to level {progression.level + 1}
-                    {progression.next_rank
-                      ? ` · ${progression.next_rank.label} at level ${progression.next_rank.min_level}`
+                    {progression.next_tier
+                      ? ` · Next tier ${progression.next_tier.label} · ${progression.next_tier.xp_remaining} XP remaining`
                       : " · Top tier reached"}
                   </p>
                 </div>
@@ -568,22 +567,16 @@ export default function DashboardPage() {
               <div className="ctf-home-stat ctf-home-stat--position">
                 <div className="ctf-home-stat-top">
                   <span className="ctf-home-stat-label">Competition position</span>
-                  <Link to="/leaderboard" className="ctf-home-stat-link">Leaderboard <ShellIcon icon={arrowUpRightIcon} size={13} /></Link>
+                  <Link to="/leaderboard" className="ctf-home-stat-link">View leaderboard <ShellIcon icon={arrowUpRightIcon} size={13} /></Link>
                 </div>
                 <strong className="ctf-home-stat-value">
                   <PositionValue performance={performance} />
                 </strong>
+                <span className="ctf-home-stat-competition-points">
+                  {performance.score.toLocaleString()} Competition Points
+                </span>
                 <span className="ctf-home-stat-note">{positionCaption(performance)}</span>
                 <div className="ctf-home-stat-glow" aria-hidden="true" />
-              </div>
-
-              <div className="ctf-home-stat ctf-home-stat--points">
-                <div className="ctf-home-stat-top">
-                  <span className="ctf-home-stat-label">Total points</span>
-                  <PointsGlyph size={20} className="ctf-home-stat-glyph" />
-                </div>
-                <strong className="ctf-home-stat-value">{performance.score.toLocaleString()}</strong>
-                <span className="ctf-home-stat-note">Authoritative competition ledger</span>
               </div>
 
               <div className="ctf-home-stat ctf-home-stat--solved">

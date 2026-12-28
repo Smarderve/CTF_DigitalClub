@@ -23,6 +23,7 @@ OPTIONAL_CATEGORIES = {
     Notification.Category.ANNOUNCEMENT,
     Notification.Category.LEADERBOARD,
     Notification.Category.CERTIFICATES,
+    Notification.Category.PROGRESSION,
 }
 REMINDER_WINDOW_SECONDS = 30 * 60
 
@@ -30,6 +31,13 @@ REMINDER_WINDOW_SECONDS = 30 * 60
 def category_for_kind(kind: str) -> str:
     if kind in Notification.Category.values:
         return kind
+    if kind in {
+        Notification.Kind.PROGRESSION_LEVEL_UP,
+        Notification.Kind.PROGRESSION_TIER_UP,
+        Notification.Kind.ACHIEVEMENT_UNLOCKED,
+        Notification.Kind.FIRST_BLOOD,
+    }:
+        return Notification.Category.PROGRESSION
     if kind in {Notification.Kind.APPLICATION_RECEIVED, Notification.Kind.ANNOUNCEMENT}:
         return Notification.Category.ACCOUNT if kind == Notification.Kind.APPLICATION_RECEIVED else Notification.Category.ANNOUNCEMENT
     return Notification.Category.ACCOUNT

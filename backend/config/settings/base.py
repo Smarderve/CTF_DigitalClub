@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "apps.challenges.apps.ChallengesConfig",
     "apps.submissions.apps.SubmissionsConfig",
     "apps.scoring.apps.ScoringConfig",
+    "apps.progression.apps.ProgressionConfig",
     "apps.announcements.apps.AnnouncementsConfig",
     "apps.tickets.apps.TicketsConfig",
     "apps.certificates.apps.CertificatesConfig",
@@ -209,6 +210,34 @@ LOGIN_LOCKOUT_SECONDS = env_int("DJANGO_LOGIN_LOCKOUT_SECONDS", 15 * 60)
 MFA_ISSUER = os.environ.get("MFA_ISSUER", "KIUT Cyber CTF")
 MFA_ENCRYPTION_KEY = os.environ.get("MFA_ENCRYPTION_KEY", "")
 SUBMISSION_RATE_LIMIT_PER_MINUTE = env_int("SUBMISSION_RATE_LIMIT_PER_MINUTE", 30)
+# --- Independent player progression ---------------------------------------
+# Progression XP is separate from competition score. These values can be
+# overridden per environment without changing scoring or leaderboard rules.
+PROGRESSION_XP_BY_DIFFICULTY = {
+    "EASY": 100,
+    "MEDIUM": 175,
+    "HARD": 275,
+    "INSANE": 350,
+    "EXPERT": 400,
+}
+PROGRESSION_LEVEL_BASE_XP = 100
+PROGRESSION_LEVEL_STEP_XP = 25
+PROGRESSION_TIERS = [
+    {"key": "initiate", "label": "Initiate", "min_xp": 0, "description": "First steps into the arena."},
+    {"key": "analyst", "label": "Analyst", "min_xp": 300, "description": "Reading systems and finding the first cracks."},
+    {"key": "operator", "label": "Operator", "min_xp": 900, "description": "Turning findings into repeatable results."},
+    {"key": "specialist", "label": "Specialist", "min_xp": 1800, "description": "Focused skill across multiple disciplines."},
+    {"key": "expert", "label": "Expert", "min_xp": 3000, "description": "Solving hard problems under pressure."},
+    {"key": "elite", "label": "Elite", "min_xp": 5000, "description": "Consistent high-level performance."},
+    {"key": "master", "label": "Master", "min_xp": 8000, "description": "Deep command of offensive and defensive craft."},
+    {"key": "grandmaster", "label": "Grandmaster", "min_xp": 12000, "description": "A benchmark competitor in the Digital Club."},
+]
+PROGRESSION_SOLVE_ACHIEVEMENTS = {
+    1: "First flag captured",
+    5: "Five challenges solved",
+    10: "Ten challenges solved",
+    25: "Twenty-five challenges solved",
+}
 CONFIGURED_COMPETITION_SLUG = os.environ.get("CONFIGURED_COMPETITION_SLUG", "kiut-cyber-competition")
 # Public frontend origin encoded in certificate verification QR codes.
 CERTIFICATE_PUBLIC_BASE_URL = os.environ.get("CERTIFICATE_PUBLIC_BASE_URL", "http://127.0.0.1:5173").strip().rstrip("/")

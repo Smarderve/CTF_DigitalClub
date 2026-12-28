@@ -595,6 +595,8 @@ def dashboard_payload(user: User) -> dict:
         from apps.announcements.models import Announcement
         from apps.challenges import services as challenge_services
         from apps.challenges.models import Challenge
+        from apps.progression import services as progression_services
+        from apps.progression.models import ProgressAward
         from apps.registrations import dashboard_insights
         from apps.scoring import services as scoring_services
         from apps.scoring.models import ScoreLedger
@@ -613,7 +615,12 @@ def dashboard_payload(user: User) -> dict:
             submission_services.submission_payload(item)
             for item in submission_services.my_submission_history(user, event=event)[:20]
         ]
-        activity = dashboard_insights.activity_payload(solves=solve_records, submissions=submission_records[:40])
+        progress_awards = list(
+            ProgressAward.objects.filter(event=event, user=user).order_by("created_at", "id")
+        )
+        activity = dashboard_insights.activity_payload(
+            solves=solve_records, submissions=submission_records[:40], awards=progress_awards
+        )
         if catalogue_available:
             try:
                 _, released = challenge_services.released_challenges_for_user(user, event=event)
@@ -644,7 +651,7 @@ def dashboard_payload(user: User) -> dict:
 
             result_counts = Counter(item.result for item in submission_records)
             solved_ids = {solve.challenge_id for solve in solve_records}
-            progression = dashboard_insights.progression_payload(solve_records)
+            progression = progression_services.progression_payload(event.pk, user.pk)
             if scoreboard_frozen:
                 position = None
                 position_reason = "FROZEN"

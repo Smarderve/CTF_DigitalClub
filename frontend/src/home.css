@@ -432,7 +432,7 @@
 /* ===== Performance composition ===== */
 .ctf-home-stats {
   display: grid;
-  grid-template-columns: 1.25fr 1fr 1fr 1fr 1.05fr;
+  grid-template-columns: 1.35fr 1fr 1fr 1.05fr;
   gap: 14px;
 }
 
@@ -509,6 +509,13 @@
 .ctf-home-stat--position .ctf-home-stat-value {
   color: #f4fffa;
   font-size: clamp(2rem, 2.8vw, 2.75rem);
+}
+
+.ctf-home-stat-competition-points {
+  color: #d7f0e4;
+  font-size: 0.76rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 
 .ctf-home-stat-glow {
@@ -1498,14 +1505,10 @@ html[data-theme$="-black"] .ctf-home-new-card {
   }
 
   .ctf-home-stat--position,
-  .ctf-home-stat--points {
-    grid-column: span 3;
-  }
-
   .ctf-home-stat--solved,
   .ctf-home-stat--attempts,
   .ctf-home-stat--blood {
-    grid-column: span 2;
+    grid-column: span 3;
   }
 
   .ctf-home-layout {
@@ -1627,7 +1630,6 @@ html[data-theme$="-black"] .ctf-home-new-card {
     min-height: 132px;
   }
 
-  .ctf-home-stat--points,
   .ctf-home-stat--solved,
   .ctf-home-stat--attempts,
   .ctf-home-stat--blood {

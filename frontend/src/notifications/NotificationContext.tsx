@@ -30,7 +30,7 @@ const DEFAULT_SETTINGS: NotificationSettings = {
   sound_enabled: true,
   in_app_enabled: true,
   disabled_categories: [],
-  optional_categories: ["ANNOUNCEMENT", "CERTIFICATES", "CHALLENGES", "LEADERBOARD"],
+  optional_categories: ["ANNOUNCEMENT", "CERTIFICATES", "CHALLENGES", "LEADERBOARD", "PROGRESSION"],
   essential_categories: ["ACCOUNT", "COMPETITION", "SECURITY"],
   updated_at: "",
 };
@@ -63,6 +63,7 @@ const CATEGORY_ICONS: Record<string, unknown> = {
   ANNOUNCEMENT: bellIcon,
   ACCOUNT: userRoundIcon,
   SECURITY: settingsIcon,
+  PROGRESSION: awardIcon,
 };
 
 export function notificationCategoryIcon(category: string): unknown {

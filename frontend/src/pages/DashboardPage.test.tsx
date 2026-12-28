@@ -37,22 +37,22 @@ function performance(overrides: Partial<DashboardPerformance> = {}): DashboardPe
     position_available: true,
     position_reason: null,
     progression: {
-      xp: 70,
-      level: 2,
-      rank: { key: "initiate", label: "Initiate", min_level: 1, max_level: 2, description: "First steps into the arena." },
-      level_xp: 20,
-      level_xp_required: 60,
-      level_start_xp: 50,
-      level_end_xp: 110,
-      level_progress_pct: 33,
-      next_rank: {
+      xp: 280,
+      level: 3,
+      tier: { key: "initiate", label: "Initiate", min_xp: 0, description: "First steps into the arena." },
+      level_xp: 55,
+      level_xp_required: 150,
+      level_xp_remaining: 95,
+      level_start_xp: 225,
+      level_end_xp: 375,
+      level_progress_pct: 37,
+      next_tier: {
         key: "analyst",
         label: "Analyst",
-        min_level: 3,
-        max_level: 4,
+        min_xp: 300,
         description: "Reading systems.",
-        xp_required: 110,
-        xp_remaining: 40,
+        xp_required: 300,
+        xp_remaining: 20,
       },
     },
     insights: {
@@ -184,9 +184,10 @@ describe("DashboardPage", () => {
     renderDashboard(dashboard());
     expect(await screen.findByRole("heading", { name: "Arena Player" })).toBeInTheDocument();
     expect(screen.getByText("Initiate")).toBeInTheDocument();
-    expect(screen.getAllByText("Level 2").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Level 3").length).toBeGreaterThan(0);
     expect(screen.getByText("#03")).toBeInTheDocument();
-    expect(screen.getByText("425")).toBeInTheDocument();
+    expect(screen.getByText("425 Competition Points")).toBeInTheDocument();
+    expect(screen.getByText("280 XP")).toBeInTheDocument();
     expect(screen.getByText("7")).toBeInTheDocument();
 
     const recommended = screen.getByRole("heading", { name: "Recommended Challenges" }).closest("section") as HTMLElement;
@@ -220,9 +221,10 @@ describe("DashboardPage", () => {
             xp: 0,
             level: 1,
             level_xp: 0,
-            level_xp_required: 50,
+            level_xp_required: 100,
+            level_xp_remaining: 100,
             level_start_xp: 0,
-            level_end_xp: 50,
+            level_end_xp: 100,
             level_progress_pct: 0,
           },
           insights: { ...performance().insights, categories: [], difficulties: [], first_blood_history: [] },
@@ -244,7 +246,7 @@ describe("DashboardPage", () => {
     );
     expect(await screen.findByText("Public standings are frozen.")).toBeInTheDocument();
     expect(screen.getByText("Frozen")).toBeInTheDocument();
-    expect(screen.getByText("425")).toBeInTheDocument();
+    expect(screen.getByText("425 Competition Points")).toBeInTheDocument();
     expect(screen.getByText("First Blood claimed")).toBeInTheDocument();
     cleanup();
 
@@ -257,7 +259,7 @@ describe("DashboardPage", () => {
     );
     expect(await screen.findByText("You are hidden from public standings.")).toBeInTheDocument();
     expect(screen.getByText("Hidden")).toBeInTheDocument();
-    expect(screen.getByText("425")).toBeInTheDocument();
+    expect(screen.getByText("425 Competition Points")).toBeInTheDocument();
   });
 
   it("renders the guest view without personal performance or challenge feeds", async () => {

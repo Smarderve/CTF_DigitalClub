@@ -28,6 +28,10 @@ class Notification(models.Model):
         CERTIFICATES = "CERTIFICATES", "Certificates"
         ACCOUNT = "ACCOUNT", "Account"
         SECURITY = "SECURITY", "Security"
+        PROGRESSION_LEVEL_UP = "PROGRESSION_LEVEL_UP", "Progression level up"
+        PROGRESSION_TIER_UP = "PROGRESSION_TIER_UP", "Progression tier up"
+        ACHIEVEMENT_UNLOCKED = "ACHIEVEMENT_UNLOCKED", "Achievement unlocked"
+        FIRST_BLOOD = "FIRST_BLOOD", "First Blood"
 
     class Category(models.TextChoices):
         CHALLENGES = "CHALLENGES", "Challenges"
@@ -37,6 +41,7 @@ class Notification(models.Model):
         CERTIFICATES = "CERTIFICATES", "Certificates"
         ACCOUNT = "ACCOUNT", "Account"
         SECURITY = "SECURITY", "Security"
+        PROGRESSION = "PROGRESSION", "Progression"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

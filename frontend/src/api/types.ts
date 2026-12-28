@@ -77,6 +77,18 @@ export interface ParticipantSearchResponse {
   count: number;
 }
 
+export interface ParticipantAchievement {
+  id: string | number;
+  type?: "ACHIEVEMENT" | "FIRST_BLOOD" | "LEVEL" | "TIER";
+  achievement?: string;
+  title: string;
+  description?: string;
+  challenge?: { id: number; title: string; category: string; difficulty: string } | null;
+  xp?: number;
+  solved_at?: string;
+  created_at?: string;
+}
+
 export interface PublicParticipantProfile {
   username: string;
   full_name: string;
@@ -84,7 +96,25 @@ export interface PublicParticipantProfile {
   university: { name: string; short_name: string } | null;
   participation_category: string;
   event: { name: string; slug: string };
-  standing: { rank: number; points: number; solves: number } | null;
+  standing: { rank: number; points: number; solves: number; first_bloods?: number } | null;
+  progression: DashboardProgression;
+  competition: {
+    position: number | null;
+    points: number | null;
+    solved: number;
+    flags_submitted: number;
+    first_bloods: number;
+    frozen: boolean;
+  };
+  first_blood_achievements: Array<{
+    id: number;
+    achievement: string;
+    title: string;
+    challenge: { id: number; title: string; category: string; difficulty: string };
+    solved_at: string;
+    competition_points: number;
+  }>;
+  achievement_history: ParticipantAchievement[];
   profile_listed: boolean;
   generated_at: string;
 }
@@ -595,24 +625,24 @@ export interface DashboardCompetition {
   workspace_url: string;
 }
 
-export interface ProgressionRank {
+export interface ProgressionTier {
   key: string;
   label: string;
-  min_level: number;
-  max_level: number | null;
+  min_xp: number;
   description: string;
 }
 
 export interface DashboardProgression {
   xp: number;
   level: number;
-  rank: ProgressionRank;
+  tier: ProgressionTier;
   level_xp: number;
   level_xp_required: number;
+  level_xp_remaining: number;
   level_start_xp: number;
   level_end_xp: number;
   level_progress_pct: number;
-  next_rank: (ProgressionRank & { xp_required: number; xp_remaining: number }) | null;
+  next_tier: (ProgressionTier & { xp_required: number; xp_remaining: number }) | null;
   formula?: string;
 }
 

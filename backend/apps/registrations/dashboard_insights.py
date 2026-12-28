@@ -1,111 +1,13 @@
-"""Derived participant progression, recommendations and personal activity.
+"""Derived participant recommendations and personal activity.
 
 These values are display-only. Competition points stay in ``ScoreLedger`` and
 leaderboard order stays in ``apps.scoring.services.leaderboard``. Progression XP
-is derived deterministically from authoritative ``Solve`` records.
+comes only from the independent ``apps.progression`` ledger.
 """
 
-from collections import Counter, defaultdict
+from collections import Counter
 
-from django.utils import timezone
-
-DIFFICULTY_XP = {
-    "EASY": 12,
-    "MEDIUM": 22,
-    "HARD": 36,
-    "INSANE": 55,
-    "EXPERT": 80,
-}
 DIFFICULTY_ORDER = ["EASY", "MEDIUM", "HARD", "INSANE", "EXPERT"]
-
-RANKS = [
-    ("initiate", "Initiate", 1, 2, "First steps into the arena."),
-    ("analyst", "Analyst", 3, 4, "Reading systems and finding the first cracks."),
-    ("operator", "Operator", 5, 6, "Turning findings into repeatable results."),
-    ("specialist", "Specialist", 7, 9, "Focused skill across multiple disciplines."),
-    ("expert", "Expert", 10, 12, "Solving hard problems under pressure."),
-    ("elite", "Elite", 13, 15, "Consistent high-level performance."),
-    ("master", "Master", 16, 19, "Deep command of offensive and defensive craft."),
-    ("grandmaster", "Grandmaster", 20, None, "A benchmark competitor in the Digital Club."),
-]
-RANK_BY_KEY = {
-    key: {
-        "key": key,
-        "label": label,
-        "min_level": minimum,
-        "max_level": maximum,
-        "description": description,
-    }
-    for key, label, minimum, maximum, description in RANKS
-}
-
-
-def xp_to_reach_level(level: int) -> int:
-    """Cumulative XP needed to start a level. Level 1 starts at 0 XP."""
-    if level <= 1:
-        return 0
-    n = level - 1
-    return n * (5 * level + 40)
-
-
-def level_requirement(level: int) -> int:
-    return 50 + (level - 1) * 10
-
-
-def level_for_xp(xp: int) -> int:
-    level = 1
-    while xp >= xp_to_reach_level(level + 1):
-        level += 1
-    return level
-
-
-def rank_for_level(level: int) -> dict:
-    for key, label, minimum, maximum, description in RANKS:
-        if level >= minimum and (maximum is None or level <= maximum):
-            return RANK_BY_KEY[key]
-    return RANK_BY_KEY["grandmaster"]
-
-
-def next_rank_for(level: int) -> dict | None:
-    for key, label, minimum, _maximum, description in RANKS:
-        if minimum > level:
-            return {
-                "key": key,
-                "label": label,
-                "min_level": minimum,
-                "description": description,
-                "xp_required": xp_to_reach_level(minimum),
-            }
-    return None
-
-
-def progression_payload(solves) -> dict:
-    xp = 0
-    for solve in solves:
-        difficulty = getattr(getattr(solve, "challenge", None), "difficulty", "EASY")
-        xp += DIFFICULTY_XP.get(difficulty, DIFFICULTY_XP["EASY"])
-    level = level_for_xp(xp)
-    rank = rank_for_level(level)
-    level_start = xp_to_reach_level(level)
-    level_end = xp_to_reach_level(level + 1)
-    span = max(1, level_end - level_start)
-    level_xp = max(0, xp - level_start)
-    progress_pct = min(100, int(round((level_xp / span) * 100)))
-    nxt = next_rank_for(level)
-    if nxt is not None:
-        nxt["xp_remaining"] = max(0, nxt["xp_required"] - xp)
-    return {
-        "xp": xp,
-        "level": level,
-        "rank": rank,
-        "level_xp": level_xp,
-        "level_xp_required": level_requirement(level),
-        "level_start_xp": level_start,
-        "level_end_xp": level_end,
-        "level_progress_pct": progress_pct,
-        "next_rank": nxt,
-        "formula": "XP = sum of difficulty weights: Easy 12, Medium 22, Hard 36, Insane 55, Expert 80.",
-    }
 
 
 def _target_difficulty_index(level: int) -> int:
@@ -236,68 +138,61 @@ def insights_payload(*, released, solves, recent_points) -> dict:
     }
 
 
-def activity_payload(*, solves, submissions, limit: int = 12) -> list[dict]:
+def activity_payload(*, solves, submissions, awards=None, limit: int = 12) -> list[dict]:
     """Build a private chronological feed from actual solves and attempts."""
+    from apps.progression import services as progression_services
+
     events: list[dict] = []
     ordered_solves = sorted(solves, key=lambda item: (item.solved_at, item.pk))
+    xp_by_solve = {award.solve_id: award.xp_awarded for award in (awards or []) if award.solve_id}
+    milestones = progression_services.solve_achievements()
     running_xp = 0
-    previous_rank_key = None
+    previous_tier_key = None
     previous_level = 1
     for index, solve in enumerate(ordered_solves, start=1):
         challenge = solve.challenge
-        if index == 1:
-            events.append(
-                {
-                    "id": f"achievement-first-solve-{solve.pk}",
-                    "type": "ACHIEVEMENT",
-                    "title": "First flag captured",
-                    "description": f"Opened your account with {challenge.title}.",
-                    "challenge": {"id": challenge.pk, "title": challenge.title, "category": challenge.category, "difficulty": challenge.difficulty},
-                    "points": 0,
-                    "created_at": solve.solved_at.isoformat(),
-                }
-            )
-        if index in (5, 10, 25):
+        label = milestones.get(index)
+        if label:
             events.append(
                 {
                     "id": f"achievement-milestone-{index}-{solve.pk}",
                     "type": "ACHIEVEMENT",
-                    "title": f"{index} challenges solved",
-                    "description": "Progression milestone reached.",
+                    "title": label,
+                    "description": f"Solved {index} challenge{'' if index == 1 else 's'}.",
                     "challenge": None,
                     "points": 0,
                     "created_at": solve.solved_at.isoformat(),
                 }
             )
-        running_xp += DIFFICULTY_XP.get(challenge.difficulty, DIFFICULTY_XP["EASY"])
-        level = level_for_xp(running_xp)
-        rank = rank_for_level(level)
-        if previous_rank_key is not None and rank["key"] != previous_rank_key:
+        before = progression_services.progression_from_xp(running_xp)
+        running_xp += xp_by_solve.get(solve.pk, 0)
+        after = progression_services.progression_from_xp(running_xp)
+        if previous_tier_key is not None and after["tier"]["key"] != previous_tier_key:
             events.append(
                 {
-                    "id": f"rank-{rank['key']}-{solve.pk}",
+                    "id": f"rank-{after['tier']['key']}-{solve.pk}",
                     "type": "RANK",
-                    "title": f"Rank up: {rank['label']}",
-                    "description": f"Reached level {level} and entered the {rank['label']} tier.",
+                    "title": f"Tier up: {after['tier']['label']}",
+                    "description": f"Entered the {after['tier']['label']} tier at {running_xp:,} total XP.",
                     "challenge": None,
                     "points": 0,
                     "created_at": solve.solved_at.isoformat(),
                 }
             )
-        elif level > previous_level and index > 1:
+        elif after["level"] > before["level"] and index > 1:
             events.append(
                 {
-                    "id": f"level-{level}-{solve.pk}",
+                    "id": f"level-{after['level']}-{solve.pk}",
                     "type": "LEVEL",
-                    "title": f"Reached level {level}",
-                    "description": f"{rank['label']} progress updated.",
+                    "title": f"Reached level {after['level']}",
+                    "description": f"{after['tier']['label']} progress updated.",
                     "challenge": None,
                     "points": 0,
                     "created_at": solve.solved_at.isoformat(),
                 }
             )
-        previous_rank_key = rank["key"]
-        previous_level = level
+        previous_tier_key = after["tier"]["key"]
+        previous_level = after["level"]
         events.append(
             {
                 "id": f"solve-{solve.pk}",
@@ -306,6 +201,7 @@ def activity_payload(*, solves, submissions, limit: int = 12) -> list[dict]:
                 "description": f"{'First solver on' if solve.is_first_blood else 'Solved'} {challenge.title}",
                 "challenge": {"id": challenge.pk, "title": challenge.title, "category": challenge.category, "difficulty": challenge.difficulty},
                 "points": solve.awarded_points,
+                "progression_xp": xp_by_solve.get(solve.pk, 0),
                 "first_blood": bool(solve.is_first_blood),
                 "created_at": solve.solved_at.isoformat(),
             }

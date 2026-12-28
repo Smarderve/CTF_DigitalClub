@@ -1020,13 +1020,29 @@ def public_participant_profile(username: str) -> dict:
             user = reg.user
     if user is None:
         raise ApiError("NOT_FOUND", "Participant not found.", 404)
+    from apps.progression import services as progression_services
+    from apps.submissions.models import Solve, Submission
+
     standing = None
     frozen = bool(event.scoreboard_freeze_enabled and event.results_published_at is None)
     if not frozen:
         rows = scoring_services.leaderboard(event, public=True)
         found = next((row for row in rows if row["username"] == user.username), None)
         if found:
-            standing = {"rank": found["rank"], "points": found["points"], "solves": found["solves"]}
+            standing = {
+                "rank": found["rank"],
+                "points": found["points"],
+                "solves": found["solves"],
+                "first_bloods": found.get("first_bloods", 0),
+            }
+    solves = list(
+        Solve.objects.filter(event=event, user=user)
+        .select_related("challenge")
+        .order_by("solved_at", "id")
+    )
+    flags_submitted = Submission.objects.filter(event=event, user=user).count()
+    first_bloods = sum(1 for solve in solves if solve.is_first_blood)
+    progression = progression_services.progression_payload(event.pk, user.pk)
     return {
         "username": user.username,
         "full_name": _public_display_name(user),
@@ -1035,6 +1051,21 @@ def public_participant_profile(username: str) -> dict:
         "participation_category": _public_participation_label(user),
         "event": {"name": event.name, "slug": event.slug},
         "standing": standing,
+        "progression": progression,
+        "competition": {
+            "position": standing["rank"] if standing else None,
+            "points": standing["points"] if standing else None,
+            "solved": standing["solves"] if standing else len(solves),
+            "flags_submitted": flags_submitted,
+            "first_bloods": first_bloods,
+            "frozen": frozen,
+        },
+        "first_blood_achievements": progression_services.first_blood_achievements(
+            event_id=event.pk, user_id=user.pk
+        ),
+        "achievement_history": progression_services.achievement_history(
+            event_id=event.pk, user_id=user.pk
+        ),
         "profile_listed": True,
         "generated_at": _tz.now().isoformat(),
     }

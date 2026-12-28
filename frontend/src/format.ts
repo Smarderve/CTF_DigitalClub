@@ -59,6 +59,7 @@ export const notificationCategoryLabels: Record<string, string> = {
   CERTIFICATES: "Certificates",
   ACCOUNT: "Account",
   SECURITY: "Security",
+  PROGRESSION: "Progression",
 };
 
 export const announcementTargetLabels: Record<string, string> = {
