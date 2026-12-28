@@ -25,6 +25,7 @@ import searchIcon from "@iconify-icons/lucide/search";
 import bellIcon from "@iconify-icons/lucide/bell";
 import { DIGITAL_CLUB_LOGO_TRANSPARENT } from "../brand";
 import LogoReveal from "./LogoReveal";
+import { logoutExitDelay, markLogoutReturn } from "./transitionTiming";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { useOptionalNotifications } from "../notifications/NotificationContext";
@@ -41,7 +42,7 @@ const competition: NavItem[] = [
   { to: "/admin/registrations", label: "Applications & Registrations", icon: clipboardIcon },
   { to: "/admin/challenges", label: "Challenges", icon: flagIcon },
   { to: "/admin/scoring", label: "Leaderboard & Scoring", icon: trophyIcon },
-  { to: "/admin/tickets", label: "Ticket Verification", icon: ticketIcon },
+  { to: "/admin/tickets", label: "Ticket Management", icon: ticketIcon },
   { to: "/admin/certificates", label: "Certificates", icon: awardIcon },
   { to: "/admin/announcements", label: "Announcements & Notifications", icon: megaphoneIcon },
 ];
@@ -109,7 +110,7 @@ export default function AdminLayout() {
       "/admin/registrations": "Applications & Registrations",
       "/admin/challenges": "Challenges",
       "/admin/scoring": "Leaderboard & Scoring",
-      "/admin/tickets": "Ticket Verification",
+      "/admin/tickets": "Ticket Management",
       "/admin/certificates": "Certificates",
       "/admin/announcements": "Announcements & Notifications",
       "/admin/universities": "Universities",
@@ -143,10 +144,11 @@ export default function AdminLayout() {
     window.setTimeout(() => {
       setLogoutPhase("revealing");
       void api.logout().catch(() => undefined);
-    }, 220);
+    }, logoutExitDelay());
   }
 
   function finishLogout() {
+    markLogoutReturn();
     void logout().finally(() => {
       setLogoutPhase("idle");
       navigate("/login", { replace: true });
@@ -222,7 +224,7 @@ export default function AdminLayout() {
         <main className="admin-content">
           <div className="admin-content-transition" key={location.pathname}>
             <Outlet />
-        {logoutPhase === "revealing" && createPortal(<LogoReveal onDone={finishLogout} />, document.body)}
+        {logoutPhase === "revealing" && createPortal(<LogoReveal variant="logout" onDone={finishLogout} />, document.body)}
           </div>
         </main>
       </div>

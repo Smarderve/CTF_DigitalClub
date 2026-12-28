@@ -144,10 +144,10 @@ PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.ScryptPasswordHasher",
 ]
 
-# Password acceptance is intentionally minimal: any non-empty password of at
-# least 8 characters is accepted. Common-password and numeric-only validators
-# are not enabled because password strength must never block registration.
-# The frontend shows strength as non-blocking feedback.
+# Password acceptance stays minimal: at least 8 characters and not a common
+# password. Composition and numeric-only rules are not enabled so weak but
+# personal passwords still work. The frontend shows strength as non-blocking
+# feedback.
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",

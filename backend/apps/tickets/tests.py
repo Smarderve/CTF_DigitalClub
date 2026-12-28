@@ -218,3 +218,171 @@ class TicketSecurityTests(Phase2TestMixin, APITestCase):
         self.assertEqual(manual.status_code, 200, manual.content)
         self.assertEqual(manual.json()["result"], "VALID")
         self.assertEqual(CheckIn.objects.get(ticket=manual_ticket).method, "MANUAL")
+
+
+class AdminTicketManagementTests(Phase2TestMixin, APITestCase):
+    def setUp(self):
+        self.kiut = self.make_university("KIUT", "Kampala International University in Tanzania")
+        self.other = self.make_university("UDSM", "University of Dar es Salaam")
+        self.event = self.make_event(state=Event.State.ACTIVE, slug="ticket-admin-event")
+        self.event.starts_at = timezone.now() - timedelta(hours=1)
+        self.event.ends_at = timezone.now() + timedelta(hours=5)
+        self.event.save()
+        self.allocate(self.event, self.kiut, competitor_limit=20, guest_limit=20)
+        self.allocate(self.event, self.other, competitor_limit=20, guest_limit=20)
+        self.operator = self.make_admin("ticketoperator@example.ac.tz", role=RoleName.TICKET_CHECKIN_OPERATOR)
+        self.client_operator = self.admin_client(self.operator)
+
+    def make_ticket(self, email, username, reg_no, *, audience="COMPETITOR", university=None):
+        university = university or self.kiut
+        user = self.make_participant(
+            email,
+            category=audience,
+            university=university,
+            registration_number=reg_no,
+        )
+        user.username = username
+        user.full_name = f"{username.title()} Participant"
+        user.save(update_fields=["username", "full_name"])
+        registration = Registration.objects.create(
+            event=self.event,
+            user=user,
+            university=university,
+            audience=audience,
+            status=RegistrationStatus.APPROVED,
+            registration_number=reg_no,
+            registration_number_normalized=reg_no,
+        )
+        ticket = services.issue_ticket_for_registration(registration)
+        token = services.ticket_payload(ticket, reveal_token=True)["token"]
+        return user, registration, ticket, token
+
+    def test_stats_qr_result_and_registry_filters(self):
+        challenger, _, comp_ticket, comp_token = self.make_ticket(
+            "alpha@example.ac.tz", "alpha", "REG/ALP", audience="COMPETITOR"
+        )
+        guest, _, guest_ticket, guest_token = self.make_ticket(
+            "guestuser@example.ac.tz", "guestuser", "REG/GST", audience="GUEST", university=self.other
+        )
+
+        stats = self.client_operator.get("/api/v1/admin/tickets/stats/")
+        self.assertEqual(stats.status_code, 200, stats.content)
+        self.assertEqual(
+            stats.json(),
+            {"issued": 2, "verified": 0, "unverified": 2, "remaining": 2, "revoked": 0, "invalid_attempts": 0},
+        )
+
+        # Valid verification returns participant details, QR code and operator identity.
+        verified = self.api_post(self.client_operator, "/api/v1/checkin/", {"token": comp_token})
+        self.assertEqual(verified.status_code, 200, verified.content)
+        result = verified.json()["ticket"]
+        self.assertEqual(result["participant_type"], "Challenger")
+        self.assertIn("<svg", result["qr_svg"])
+        self.assertEqual(result["check_in"]["operator_name"], self.operator.full_name or self.operator.username)
+        self.assertEqual(result["check_in_status"], "Checked in")
+
+        # Duplicate verification is refused and keeps the original check-in record.
+        replay = self.api_post(self.client_operator, "/api/v1/checkin/", {"token": comp_token})
+        self.assertEqual(replay.status_code, 409)
+        details = replay.json()["error"]["details"]
+        self.assertEqual(details["result"], "ALREADY_CHECKED_IN")
+        self.assertIn("<svg", details["ticket"]["qr_svg"])
+        self.assertTrue(details["ticket"]["check_in"]["checked_in_at"])
+        self.assertEqual(CheckIn.objects.filter(ticket=comp_ticket).count(), 1)
+
+        # Invalid credential is recorded as a rejected attempt.
+        invalid = self.api_post(self.client_operator, "/api/v1/checkin/", {"token": "bad-code"})
+        self.assertEqual(invalid.status_code, 400)
+
+        stats = self.client_operator.get("/api/v1/admin/tickets/stats/").json()
+        self.assertEqual(stats["verified"], 1)
+        self.assertEqual(stats["unverified"], 1)
+        self.assertEqual(stats["remaining"], 1)
+        # Both the duplicate check-in refusal and the invalid credential are recorded attempts.
+        self.assertEqual(stats["invalid_attempts"], 2)
+
+        # Manual lookup resolves a raw QR identifier as well as ticket references.
+        lookup_token = self.client_operator.get("/api/v1/checkin/lookup/", {"query": guest_token})
+        self.assertEqual(lookup_token.status_code, 200, lookup_token.content)
+        found = lookup_token.json()["results"][0]
+        self.assertEqual(found["id"], guest_ticket.pk)
+        self.assertEqual(found["participant_type"], "Guest")
+        self.assertIn("<svg", found["qr_svg"])
+        lookup_ref = self.client_operator.get("/api/v1/checkin/lookup/", {"query": f"TKT-{guest_ticket.pk:06d}"})
+        self.assertEqual(lookup_ref.json()["results"][0]["id"], guest_ticket.pk)
+        manual = self.api_post(
+            self.client_operator, "/api/v1/checkin/", {"ticket_id": guest_ticket.pk, "method": "MANUAL"}
+        )
+        self.assertEqual(manual.status_code, 200, manual.content)
+        self.assertEqual(manual.json()["ticket"]["participant_type"], "Guest")
+
+        stats = self.client_operator.get("/api/v1/admin/tickets/stats/").json()
+        self.assertEqual(stats["verified"], 2)
+        self.assertEqual(stats["remaining"], 0)
+
+        # Registry is server-side paginated and filterable.
+        registry = self.client_operator.get("/api/v1/admin/checkins/", {"state": "active"})
+        self.assertEqual(registry.status_code, 200, registry.content)
+        data = registry.json()
+        self.assertEqual(data["count"], 2)
+        self.assertEqual(data["pages"], 1)
+        self.assertEqual(len(data["results"]), 2)
+        self.assertIsNone(data["results"][0]["qr_svg"])
+        self.assertTrue(data["results"][0]["operator_name"])
+        self.assertTrue(data["results"][0]["participant_type"] in ("Challenger", "Guest"))
+
+        by_guest = self.client_operator.get("/api/v1/admin/checkins/", {"audience": "GUEST"}).json()
+        self.assertEqual(by_guest["count"], 1)
+        self.assertEqual(by_guest["results"][0]["username"], "guestuser")
+        by_uni = self.client_operator.get("/api/v1/admin/checkins/", {"university": self.other.pk}).json()
+        self.assertEqual(by_uni["count"], 1)
+        self.assertEqual(by_uni["results"][0]["username"], "guestuser")
+        by_name = self.client_operator.get("/api/v1/admin/checkins/", {"q": "Alpha"}).json()
+        self.assertEqual(by_name["count"], 1)
+        self.assertEqual(by_name["results"][0]["username"], "alpha")
+        by_date = self.client_operator.get(
+            "/api/v1/admin/checkins/", {"date_from": timezone.localdate().isoformat(), "date_to": timezone.localdate().isoformat()}
+        ).json()
+        self.assertEqual(by_date["count"], 2)
+        paged = self.client_operator.get("/api/v1/admin/checkins/", {"page_size": 1, "page": 2}).json()
+        self.assertEqual(paged["pages"], 2)
+        self.assertEqual(len(paged["results"]), 1)
+        self.assertEqual(paged["page"], 2)
+
+        # Individual verification record includes QR and the operator.
+        record_id = data["results"][0]["id"]
+        detail = self.client_operator.get(f"/api/v1/admin/checkins/{record_id}/")
+        self.assertEqual(detail.status_code, 200, detail.content)
+        record = detail.json()
+        self.assertIn("<svg", record["qr_svg"])
+        self.assertTrue(record["operator_name"])
+        self.assertEqual(record["ticket_reference"], data["results"][0]["ticket_reference"])
+
+    def test_ticket_management_permissions(self):
+        user, _, ticket, token = self.make_ticket("perm@example.ac.tz", "perm", "REG/PRM")
+
+        # Participants cannot use any ticket management or verification endpoint.
+        participant = self.participant_client(user)
+        self.assertEqual(self.api_post(participant, "/api/v1/checkin/", {"token": token}).status_code, 403)
+        self.assertEqual(participant.get("/api/v1/admin/tickets/stats/").status_code, 403)
+        self.assertEqual(participant.get("/api/v1/admin/checkins/").status_code, 403)
+
+        # Administrators without ticket or check-in permissions are refused.
+        manager = self.make_admin("challengemanager@example.ac.tz", role=RoleName.CHALLENGE_MANAGER)
+        manager_client = self.admin_client(manager)
+        self.assertEqual(self.api_post(manager_client, "/api/v1/checkin/", {"token": token}).status_code, 403)
+        self.assertEqual(manager_client.get("/api/v1/admin/tickets/stats/").status_code, 403)
+        self.assertEqual(manager_client.get("/api/v1/admin/checkins/").status_code, 403)
+
+        # A check-in operator can verify and read the registry, but cannot reissue tickets.
+        venue = self.make_admin("venueonly@example.ac.tz", role=RoleName.VENUE_CHECKIN_OPERATOR)
+        venue_client = self.admin_client(venue)
+        self.assertEqual(venue_client.get("/api/v1/admin/tickets/stats/").status_code, 200)
+        self.assertEqual(venue_client.get("/api/v1/admin/checkins/").status_code, 200)
+        self.assertEqual(self.api_post(venue_client, "/api/v1/checkin/", {"token": token}).status_code, 200)
+        self.assertEqual(
+            self.api_post(venue_client, "/api/v1/admin/tickets/reissue/", {"registration_id": ticket.registration_id}).status_code,
+            403,
+        )
+        self.assertFalse(ticket.user.is_administrator)
+        self.assertEqual(CheckIn.objects.filter(ticket=ticket).count(), 1)

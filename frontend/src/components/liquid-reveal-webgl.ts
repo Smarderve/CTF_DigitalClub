@@ -202,7 +202,7 @@ function compileShader(
 
 export function createLiquidRevealRenderer(
   canvas: HTMLCanvasElement,
-  options: { logoSrc: string; durationMs: number; onFailure?: () => void },
+  options: { logoSrc: string; durationMs: number; timeScale?: number; onFailure?: () => void },
 ): LiquidRevealRenderer | null {
   let gl: WebGLRenderingContext | null = null;
   try {
@@ -383,7 +383,7 @@ export function createLiquidRevealRenderer(
     if (disposed || context.isContextLost()) return;
     const elapsedMs = Math.min(options.durationMs, Math.max(0, now - startedAt));
     context.useProgram(program);
-    context.uniform1f(uTime, elapsedMs / 1000);
+    context.uniform1f(uTime, (elapsedMs / 1000) * (options.timeScale ?? 1));
     context.drawArrays(context.TRIANGLES, 0, 3);
     if (elapsedMs < options.durationMs) {
       frame = requestAnimationFrame(draw);

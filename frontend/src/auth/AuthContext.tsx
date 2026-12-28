@@ -17,7 +17,7 @@ interface AuthContextValue {
   mfaChallenge: MfaChallenge | null;
   retryBoot: () => Promise<void>;
   refreshSession: () => Promise<void>;
-  login: (identifier: string, password: string) => Promise<{ mfaRequired: boolean }>;
+  login: (identifier: string, password: string) => Promise<{ mfaRequired: boolean; session?: Session }>;
   completeMfa: (result: MfaCompleteResponse) => void;
   signInWithSession: (session: Session) => void;
   logout: () => Promise<void>;
@@ -81,7 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(result.session);
       setStatus("authenticated");
     }
-    return { mfaRequired: false };
+    return { mfaRequired: false, session: result.session };
   }, []);
 
   const completeMfa = useCallback((result: MfaCompleteResponse) => {
@@ -100,6 +100,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     try {
       await api.logout();
+    } catch {
+      // The server session may already be expired; local sign-out still completes.
     } finally {
       setSession(null);
       setMfaChallenge(null);

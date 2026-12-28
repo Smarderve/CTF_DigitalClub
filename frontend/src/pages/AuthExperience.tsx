@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { useLocation, useOutlet } from "react-router-dom";
 import { AuthBrand, DIGITAL_CLUB_URL } from "../components/Layout";
 import AuthIntro, { AUTH_INTRO_STORAGE_KEY, AUTH_INTRO_TOTAL_MS } from "../components/AuthIntro";
+import { AUTH_RETURN_MS, consumeLogoutReturn } from "../components/transitionTiming";
 
 type AuthMode = "login" | "register";
 
@@ -56,8 +57,15 @@ export default function AuthExperience() {
     outlet,
   }));
   const [transition, setTransition] = useState<AuthTransition | null>(null);
-  const [introActive, setIntroActive] = useState(() => shouldStartIntro(mode));
+  const [returning, setReturning] = useState(() => consumeLogoutReturn());
+  const [introActive, setIntroActive] = useState(() => !returning && shouldStartIntro(mode));
   const panelRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!returning) return;
+    const timer = window.setTimeout(() => setReturning(false), AUTH_RETURN_MS);
+    return () => window.clearTimeout(timer);
+  }, [returning]);
 
   if (snapshot.mode !== mode) {
     const previous = snapshot;
@@ -98,7 +106,7 @@ export default function AuthExperience() {
   return (
     <>
       <div
-        className={`ctf-auth ctf-auth-page is-${mode}${isMorphing ? " is-morphing" : ""}`}
+        className={`ctf-auth ctf-auth-page is-${mode}${isMorphing ? " is-morphing" : ""}${returning ? " is-returning" : ""}`}
         data-mode={mode}
         data-route-page={label}
         data-transition={transition ? `${transition.from}-to-${transition.to}` : undefined}

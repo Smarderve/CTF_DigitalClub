@@ -161,4 +161,20 @@ describe("Authentication intro and route exchange", () => {
     expect(document.querySelectorAll(".ctf-auth-content-layer")).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Create account" })).toBeInTheDocument();
   });
+
+  it("reveals the login section directionally after logout without the intro", () => {
+    window.sessionStorage.setItem("kiut-ctf-logout-return", "1");
+    renderAt("/login");
+
+    const page = document.querySelector(".ctf-auth-page") as HTMLElement;
+    expect(page).toHaveClass("is-returning");
+    expect(document.querySelector(".ctf-auth-intro")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    expect(window.sessionStorage.getItem("kiut-ctf-logout-return")).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(900);
+    });
+    expect(page).not.toHaveClass("is-returning");
+  });
 });

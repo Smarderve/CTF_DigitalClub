@@ -8,14 +8,15 @@ from django.utils import timezone
 
 from apps.accounts.roles import PermissionCode
 from apps.audit import services as audit
+from apps.audit.models import AuditLog
 from apps.tickets.models import CheckIn, Ticket
 from apps.tickets.services import _require_permission, staff_ticket_payload, ticket_reference
 from common.exceptions import ApiError
 
 
-def checkin_payload(checkin: CheckIn) -> dict:
+def checkin_payload(checkin: CheckIn, *, include_qr: bool = False) -> dict:
     ticket = checkin.ticket
-    payload = staff_ticket_payload(ticket)
+    payload = staff_ticket_payload(ticket, include_qr=include_qr)
     return {
         "id": checkin.pk,
         "ticket_id": ticket.pk,
@@ -29,6 +30,12 @@ def checkin_payload(checkin: CheckIn) -> dict:
         "university_name": payload["university_name"],
         "audience": payload["audience"],
         "participation_category": payload["participation_category"],
+        "participant_type": payload["participant_type"],
+        "ticket_status": payload["ticket_status"],
+        "check_in_status": payload["check_in_status"],
+        "issued_at": payload["issued_at"],
+        "checked_in_at": payload["checked_in_at"],
+        "qr_svg": payload.get("qr_svg") if include_qr else None,
         "registration_id": checkin.registration_id,
         "method": checkin.method,
         "operator_id": checkin.operator_id,
@@ -66,6 +73,9 @@ def admin_checkin_payload(params) -> dict:
             if str(university).isdigit()
             else qs.filter(registration__university__short_name__iexact=university)
         )
+    audience = params.get("audience")
+    if audience:
+        qs = qs.filter(registration__audience=audience)
     method = params.get("method")
     if method:
         qs = qs.filter(method=method)
@@ -116,8 +126,41 @@ def admin_checkin_payload(params) -> dict:
         "count": count,
         "page": page,
         "page_size": page_size,
+        "pages": max(1, (count + page_size - 1) // page_size),
         "totals": totals,
     }
+
+
+def admin_ticket_stats() -> dict:
+    """Ticket counts from live database records for the ticket dashboard."""
+    issued = Ticket.objects.count()
+    verified = Ticket.objects.filter(status=Ticket.Status.CHECKED_IN).count()
+    revoked = Ticket.objects.filter(status=Ticket.Status.REVOKED).count()
+    remaining = Ticket.objects.filter(status=Ticket.Status.ACTIVE).count()
+    invalid_attempts = AuditLog.objects.filter(action_code="ticket.checkin_refused").count()
+    return {
+        "issued": issued,
+        "verified": verified,
+        "unverified": max(0, issued - verified),
+        "remaining": remaining,
+        "revoked": revoked,
+        "invalid_attempts": invalid_attempts,
+    }
+
+
+def get_checkin_detail(actor, checkin_id: int) -> dict:
+    _require_permission(actor, PermissionCode.CHECKIN_PERFORM)
+    item = (
+        CheckIn.objects.select_related(
+            "ticket", "ticket__event", "ticket__user", "ticket__registration__university",
+            "ticket__user__university", "registration", "operator", "reversed_by", "user",
+        )
+        .filter(pk=checkin_id)
+        .first()
+    )
+    if item is None:
+        raise ApiError("NOT_FOUND", "Check-in record not found.", 404)
+    return checkin_payload(item, include_qr=True)
 
 
 @transaction.atomic

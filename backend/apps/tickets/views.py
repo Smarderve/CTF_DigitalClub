@@ -7,7 +7,7 @@ from apps.accounts.roles import PermissionCode
 from apps.tickets import admin_services, services
 from apps.tickets.models import Ticket, TicketCorrectionRequest
 from common.exceptions import ApiError
-from common.permissions import SessionAccount, SecureAPIView, require_permission
+from common.permissions import SessionAccount, SecureAPIView, require_any_permission, require_permission
 
 
 class MyTicketsView(SecureAPIView):
@@ -82,8 +82,25 @@ class AdminTicketListView(SecureAPIView):
         if query:
             from django.db.models import Q
 
-            qs = qs.filter(Q(user__username__icontains=query) | Q(user__email__icontains=query) | Q(registration__registration_number_normalized__icontains=query.upper()))
+            condition = (
+                Q(user__username__icontains=query)
+                | Q(user__email__icontains=query)
+                | Q(user__full_name__icontains=query)
+                | Q(registration__registration_number_normalized__icontains=query.upper())
+            )
+            if query.upper().startswith("TKT-") and query[4:].isdigit():
+                condition |= Q(pk=int(query[4:]))
+            elif query.isdigit():
+                condition |= Q(pk=int(query))
+            qs = qs.filter(condition)
         return Response({"results": [services.staff_ticket_payload(item) for item in qs[:200]]})
+
+
+class AdminTicketStatsView(SecureAPIView):
+    permission_classes = [require_any_permission(PermissionCode.TICKET_MANAGE, PermissionCode.CHECKIN_PERFORM)]
+
+    def get(self, request):
+        return Response(admin_services.admin_ticket_stats())
 
 
 class AdminTicketReissueView(SecureAPIView):
@@ -130,6 +147,13 @@ class AdminCheckInListView(SecureAPIView):
         return Response(admin_services.admin_checkin_payload(request.query_params))
 
 
+class AdminCheckInDetailView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.CHECKIN_PERFORM)]
+
+    def get(self, request, pk: int):
+        return Response(admin_services.get_checkin_detail(request.user, pk))
+
+
 class AdminCheckInReverseView(SecureAPIView):
     permission_classes = [require_permission(PermissionCode.CHECKIN_PERFORM)]
 
@@ -139,7 +163,7 @@ class AdminCheckInReverseView(SecureAPIView):
             "ticket", "ticket__event", "ticket__user", "ticket__registration__university",
             "ticket__user__university", "registration", "operator", "reversed_by", "user",
         ).get(pk=item.pk)
-        return Response(admin_services.checkin_payload(item))
+        return Response(admin_services.checkin_payload(item, include_qr=True))
 
 
 class CheckInView(SecureAPIView):

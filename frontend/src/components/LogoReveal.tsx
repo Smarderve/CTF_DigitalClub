@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createLiquidRevealRenderer, type LiquidRevealRenderer } from "./liquid-reveal-webgl";
 import { DIGITAL_CLUB_LOGO_HEIGHT, DIGITAL_CLUB_LOGO_TRANSPARENT, DIGITAL_CLUB_LOGO_WIDTH } from "../brand";
+import { prefersReducedMotion } from "./transitionTiming";
 
 export const REVEAL_TIMELINE = {
   pourEnd: 1200,
@@ -11,21 +12,24 @@ export const REVEAL_TIMELINE = {
   total: 4800,
 } as const;
 
+// Logout uses the same liquid and logo scene in a shorter window so the whole
+// exit (slide up + liquid + logo + login reveal) stays within about five seconds.
+export const LOGOUT_REVEAL_MS = 3300;
 export const REDUCED_REVEAL_MS = 800;
+
+export type LogoRevealVariant = "entry" | "logout";
 
 const LOGO_SRC = DIGITAL_CLUB_LOGO_TRANSPARENT;
 
 type RevealMode = "pending" | "webgl" | "fallback" | "reduced";
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
-export default function LogoReveal({ onDone }: { onDone?: () => void }) {
+export default function LogoReveal({
+  onDone,
+  variant = "entry",
+}: {
+  onDone?: () => void;
+  variant?: LogoRevealVariant;
+}) {
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -45,13 +49,16 @@ export default function LogoReveal({ onDone }: { onDone?: () => void }) {
       };
     }
 
+    const totalMs = variant === "logout" ? LOGOUT_REVEAL_MS : REVEAL_TIMELINE.total;
+    const timeScale = REVEAL_TIMELINE.total / totalMs;
     let renderer: LiquidRevealRenderer | null = null;
     const canvas = canvasRef.current;
     if (canvas) {
       try {
         renderer = createLiquidRevealRenderer(canvas, {
           logoSrc: LOGO_SRC,
-          durationMs: REVEAL_TIMELINE.total,
+          durationMs: totalMs,
+          timeScale,
           onFailure: () => {
             if (!disposed) setMode("fallback");
           },
@@ -64,25 +71,26 @@ export default function LogoReveal({ onDone }: { onDone?: () => void }) {
 
     const timer = window.setTimeout(() => {
       if (!disposed) doneRef.current?.();
-    }, REVEAL_TIMELINE.total);
+    }, totalMs);
 
     return () => {
       disposed = true;
       window.clearTimeout(timer);
       renderer?.dispose();
     };
-  }, [reduced]);
+  }, [reduced, variant]);
 
   const isReduced = reduced || mode === "reduced";
 
   return (
     <div
-      className={`ctf-reveal${isReduced ? " is-reduced" : ""}`}
+      className={`ctf-reveal${isReduced ? " is-reduced" : ""}${variant === "logout" ? " is-logout" : ""}`}
       role="status"
       aria-live="polite"
       aria-label="KIUT Digital Club"
       data-reveal={isReduced ? "reduced" : "full"}
       data-mode={mode}
+      data-variant={variant}
     >
       <canvas ref={canvasRef} className="ctf-reveal-liquid" aria-hidden="true" />
       <div className="ctf-reveal-fallback" aria-hidden="true">

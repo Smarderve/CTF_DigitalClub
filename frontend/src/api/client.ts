@@ -16,6 +16,8 @@ import type {
   CertificatesResponse,
   CertificateType,
   CertificateVerification,
+  CheckInListResponse,
+  CheckInRecord,
   CheckInResult,
   CompetitionWorkspace,
   DashboardData,
@@ -47,6 +49,7 @@ import type {
   SubmissionResult,
   TicketItem,
   TicketListResponse,
+  TicketStats,
   OfficialCertificate,
   ParticipantSearchResponse,
   ProfileData,
@@ -712,6 +715,16 @@ export const api = {
     }),
   lookupCheckIn: (query: string) =>
     request<{ results: TicketItem[]; count: number }>(`/checkin/lookup/?query=${encodeURIComponent(query)}`),
+  getTicketStats: () => request<TicketStats>("/admin/tickets/stats/"),
+  getAdminCheckIns: (params: Record<string, string | number | undefined> = {}) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== "") query.set(key, String(value));
+    }
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request<CheckInListResponse>(`/admin/checkins/${suffix}`);
+  },
+  getAdminCheckIn: (id: number) => request<CheckInRecord>(`/admin/checkins/${id}/`),
 
   // Audit and retention
   getAuditLogs: (params: { action?: string; event?: string } = {}) => {

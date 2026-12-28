@@ -21,6 +21,7 @@ import userRoundIcon from "@iconify-icons/lucide/user-round";
 import externalLinkIcon from "@iconify-icons/lucide/external-link";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import LogoReveal from "./LogoReveal";
+import { logoutExitDelay, markLogoutReturn } from "./transitionTiming";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { DIGITAL_CLUB_LOGO_HEIGHT, DIGITAL_CLUB_LOGO_TRANSPARENT, DIGITAL_CLUB_LOGO_WIDTH } from "../brand";
@@ -214,10 +215,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
     window.setTimeout(() => {
       setLogoutPhase("revealing");
       void api.logout().catch(() => undefined);
-    }, 220);
+    }, logoutExitDelay());
   }
 
   function finishLogout() {
+    markLogoutReturn();
     void logout().finally(() => {
       setLogoutPhase("idle");
       navigate("/login", { replace: true });
@@ -431,7 +433,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
       <GlobalSearch open={searchOpen} session={session} onClose={() => setSearchOpen(false)} />
       {logoutPhase === "revealing" &&
-        createPortal(<LogoReveal onDone={finishLogout} />, document.body)}
+        createPortal(<LogoReveal variant="logout" onDone={finishLogout} />, document.body)}
     </div>
   );
 }

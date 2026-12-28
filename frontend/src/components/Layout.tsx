@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import LogoReveal from "./LogoReveal";
+import { logoutExitDelay, markLogoutReturn } from "./transitionTiming";
 import { api } from "../api/client";
 import { DIGITAL_CLUB_LOGO_HEIGHT, DIGITAL_CLUB_LOGO_TRANSPARENT, DIGITAL_CLUB_LOGO_WIDTH } from "../brand";
 
@@ -73,11 +74,12 @@ export function TopBar() {
     window.setTimeout(() => {
       setLogoutPhase("revealing");
       void api.logout().catch(() => undefined);
-    }, 220);
+    }, logoutExitDelay());
   }
 
   function finishLogout() {
     document.documentElement.classList.remove("is-logging-out");
+    markLogoutReturn();
     void logout().finally(() => {
       setLogoutPhase("idle");
       navigate("/login", { replace: true });
@@ -107,7 +109,7 @@ export function TopBar() {
   );
 
   if (logoutPhase === "revealing") {
-    return createPortal(<LogoReveal onDone={finishLogout} />, document.body);
+    return createPortal(<LogoReveal variant="logout" onDone={finishLogout} />, document.body);
   }
 
   return (

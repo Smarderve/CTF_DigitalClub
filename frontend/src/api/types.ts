@@ -996,7 +996,65 @@ export interface TicketItem {
   university_name?: string;
   audience?: string;
   participation_category?: string;
+  participant_type?: string;
   check_in_status?: string;
+  check_in?: {
+    id: number;
+    method: string;
+    checked_in_at: string;
+    operator_id: number | null;
+    operator_name: string;
+    operator_username: string;
+  } | null;
+}
+
+export interface TicketStats {
+  issued: number;
+  verified: number;
+  unverified: number;
+  remaining: number;
+  revoked: number;
+  invalid_attempts: number;
+}
+
+export interface CheckInRecord {
+  id: number;
+  ticket_id: number;
+  ticket_reference: string;
+  full_name: string;
+  username: string;
+  email: string;
+  phone_number: string;
+  avatar_url?: string | null;
+  university?: string;
+  university_name?: string;
+  audience?: string;
+  participation_category?: string;
+  participant_type?: string;
+  ticket_status?: string;
+  check_in_status?: string;
+  issued_at?: string;
+  checked_in_at?: string;
+  registration_id: number;
+  method: string;
+  operator_id: number | null;
+  operator_name: string;
+  operator_username: string;
+  notes: string;
+  reversed_at: string | null;
+  reversed_by_name: string;
+  reversal_reason: string;
+  active: boolean;
+  qr_svg?: string | null;
+}
+
+export interface CheckInListResponse {
+  results: CheckInRecord[];
+  count: number;
+  page: number;
+  page_size: number;
+  pages: number;
+  totals: { total: number; active: number; reversed: number; today: number };
 }
 
 export interface TicketEligibility {

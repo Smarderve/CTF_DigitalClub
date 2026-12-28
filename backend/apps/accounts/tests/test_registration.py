@@ -150,11 +150,24 @@ class RegistrationTests(ApiTestMixin, APITestCase):
         self.assertEqual(response.status_code, 400, response.content)
         self.assertEqual(User.objects.count(), 0)
 
-    def test_weak_and_common_passwords_are_accepted_without_composition_rules(self):
+    def test_common_passwords_are_rejected_and_minimal_password_policy_applies(self):
+        # Common passwords are blocked by the common-password validator.
+        common_passwords = ("password", "12345678", "qwerty123", "abcdefgh")
+        for index, password in enumerate(common_passwords):
+            response = self.register(
+                APIClient(),
+                email=f"common{index}@example.ac.tz",
+                username=f"common{index}",
+                password=password,
+                password_confirm=password,
+            )
+            self.assertEqual(response.status_code, 400, (password, response.content))
+            messages = " ".join(response.json()["error"]["details"]["fields"]["password"]).lower()
+            self.assertIn("too common", messages)
+
+        # Non-common passwords without composition rules are still accepted.
         passwords = (
-            "password",  # common
-            "12345678",  # numeric only
-            "abcdefgh",  # lowercase only
+            "aminahassan",  # lowercase only
             "this is a long passphrase with spaces and no uppercase or numbers",
             "Strong-Pass-2026!",
         )

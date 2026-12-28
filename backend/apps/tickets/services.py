@@ -244,7 +244,7 @@ def ensure_user_ticket(user) -> Ticket | None:
     return issue_ticket_for_registration(registration)
 
 
-def staff_ticket_payload(ticket: Ticket) -> dict:
+def staff_ticket_payload(ticket: Ticket, *, include_qr: bool = False) -> dict:
     from apps.accounts.services import avatar_url_for
 
     registration = ticket.registration
@@ -265,7 +265,7 @@ def staff_ticket_payload(ticket: Ticket) -> dict:
             "operator_name": (checkin.operator.full_name or checkin.operator.username) if checkin.operator_id and checkin.operator else "System",
             "operator_username": checkin.operator.username if checkin.operator_id and checkin.operator else "",
         }
-    return {
+    payload = {
         "id": ticket.pk,
         "reference": ticket_reference(ticket),
         "status": ticket.status,
@@ -280,6 +280,7 @@ def staff_ticket_payload(ticket: Ticket) -> dict:
         "university_name": university.name if university else "",
         "audience": registration.audience,
         "participation_category": "Competitor" if registration.audience == Registration.Audience.COMPETITOR else "Guest / Attendee",
+        "participant_type": "Challenger" if registration.audience == Registration.Audience.COMPETITOR else "Guest",
         "check_in_status": "Checked in" if checked_in else "Not checked in",
         "registration_id": registration.pk,
         "registration_number": registration.registration_number,
@@ -287,6 +288,9 @@ def staff_ticket_payload(ticket: Ticket) -> dict:
         "checked_in_at": ticket.checked_in_at.isoformat() if ticket.checked_in_at else None,
         "check_in": checkin_info,
     }
+    if include_qr:
+        payload["qr_svg"] = _qr_svg(_token_for(ticket))
+    return payload
 
 
 @transaction.atomic
@@ -479,7 +483,7 @@ def check_in_ticket(actor, *, token: str | None = None, ticket_id: int | None = 
             )
 
             def refuse(code: str, message: str, result: str, *, status_code: int = 409, extra: dict | None = None):
-                details = {"result": result, "ticket": staff_ticket_payload(ticket)}
+                details = {"result": result, "ticket": staff_ticket_payload(ticket, include_qr=True)}
                 if extra:
                     details.update(extra)
                 raise ApiError(code, message, status_code, details)
@@ -564,7 +568,7 @@ def check_in_ticket(actor, *, token: str | None = None, ticket_id: int | None = 
             return {
                 "result": "VALID",
                 "message": "Check-in successful.",
-                "ticket": staff_ticket_payload(ticket),
+                "ticket": staff_ticket_payload(ticket, include_qr=True),
                 "check_in_id": checkin.pk,
             }
     except ApiError as exc:
@@ -588,10 +592,18 @@ def lookup_tickets(actor, query: str):
     from django.db.models import Q
 
     qs = Ticket.objects.select_related("event", "registration__university", "user", "user__university").filter(event__state__in=[Event.State.PUBLISHED, Event.State.REGISTRATION_OPEN, Event.State.REGISTRATION_CLOSED, Event.State.ACTIVE, Event.State.FROZEN, Event.State.COMPLETED])
-    if query.upper().startswith("TKT-") and query[4:].isdigit():
+    if TOKEN_FORMAT_RE.match(query):
+        # A raw QR credential is resolved by its stored hash only.
+        qs = qs.filter(token_hash=_token_hash(query))
+    elif query.upper().startswith("TKT-") and query[4:].isdigit():
         qs = qs.filter(pk=int(query[4:]))
     elif query.isdigit():
         qs = qs.filter(Q(pk=int(query)) | Q(registration_id=int(query)))
     else:
-        qs = qs.filter(Q(user__username__iexact=query) | Q(user__email__iexact=query) | Q(registration__registration_number_normalized=query.upper()))
-    return [staff_ticket_payload(ticket) for ticket in qs.order_by("-issued_at", "-id")[:20]]
+        qs = qs.filter(
+            Q(user__username__iexact=query)
+            | Q(user__email__iexact=query)
+            | Q(user__full_name__icontains=query)
+            | Q(registration__registration_number_normalized=query.upper())
+        )
+    return [staff_ticket_payload(ticket, include_qr=True) for ticket in qs.order_by("-issued_at", "-id")[:20]]

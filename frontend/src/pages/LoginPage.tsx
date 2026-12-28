@@ -88,6 +88,8 @@ function LoginForm() {
       const result = await login(identifier.trim(), password);
       if (result.mfaRequired) {
         navigate("/mfa", { replace: true });
+      } else if (result.session?.is_administrator) {
+        navigate(result.session.must_change_password ? "/change-password" : "/admin", { replace: true });
       } else {
         navigate(incoming.from && incoming.from !== "/login" ? incoming.from : "/", { replace: true });
       }
