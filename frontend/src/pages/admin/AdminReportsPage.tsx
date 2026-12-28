@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Icon } from "@iconify/react";
+import barChartIcon from "@iconify-icons/lucide/bar-chart-3";
 import { api } from "../../api/client";
 import type { AdminReportCatalogItem } from "../../api/types";
 
@@ -41,9 +43,18 @@ export default function AdminReportsPage() {
 
   return (
     <div className="admin-page">
-      {loading && <div className="admin-loading">Loading reports…</div>}
-      {error && <div className="admin-empty">{error}</div>}
-      {message && <div className="admin-empty">{message}</div>}
+      <div className="section-head">
+        <div>
+          <p className="eyebrow">Administration</p>
+          <h1>
+            <Icon icon={barChartIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />
+            Reports &amp; exports
+          </h1>
+        </div>
+      </div>
+      {loading && <div className="admin-loading" role="status">Loading reports…</div>}
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {message && <div className="alert alert-error" role="alert">{message}</div>}
       <div className="admin-table-wrap">
         <table className="admin-table">
           <thead><tr><th>Report</th><th>Access</th><th>Export</th></tr></thead>

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Icon } from "@iconify/react";
+import houseIcon from "@iconify-icons/lucide/house";
 import { api } from "../../api/client";
 import type { AdminDashboard } from "../../api/types";
 
@@ -26,11 +28,17 @@ export default function AdminDashboardPage() {
     };
   }, []);
 
-  if (loading) return <div className="admin-loading">Loading competition operations…</div>;
-  if (error || !data) return <div className="admin-empty">{error || "No dashboard data available."}</div>;
+  if (loading) return <div className="admin-loading" role="status">Loading competition operations…</div>;
+  if (error || !data) {
+    return (
+      <div className="alert alert-error" role="alert">
+        {error || "No dashboard data available."}
+      </div>
+    );
+  }
 
   const stat = (label: string, value: number | string, hint?: string) => (
-    <div className="admin-card admin-stat">
+    <div className="admin-stat">
       <span className="label">{label}</span>
       <span className="value">{value}</span>
       {hint && <span className="label">{hint}</span>}
@@ -39,20 +47,19 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="admin-page">
-      <div className="admin-grid cols-4">
-        {stat("Registered users", data.users.total, `${data.users.competitors} competitors · ${data.users.guests} guests`)}
-        {stat("Applications", data.applications.total, `${data.applications.pending} pending · ${data.applications.approved} approved`)}
-        {stat("Challenges", data.challenges.total, `${data.challenges.published} published · ${data.challenges.draft} draft`)}
-        {stat("Tickets", data.tickets.issued, `${data.tickets.verified} verified · ${data.tickets.not_checked_in} remaining`)}
-        {stat("Certificates", data.certificates.issued, `${data.certificates.pending_issuance} pending`)}
-        {stat("Successful solves", data.activity.successful_submissions, `${data.activity.incorrect_submissions} incorrect`)}
-        {stat("Active competitors", data.activity.active_competitors, `${data.activity.total_solvers} total solvers`)}
-        {stat("Check-ins today", data.operational.checkins_today, `${data.tickets.verified} total verified`)}
+      <div className="section-head">
+        <div>
+          <p className="eyebrow">Administration</p>
+          <h1>
+            <Icon icon={houseIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />
+            Dashboard
+          </h1>
+        </div>
       </div>
 
       {data.event && (
-        <div className="admin-card">
-          <h2>Competition status</h2>
+        <section className="admin-card" aria-labelledby="competition-status-heading">
+          <h2 id="competition-status-heading">Competition status</h2>
           <div className="admin-grid cols-3">
             <div><strong>{data.event.name}</strong><br />{data.event.state_label}</div>
             <div>Registration: {data.event.registration_window_open ? "Open" : data.event.registration_reason || "Closed"}</div>
@@ -61,12 +68,26 @@ export default function AdminDashboardPage() {
             <div>Challenge availability: {data.event.challenges_available ? "Available now" : "Locked"}</div>
             <div>Results published: {data.event.results_published_at ? "Yes" : "No"}</div>
           </div>
-        </div>
+        </section>
       )}
 
+      <section className="admin-card" aria-labelledby="key-numbers-heading">
+        <h2 id="key-numbers-heading">Key numbers</h2>
+        <div className="admin-grid cols-4">
+          {stat("Registered users", data.users.total, `${data.users.competitors} competitors · ${data.users.guests} guests`)}
+          {stat("Applications", data.applications.total, `${data.applications.pending} pending · ${data.applications.approved} approved`)}
+          {stat("Challenges", data.challenges.total, `${data.challenges.published} published · ${data.challenges.draft} draft`)}
+          {stat("Tickets", data.tickets.issued, `${data.tickets.verified} verified · ${data.tickets.not_checked_in} remaining`)}
+          {stat("Certificates", data.certificates.issued, `${data.certificates.pending_issuance} pending`)}
+          {stat("Successful solves", data.activity.successful_submissions, `${data.activity.incorrect_submissions} incorrect`)}
+          {stat("Active competitors", data.activity.active_competitors, `${data.activity.total_solvers} total solvers`)}
+          {stat("Check-ins today", data.operational.checkins_today, `${data.tickets.verified} total verified`)}
+        </div>
+      </section>
+
       {data.attention.length > 0 && (
-        <div className="admin-card">
-          <h2>Requires attention</h2>
+        <section className="admin-card" aria-labelledby="attention-heading">
+          <h2 id="attention-heading">Requires attention</h2>
           <div className="admin-grid cols-2">
             {data.attention.map((item) => (
               <Link key={item.key} to={item.url} className="admin-card" style={{ textDecoration: "none" }}>
@@ -75,11 +96,11 @@ export default function AdminDashboardPage() {
               </Link>
             ))}
           </div>
-        </div>
+        </section>
       )}
 
-      <div className="admin-card">
-        <h2>Recent activity</h2>
+      <section className="admin-card" aria-labelledby="recent-activity-heading">
+        <h2 id="recent-activity-heading">Recent activity</h2>
         {data.recent_activity.length === 0 ? (
           <div className="admin-empty">No recent activity recorded.</div>
         ) : (
@@ -98,7 +119,7 @@ export default function AdminDashboardPage() {
             </table>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

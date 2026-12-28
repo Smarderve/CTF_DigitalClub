@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Icon } from "@iconify/react";
+import awardIcon from "@iconify-icons/lucide/award";
 import { api } from "../../api/client";
 import type { AdminCertificatesResponse } from "../../api/types";
 
@@ -10,7 +12,7 @@ export default function AdminCertificatesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
   const load = () => {
     setLoading(true);
@@ -28,11 +30,11 @@ export default function AdminCertificatesPage() {
     if (!selected.length) return;
     try {
       const result = await api.issueAdminCertificates(selected);
-      setMessage(`Issued ${result.issued_count} certificate(s).`);
+      setMessage({ kind: "success", text: `Issued ${result.issued_count} certificate(s).` });
       setSelected([]);
       load();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Issuance failed");
+      setMessage({ kind: "error", text: err instanceof Error ? err.message : "Issuance failed" });
     }
   };
 
@@ -42,7 +44,7 @@ export default function AdminCertificatesPage() {
       const url = URL.createObjectURL(blob);
       window.open(url, "_blank");
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Preview failed");
+      setMessage({ kind: "error", text: err instanceof Error ? err.message : "Preview failed" });
     }
   };
 
@@ -51,15 +53,25 @@ export default function AdminCertificatesPage() {
     if (!reason) return;
     try {
       await api.revokeAdminCertificate(certificateId, reason);
-      setMessage("Certificate revoked.");
+      setMessage({ kind: "success", text: "Certificate revoked." });
       load();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Revocation failed");
+      setMessage({ kind: "error", text: err instanceof Error ? err.message : "Revocation failed" });
     }
   };
 
   return (
     <div className="admin-page">
+      <div className="section-head">
+        <div>
+          <p className="eyebrow">Administration</p>
+          <h1>
+            <Icon icon={awardIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />
+            Certificates
+          </h1>
+        </div>
+      </div>
+
       <div className="admin-toolbar">
         <div className="filters">
           <select className="admin-select" value={filter} onChange={(e) => setFilter(e.target.value)}>
@@ -91,9 +103,13 @@ export default function AdminCertificatesPage() {
         </div>
       )}
 
-      {loading && <div className="admin-loading">Loading certificates…</div>}
-      {error && <div className="admin-empty">{error}</div>}
-      {message && <div className="admin-loading" style={{ padding: "8px 0" }}>{message}</div>}
+      {loading && <div className="admin-loading" role="status">Loading certificates…</div>}
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {message && (
+        <div className={`alert ${message.kind === "error" ? "alert-error" : "alert-success"}`} role={message.kind === "error" ? "alert" : "status"}>
+          {message.text}
+        </div>
+      )}
       {data && (
         <div className="admin-table-wrap">
           <table className="admin-table">

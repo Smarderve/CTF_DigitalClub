@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Icon } from "@iconify/react";
+import cogIcon from "@iconify-icons/lucide/cog";
 import { api } from "../../api/client";
 
 export default function AdminSettingsPage() {
@@ -23,12 +25,23 @@ export default function AdminSettingsPage() {
     };
   }, []);
 
-  if (loading) return <div className="admin-loading">Loading competition settings…</div>;
-  if (error || !data?.event) return <div className="admin-empty">{error || "No settings available."}</div>;
+  if (loading) return <div className="admin-loading" role="status">Loading competition settings…</div>;
+  if (error || !data?.event) {
+    return <div className="alert alert-error" role="alert">{error || "No settings available."}</div>;
+  }
 
   const event = data.event;
   return (
     <div className="admin-page">
+      <div className="section-head">
+        <div>
+          <p className="eyebrow">Administration</p>
+          <h1>
+            <Icon icon={cogIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />
+            Competition settings
+          </h1>
+        </div>
+      </div>
       <div className="admin-card">
         <h2>Competition identity</h2>
         <div className="admin-grid cols-2">

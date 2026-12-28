@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { Icon } from "@iconify/react";
+import searchIcon from "@iconify-icons/lucide/search";
 import { api } from "../../api/client";
 import type { AdminSearchResponse } from "../../api/types";
 
@@ -34,12 +36,21 @@ export default function AdminSearchPage() {
 
   return (
     <div className="admin-page">
-      <div className="admin-card">
-        <h2>Global search</h2>
-        <p>Query: {q || "—"}</p>
+      <div className="section-head">
+        <div>
+          <p className="eyebrow">Administration</p>
+          <h1>
+            <Icon icon={searchIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />
+            Global search
+          </h1>
+        </div>
       </div>
-      {loading && <div className="admin-loading">Searching…</div>}
-      {error && <div className="admin-empty">{error}</div>}
+      <div className="admin-card">
+        <h2>Search query</h2>
+        <p className="muted">Query: {q || "—"}</p>
+      </div>
+      {loading && <div className="admin-loading" role="status">Searching…</div>}
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
       {data && data.groups.length === 0 && <div className="admin-empty">No matching records.</div>}
       {data?.groups.map((group) => (
         <div className="admin-card" key={group.key}>

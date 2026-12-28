@@ -105,10 +105,10 @@ export default function AdminRegistrationsPage() {
           <>
             <div className="section-head">
               <div>
-                <p className="eyebrow">Administration</p>
+                <p className="eyebrow">Participants</p>
                 <h1>
                   <Icon icon={clipboardCheckIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />
-                  Registration applications
+                  {statusFilter === "SUBMITTED" ? "Applications" : "Registrations"}
                 </h1>
               </div>
             </div>

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
+import { Icon } from "@iconify/react";
+import userRoundIcon from "@iconify-icons/lucide/user-round";
 import { api } from "../../api/client";
 
 export default function AdminUserDetailPage() {
@@ -9,7 +11,7 @@ export default function AdminUserDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusReason, setStatusReason] = useState("");
-  const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
   const load = () => {
     setLoading(true);
@@ -24,22 +26,31 @@ export default function AdminUserDetailPage() {
     load();
   }, [userId]);
 
-  if (loading) return <div className="admin-loading">Loading user…</div>;
-  if (error || !data) return <div className="admin-empty">{error || "User not found."}</div>;
+  if (loading) return <div className="admin-loading" role="status">Loading user…</div>;
+  if (error || !data) return <div className="alert alert-error" role="alert">{error || "User not found."}</div>;
 
   const user = data.user;
   const run = async (fn: () => Promise<any>, success: string) => {
     try {
       await fn();
-      setActionMessage(success);
+      setActionMessage({ kind: "success", text: success });
       load();
     } catch (err) {
-      setActionMessage(err instanceof Error ? err.message : "Action failed");
+      setActionMessage({ kind: "error", text: err instanceof Error ? err.message : "Action failed" });
     }
   };
 
   return (
     <div className="admin-page">
+      <div className="section-head">
+        <div>
+          <p className="eyebrow">Participants</p>
+          <h1>
+            <Icon icon={userRoundIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />
+            Participant detail
+          </h1>
+        </div>
+      </div>
       <div className="admin-card">
         <h2>{user.full_name}</h2>
         <div className="admin-grid cols-3">
@@ -60,11 +71,15 @@ export default function AdminUserDetailPage() {
           <button className="admin-button" onClick={() => run(() => api.setAdminUserStatus(userId, "ACTIVE", statusReason), "Account activated.")}>Activate</button>
           <button className="admin-button" onClick={() => run(() => api.setAdminUserStatus(userId, "SUSPENDED", statusReason), "Account suspended.")}>Suspend</button>
           <button className="admin-button danger" onClick={() => run(() => api.setAdminUserStatus(userId, "DEACTIVATED", statusReason), "Account deactivated.")}>Deactivate</button>
-          <button className="admin-button" onClick={() => run(() => api.resetAdminUserPassword(userId).then((r) => setActionMessage(`Temporary password: ${r.temporary_password}`)), "Password reset.")}>Reset password</button>
+          <button className="admin-button" onClick={() => run(() => api.resetAdminUserPassword(userId).then((r) => setActionMessage({ kind: "success", text: `Temporary password: ${r.temporary_password}` })), "Password reset.")}>Reset password</button>
           <button className="admin-button" onClick={() => run(() => api.revokeAdminUserSessions(userId), "Sessions revoked.")}>Revoke sessions</button>
         </div>
         <textarea className="admin-input" style={{ width: "100%", minHeight: 70 }} value={statusReason} onChange={(e) => setStatusReason(e.target.value)} placeholder="Reason for status change" />
-        {actionMessage && <div className="admin-loading" style={{ padding: "8px 0" }}>{actionMessage}</div>}
+        {actionMessage && (
+          <div className={`alert ${actionMessage.kind === "error" ? "alert-error" : "alert-success"}`} role={actionMessage.kind === "error" ? "alert" : "status"}>
+            {actionMessage.text}
+          </div>
+        )}
       </div>
 
       <div className="admin-card">

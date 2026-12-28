@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Icon } from "@iconify/react";
+import shieldIcon from "@iconify-icons/lucide/shield";
 import { api } from "../../api/client";
 
 export default function AdminAccountsPage() {
@@ -8,7 +10,7 @@ export default function AdminAccountsPage() {
   const [error, setError] = useState<string | null>(null);
   const [grantUserId, setGrantUserId] = useState("");
   const [grantRole, setGrantRole] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
   const load = () => {
     setLoading(true);
@@ -28,43 +30,80 @@ export default function AdminAccountsPage() {
   const grant = async () => {
     try {
       await api.grantAdminAccess({ user_id: Number(grantUserId), role: grantRole, reason: "Granted from admin accounts page" });
-      setMessage("Role granted.");
+      setMessage({ kind: "success", text: "Role granted." });
       setGrantUserId("");
       load();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Grant failed");
+      setMessage({ kind: "error", text: err instanceof Error ? err.message : "Grant failed" });
     }
   };
 
   const revoke = async (userId: number, role: string) => {
     try {
       await api.revokeAdminAccess({ user_id: userId, role, reason: "Revoked from admin accounts page" });
-      setMessage("Role revoked.");
+      setMessage({ kind: "success", text: "Role revoked." });
       load();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Revoke failed");
+      setMessage({ kind: "error", text: err instanceof Error ? err.message : "Revoke failed" });
     }
   };
 
-  if (loading) return <div className="admin-loading">Loading administrator accounts…</div>;
-  if (error) return <div className="admin-empty">{error}</div>;
+  if (loading) return <div className="admin-loading" role="status">Loading administrator accounts…</div>;
+  if (error) return <div className="alert alert-error" role="alert">{error}</div>;
 
   return (
     <div className="admin-page">
-      <div className="admin-card">
-        <h2>Grant administrator role</h2>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <input className="admin-input" value={grantUserId} onChange={(e) => setGrantUserId(e.target.value)} placeholder="User ID" />
-          <select className="admin-select" value={grantRole} onChange={(e) => setGrantRole(e.target.value)}>
-            <option value="">Select role</option>
-            {roles && Object.keys(roles.role_bundles || {}).map((role) => <option key={role} value={role}>{role}</option>)}
-          </select>
-          <button className="admin-button primary" onClick={grant}>Grant</button>
+      <div className="section-head">
+        <div>
+          <p className="eyebrow">Administration</p>
+          <h1>
+            <Icon icon={shieldIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />
+            Admin accounts &amp; permissions
+          </h1>
         </div>
-        {message && <div className="admin-loading" style={{ padding: "8px 0" }}>{message}</div>}
       </div>
 
-      <div className="admin-card">
+      {message && (
+        <div className={`alert ${message.kind === "error" ? "alert-error" : "alert-success"}`} role={message.kind === "error" ? "alert" : "status"}>
+          {message.text}
+        </div>
+      )}
+
+      <section className="admin-card">
+        <h2>Grant administrator role</h2>
+        <form
+          className="filter-bar"
+          style={{ margin: 0 }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void grant();
+          }}
+        >
+          <div className="field">
+            <label htmlFor="grant-user-id">User ID</label>
+            <input
+              id="grant-user-id"
+              value={grantUserId}
+              onChange={(e) => setGrantUserId(e.target.value)}
+              placeholder="User ID"
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="grant-role">Role</label>
+            <select id="grant-role" value={grantRole} onChange={(e) => setGrantRole(e.target.value)}>
+              <option value="">Select role</option>
+              {roles && Object.keys(roles.role_bundles || {}).map((role) => (
+                <option key={role} value={role}>{role}</option>
+              ))}
+            </select>
+          </div>
+          <div className="filter-actions">
+            <button className="button" type="submit" disabled={!grantUserId || !grantRole}>Grant</button>
+          </div>
+        </form>
+      </section>
+
+      <section className="admin-card">
         <h2>Administrator accounts</h2>
         <div className="admin-table-wrap">
           <table className="admin-table">
@@ -72,22 +111,29 @@ export default function AdminAccountsPage() {
             <tbody>
               {admins.map((user) => (
                 <tr key={user.id}>
-                  <td><strong>{user.full_name}</strong><br />@{user.username}</td>
-                  <td>{user.roles.join(", ") || "None"}</td>
-                  <td>{user.account_status}</td>
                   <td>
-                    {user.roles.map((role: string) => (
-                      <button key={role} className="admin-button" style={{ marginRight: 6 }} onClick={() => void revoke(user.id, role)}>
-                        Revoke {role}
-                      </button>
-                    ))}
+                    <strong>{user.full_name}</strong>
+                    <div className="cell-sub">@{user.username}</div>
+                  </td>
+                  <td>{user.roles.join(", ") || "None"}</td>
+                  <td>
+                    <span className={`admin-pill ${user.is_active ? "success" : "danger"}`}>{user.account_status}</span>
+                  </td>
+                  <td>
+                    <div className="row-actions">
+                      {user.roles.map((role: string) => (
+                        <button key={role} className="admin-button" onClick={() => void revoke(user.id, role)}>
+                          Revoke {role}
+                        </button>
+                      ))}
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     </div>
   );
 }
