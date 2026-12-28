@@ -1,3 +1,5 @@
+import { DIGITAL_CLUB_LOGO_HEIGHT, DIGITAL_CLUB_LOGO_WIDTH } from "../brand";
+
 const VERTEX_SHADER = `
 attribute vec2 a_pos;
 varying vec2 v_uv;
@@ -287,7 +289,7 @@ export function createLiquidRevealRenderer(
   context.texParameteri(context.TEXTURE_2D, context.TEXTURE_WRAP_S, context.CLAMP_TO_EDGE);
   context.texParameteri(context.TEXTURE_2D, context.TEXTURE_WRAP_T, context.CLAMP_TO_EDGE);
   context.uniform1i(uLogo, 0);
-  context.uniform1f(uLogoAspect, 960 / 654);
+  context.uniform1f(uLogoAspect, DIGITAL_CLUB_LOGO_WIDTH / DIGITAL_CLUB_LOGO_HEIGHT);
   context.uniform1f(uLogoReady, 0);
   context.disable(context.DEPTH_TEST);
   context.disable(context.BLEND);

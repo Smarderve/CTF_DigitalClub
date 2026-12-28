@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
+import { DIGITAL_CLUB_LOGO_HEIGHT, DIGITAL_CLUB_LOGO_TRANSPARENT, DIGITAL_CLUB_LOGO_WIDTH } from "../brand";
 import type { CertificateVerification } from "../api/types";
 import { errorMessage } from "../format";
 
@@ -66,10 +67,10 @@ export default function CertificateVerifyPage() {
         <header className="cert-verify-brand">
           <img
             className="cert-verify-logo"
-            src="/brand/kiut-digital-club-logo.png"
+            src={DIGITAL_CLUB_LOGO_TRANSPARENT}
             alt="KIUT Digital Club"
-            width={960}
-            height={654}
+            width={DIGITAL_CLUB_LOGO_WIDTH}
+            height={DIGITAL_CLUB_LOGO_HEIGHT}
           />
           <span className="cert-verify-brand-label">Certificate verification</span>
         </header>

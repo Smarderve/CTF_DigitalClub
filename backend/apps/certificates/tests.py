@@ -338,7 +338,7 @@ class CertificateTests(Phase2TestMixin, APITestCase):
         self.assertAlmostEqual(float(page.mediabox.width), 841.89, places=1)
         self.assertAlmostEqual(float(page.mediabox.height), 595.28, places=1)
         self.assertGreater(float(page.mediabox.width), float(page.mediabox.height))
-        self.assertEqual(len(page.images), 2, "Both official logo images must be embedded.")
+        self.assertEqual(len(page.images), 1, "The official combined logo image must be embedded once.")
         text = page.extract_text()
         self.assertIn(title, text)
         self.assertIn(name, text)

@@ -32,6 +32,7 @@ vi.mock("../auth/AuthContext", () => ({
 }));
 
 import App from "../App";
+import { DIGITAL_CLUB_LOGO_TRANSPARENT } from "../brand";
 
 function renderAt(path: string) {
   return render(
@@ -73,7 +74,7 @@ describe("Authentication intro and route exchange", () => {
     expect(document.querySelector(".ctf-auth-intro")).toBeInTheDocument();
     expect(document.querySelector(".ctf-auth-intro-logo img")).toHaveAttribute(
       "src",
-      "/brand/kiut-digital-club-logo.svg",
+      DIGITAL_CLUB_LOGO_TRANSPARENT,
     );
     expect(document.querySelectorAll(".ctf-auth-intro-line")).toHaveLength(11);
     expect(document.querySelectorAll(".ctf-auth-intro-shape")).toHaveLength(4);

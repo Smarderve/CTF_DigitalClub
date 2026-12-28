@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { DIGITAL_CLUB_LOGO_HEIGHT, DIGITAL_CLUB_LOGO_TRANSPARENT, DIGITAL_CLUB_LOGO_WIDTH } from "../brand";
 
 export const AUTH_INTRO_TOTAL_MS = 3750;
 export const AUTH_INTRO_STORAGE_KEY = "kiut-ctf-auth-intro-seen";
@@ -147,10 +148,10 @@ export default function AuthIntro() {
 
         <div className="ctf-auth-intro-logo">
           <img
-            src="/brand/kiut-digital-club-logo.svg"
+            src={DIGITAL_CLUB_LOGO_TRANSPARENT}
             alt=""
-            width={960}
-            height={654}
+            width={DIGITAL_CLUB_LOGO_WIDTH}
+            height={DIGITAL_CLUB_LOGO_HEIGHT}
             draggable={false}
           />
         </div>

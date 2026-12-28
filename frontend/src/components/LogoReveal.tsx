@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createLiquidRevealRenderer, type LiquidRevealRenderer } from "./liquid-reveal-webgl";
+import { DIGITAL_CLUB_LOGO_HEIGHT, DIGITAL_CLUB_LOGO_TRANSPARENT, DIGITAL_CLUB_LOGO_WIDTH } from "../brand";
 
 export const REVEAL_TIMELINE = {
   pourEnd: 1200,
@@ -12,7 +13,7 @@ export const REVEAL_TIMELINE = {
 
 export const REDUCED_REVEAL_MS = 800;
 
-const LOGO_SRC = "/brand/kiut-digital-club-logo.png";
+const LOGO_SRC = DIGITAL_CLUB_LOGO_TRANSPARENT;
 
 type RevealMode = "pending" | "webgl" | "fallback" | "reduced";
 
@@ -95,8 +96,8 @@ export default function LogoReveal({ onDone }: { onDone?: () => void }) {
           className="ctf-reveal-logo-img"
           src={LOGO_SRC}
           alt=""
-          width={960}
-          height={654}
+          width={DIGITAL_CLUB_LOGO_WIDTH}
+          height={DIGITAL_CLUB_LOGO_HEIGHT}
           draggable={false}
         />
       </div>

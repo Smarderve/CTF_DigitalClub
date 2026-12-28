@@ -18,7 +18,8 @@ import logOutIcon from "@iconify-icons/lucide/log-out";
 import userRoundIcon from "@iconify-icons/lucide/user-round";
 import externalLinkIcon from "@iconify-icons/lucide/external-link";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../auth/AuthContext";
+import { useAuth } from "../auth/AuthContext";
+import { DIGITAL_CLUB_LOGO_HEIGHT, DIGITAL_CLUB_LOGO_TRANSPARENT, DIGITAL_CLUB_LOGO_WIDTH } from "../brand";
 import { useOptionalNotifications } from "../notifications/NotificationContext";
 import GlobalSearch from "./GlobalSearch";
 import ParticipantAvatar from "./ParticipantAvatar";
@@ -261,7 +262,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <aside className="ctf-app-rail" id="sidebar-navigation" aria-label="Cyber CTF navigation">
         <div className="ctf-rail-block ctf-rail-brand">
           <Link to="/" className="ctf-rail-brand-link" aria-label="Cyber CTF dashboard" title={collapsed ? "Cyber CTF dashboard" : undefined}>
-            <img src="/brand/kiut-digital-club-logo.png" alt="" width={960} height={633} />
+            <img src={DIGITAL_CLUB_LOGO_TRANSPARENT} alt="" width={DIGITAL_CLUB_LOGO_WIDTH} height={DIGITAL_CLUB_LOGO_HEIGHT} />
             <span>
               <strong>KIUT Digital Club</strong>
               <small>Cyber CTF</small>
@@ -298,7 +299,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <aside className="ctf-drawer" role="dialog" aria-modal="true" aria-label="Cyber CTF navigation">
             <div className="ctf-rail-block ctf-rail-brand">
               <Link to="/" className="ctf-rail-brand-link" onClick={() => setMobileOpen(false)}>
-                <img src="/brand/kiut-digital-club-logo.png" alt="" width={960} height={633} />
+                <img src={DIGITAL_CLUB_LOGO_TRANSPARENT} alt="" width={DIGITAL_CLUB_LOGO_WIDTH} height={DIGITAL_CLUB_LOGO_HEIGHT} />
                 <span>
                   <strong>KIUT Digital Club</strong>
                   <small>Cyber CTF</small>

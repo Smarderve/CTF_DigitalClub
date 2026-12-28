@@ -1,7 +1,7 @@
 """Vector PDF artwork for KIUT Cyber Competition certificates.
 
 Certificates are rendered as A4 landscape vector documents with embedded
-official PNG logos, real text, geometric brand artwork and a vector QR code.
+the official logo, real text, geometric brand artwork and a vector QR code.
 The same payload drives every category so PDFs and browser previews match.
 """
 
@@ -42,12 +42,9 @@ BG_MIDDLE = HexColor("#052C1F")
 BG_TOP = HexColor("#083B29")
 
 ASSET_DIR = Path(__file__).resolve().parent / "assets"
-OFFICIAL_LOGO = ASSET_DIR / "kiut-digital-club-logo.png"
-
-# The KIUT institutional lockup is the exact upper portion of the official
-# combined logo file: giraffe mark + KIUT wordmark, before DIGITAL CLUB.
-KIUT_LOCKUP_CROP = (0, 0, 960, 527)
-CLUB_LOGO_CROP = (0, 0, 960, 654)
+# Transparent derivative of the unchanged official SVG logo.
+# Only the separate white background element is absent.
+OFFICIAL_LOGO = ASSET_DIR / "kiut-digital-club-logo-transparent.png"
 
 
 def _mix(first: Color, second: Color, t: float) -> Color:
@@ -144,10 +141,9 @@ def _frame(c: canvas.Canvas) -> None:
     c.restoreState()
 
 
-def _cropped_logo(source: Path, crop: tuple[int, int, int, int], keepalive: list[BytesIO]):
+def _trimmed_logo(source: Path, keepalive: list[BytesIO]):
     image = Image.open(source).convert("RGBA")
-    if crop:
-        image = image.crop(crop)
+    # Trim only fully transparent padding; the official artwork is untouched.
     bbox = image.getchannel("A").getbbox()
     if bbox:
         image = image.crop(bbox)
@@ -158,12 +154,8 @@ def _cropped_logo(source: Path, crop: tuple[int, int, int, int], keepalive: list
     return ImageReader(buffer), image.width / image.height
 
 
-def _draw_logo(c: canvas.Canvas, x: float, top_y: float, height: float, *, club: bool, keepalive: list[BytesIO]) -> float:
-    reader, ratio = _cropped_logo(
-        OFFICIAL_LOGO,
-        CLUB_LOGO_CROP if club else KIUT_LOCKUP_CROP,
-        keepalive,
-    )
+def _draw_logo(c: canvas.Canvas, x: float, top_y: float, height: float, keepalive: list[BytesIO]) -> float:
+    reader, ratio = _trimmed_logo(OFFICIAL_LOGO, keepalive)
     width = height * ratio
     c.drawImage(
         reader,
@@ -263,15 +255,7 @@ def _header(c: canvas.Canvas, data: dict, keepalive: list[BytesIO]) -> None:
     logo_top = PAGE_HEIGHT - 36
     logo_height = 47
 
-    kiut_width = _draw_logo(c, 48, logo_top, logo_height, club=False, keepalive=keepalive)
-    divider_x = 48 + kiut_width + 12
-    c.saveState()
-    c.setStrokeColor(MUTED)
-    c.setStrokeAlpha(0.28)
-    c.setLineWidth(0.6)
-    c.line(divider_x, logo_top - 43, divider_x, logo_top - 3)
-    c.restoreState()
-    _draw_logo(c, divider_x + 12, logo_top, logo_height, club=True, keepalive=keepalive)
+    _draw_logo(c, 48, logo_top, logo_height, keepalive=keepalive)
 
     _draw_text(
         c,

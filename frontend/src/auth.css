@@ -2080,17 +2080,16 @@ html.ctf-entry-lock {
   width: min(50vw, 66vh);
   max-width: 76vw;
   height: auto;
-  aspect-ratio: 960 / 654;
+  aspect-ratio: 1080 / 720;
   object-fit: contain;
-  filter: drop-shadow(0 24px 38px rgb(0 24 18 / 0.50)) drop-shadow(0 2px 2px rgb(210 255 236 / 0.22));
-  will-change: transform, filter;
+  will-change: transform;
   animation: ctfRevealLogoDrift 1600ms cubic-bezier(0.22, 0.7, 0.25, 1) 3200ms both;
 }
 
 @keyframes ctfRevealLogo {
-  0% { opacity: 0; filter: blur(18px) brightness(1.35); transform: translate3d(0, 34px, 0) scale(0.86); }
+  0% { opacity: 0; transform: translate3d(0, 34px, 0) scale(0.86); }
   45% { opacity: 1; }
-  100% { opacity: 1; filter: blur(0) brightness(1); transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 @keyframes ctfRevealLogoDrift {
@@ -2105,13 +2104,11 @@ html.ctf-entry-lock {
 .ctf-reveal[data-mode="reduced"] .ctf-reveal-logo-wrap {
   animation: none;
   opacity: 1;
-  filter: none;
   transform: none;
 }
 
 .ctf-reveal[data-mode="reduced"] .ctf-reveal-logo-img {
   animation: none;
-  filter: drop-shadow(0 20px 32px rgb(0 24 18 / 0.45));
   transform: none;
 }
 
@@ -2843,8 +2840,7 @@ html.ctf-entry-lock {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 960 / 654;
-  filter: drop-shadow(0 18px 30px rgb(0 18 14 / 0.45));
+  aspect-ratio: 1080 / 720;
 }
 
 @keyframes ctfIntroDraw {
@@ -2871,13 +2867,11 @@ html.ctf-entry-lock {
   0% {
     opacity: 0;
     transform: translate3d(-50%, calc(-50% + 24px), 0) scale(0.86);
-    filter: blur(12px) brightness(1.35);
   }
   55% { opacity: 1; }
   100% {
     opacity: 1;
     transform: translate3d(-50%, -50%, 0) scale(1);
-    filter: blur(0) brightness(1);
   }
 }
 

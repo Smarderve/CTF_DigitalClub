@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import { DIGITAL_CLUB_LOGO_HEIGHT, DIGITAL_CLUB_LOGO_TRANSPARENT, DIGITAL_CLUB_LOGO_WIDTH } from "../brand";
 
 export const DIGITAL_CLUB_URL =
   (import.meta.env.VITE_DIGITAL_CLUB_URL as string | undefined) ?? "https://digitalclubwebmcp.vercel.app/";
@@ -9,10 +10,10 @@ export function BrandMark() {
   return (
     <span className="brand">
       <img
-        src="/brand/kiut-digital-club-logo.png"
+        src={DIGITAL_CLUB_LOGO_TRANSPARENT}
         alt="KIUT Digital Club"
-        width={960}
-        height={633}
+        width={DIGITAL_CLUB_LOGO_WIDTH}
+        height={DIGITAL_CLUB_LOGO_HEIGHT}
         className="brand-logo"
       />
       <span className="brand-divider" aria-hidden="true" />
@@ -145,10 +146,10 @@ export function SiteFooter() {
           <div className="dc-footer-brand">
             <Link to="/" aria-label="KIUT Cyber Competition">
               <img
-                src="/brand/kiut-digital-club-logo.png"
+                src={DIGITAL_CLUB_LOGO_TRANSPARENT}
                 alt="KIUT Digital Club"
-                width={960}
-                height={633}
+                width={DIGITAL_CLUB_LOGO_WIDTH}
+                height={DIGITAL_CLUB_LOGO_HEIGHT}
                 className="dc-footer-logo"
               />
             </Link>
@@ -291,10 +292,10 @@ export function AuthBrand() {
       <div className="ctf-auth-brand-inner">
         <a href={DIGITAL_CLUB_URL} className="ctf-auth-logo" aria-label="KIUT Digital Club website">
           <img
-            src="/brand/kiut-digital-club-logo.svg"
+            src={DIGITAL_CLUB_LOGO_TRANSPARENT}
             alt="KIUT Digital Club"
-            width={960}
-            height={654}
+            width={DIGITAL_CLUB_LOGO_WIDTH}
+            height={DIGITAL_CLUB_LOGO_HEIGHT}
           />
         </a>
 
@@ -366,7 +367,7 @@ export function LoadingScreen() {
   return (
     <div className="ctf-boot" role="status" aria-live="polite" aria-label="Loading">
       <div className="ctf-boot-card">
-        <img src="/brand/kiut-digital-club-logo.png" alt="KIUT Digital Club" width={960} height={654} />
+        <img src={DIGITAL_CLUB_LOGO_TRANSPARENT} alt="KIUT Digital Club" width={DIGITAL_CLUB_LOGO_WIDTH} height={DIGITAL_CLUB_LOGO_HEIGHT} />
         <span className="ctf-boot-bar" aria-hidden="true" />
       </div>
     </div>

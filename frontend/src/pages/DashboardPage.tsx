@@ -6,6 +6,7 @@ import bellIcon from "@iconify-icons/lucide/bell";
 import userRoundIcon from "@iconify-icons/lucide/user-round";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
+import { DIGITAL_CLUB_LOGO_HEIGHT, DIGITAL_CLUB_LOGO_TRANSPARENT, DIGITAL_CLUB_LOGO_WIDTH } from "../brand";
 import type { ChallengeItem, DashboardActivityItem, DashboardData, DashboardPerformance } from "../api/types";
 import AppShell from "../components/AppShell";
 import ParticipantAvatar from "../components/ParticipantAvatar";
@@ -466,7 +467,7 @@ export default function DashboardPage() {
             ) : (
               <div className="ctf-home-rank-panel ctf-home-rank-panel--plain">
                 <div className="ctf-home-rank-art">
-                  <img src="/brand/kiut-giraffe-mark.webp" alt="" className="ctf-home-guest-mark" />
+                  <img src={DIGITAL_CLUB_LOGO_TRANSPARENT} alt="" width={DIGITAL_CLUB_LOGO_WIDTH} height={DIGITAL_CLUB_LOGO_HEIGHT} className="ctf-home-guest-mark" />
                 </div>
                 <div className="ctf-home-rank-copy">
                   <p className="ctf-home-rank-kicker">{isGuest ? "Guest access" : data.approved ? "Competition access" : "Application status"}</p>

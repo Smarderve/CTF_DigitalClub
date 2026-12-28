@@ -7,9 +7,9 @@ Reference mood boards are visual direction only. Do not trace, crop, or reuse ar
 ## Brand assets
 
 - Use the authentic repository logo files in `frontend/public/brand/`:
-  - `kiut-digital-club-logo.svg`
-  - `kiut-digital-club-logo.png`
-  - `kiut-giraffe-mark.webp`
+  - `kiut-digital-club-logo-source.svg` (original official logo, white background)
+  - `kiut-digital-club-logo-transparent.svg` (official logo with only the separate white background removed)
+- Use the constants in `frontend/src/brand.ts`; do not duplicate logo paths in components.
 - Never redraw or approximate the official Digital Club giraffe.
 - Preserve logo proportions, silhouette, and official colours.
 
