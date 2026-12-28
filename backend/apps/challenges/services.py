@@ -146,6 +146,7 @@ def competitor_challenge_payload(challenge: Challenge, user) -> dict:
         "hints": hints,
         "attachments": [attachment_metadata(a) for a in challenge.attachments.filter(removed_at__isnull=True)],
         "solved": challenge.solves.filter(user=user).exists(),
+        "published_at": challenge.created_at.isoformat() if challenge.created_at else None,
         "release_at": challenge.release_at.isoformat() if challenge.release_at else None,
         "first_blood_at": challenge.first_blood_at.isoformat() if challenge.first_blood_at else None,
         "first_blood_username": challenge.first_blood_user.username if challenge.first_blood_user_id else None,

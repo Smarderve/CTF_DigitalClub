@@ -1,5 +1,7 @@
 """Separate Challenger and Guest dashboard payloads, onboarding and public standings."""
 
+from collections import Counter
+
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -450,18 +452,8 @@ def challenge_results_payload(user: User, challenge_id: int) -> dict:
 
 
 def _notifications_payload(user: User) -> list[dict]:
-    queryset = notification_services.notifications_for_user(user)[:5]
-    return [
-        {
-            "id": item.pk,
-            "kind": item.kind,
-            "title": item.title,
-            "message": item.message,
-            "created_at": item.created_at.isoformat(),
-            "read": item.read_at is not None,
-        }
-        for item in queryset
-    ]
+    queryset = notification_services.notifications_for_user(user)[:6]
+    return [notification_services.notification_payload(item) for item in queryset]
 
 
 def dashboard_payload(user: User) -> dict:
@@ -594,36 +586,128 @@ def dashboard_payload(user: User) -> dict:
     challenge_items = []
     solve_history = []
     performance = None
+    recommended_challenges = []
+    new_challenges = []
+    activity = []
     if approved and event is not None and role == "CHALLENGER":
-        from apps.submissions import services as submission_services
-        from apps.challenges.models import Challenge
-        from apps.scoring import services as scoring_services
-        from apps.submissions.models import Solve
+        from datetime import timedelta
 
+        from apps.announcements.models import Announcement
+        from apps.challenges import services as challenge_services
+        from apps.challenges.models import Challenge
+        from apps.registrations import dashboard_insights
+        from apps.scoring import services as scoring_services
+        from apps.scoring.models import ScoreLedger
+        from apps.submissions import services as submission_services
+        from apps.submissions.models import Solve, Submission
+
+        solve_records = list(
+            Solve.objects.filter(event=event, user=user).select_related("challenge").order_by("solved_at", "id")
+        )
+        submission_records = list(
+            Submission.objects.filter(event=event, user=user)
+            .select_related("challenge")
+            .order_by("-created_at", "-id")
+        )
         solve_history = [
             submission_services.submission_payload(item)
             for item in submission_services.my_submission_history(user, event=event)[:20]
         ]
+        activity = dashboard_insights.activity_payload(solves=solve_records, submissions=submission_records[:40])
         if catalogue_available:
-            if not scoreboard_frozen:
-                released_total = sum(
-                    1
-                    for challenge in Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED)
-                    if challenge.is_released
-                )
-                performance = {
-                    "score": scoring_services.ledger_total(event.pk, user.pk),
-                    "solved": Solve.objects.filter(event=event, user=user).count(),
-                    "released": released_total,
-                }
-    if catalogue_available and event is not None:
-        from apps.challenges import services as challenge_services
-
-        try:
-            _, released = challenge_services.released_challenges_for_user(user, event=event)
-            challenge_items = [challenge_services.competitor_challenge_payload(item, user) for item in released]
-        except Exception:
+            try:
+                _, released = challenge_services.released_challenges_for_user(user, event=event)
+            except Exception:
+                released = []
+            released = list(released)
+            published_overrides = {
+                int(item.dedupe_key.rsplit(":", 1)[-1]): item.published_at
+                for item in Announcement.objects.filter(
+                    event=event, dedupe_key__startswith="challenge-published:"
+                ).only("dedupe_key", "published_at")
+                if item.published_at and item.dedupe_key.rsplit(":", 1)[-1].isdigit()
+            }
+            now = timezone.now()
             challenge_items = []
+            for challenge in released:
+                item = challenge_services.competitor_challenge_payload(challenge, user)
+                published_at = published_overrides.get(challenge.pk) or challenge.created_at
+                item["published_at"] = published_at.isoformat() if published_at else None
+                item["is_new"] = bool(published_at and now - published_at <= timedelta(days=7))
+                challenge_items.append(item)
+            payload_by_id = {item["id"]: item for item in challenge_items}
+            new_challenges = sorted(
+                challenge_items,
+                key=lambda item: (item.get("published_at") or "", item["id"]),
+                reverse=True,
+            )
+
+            result_counts = Counter(item.result for item in submission_records)
+            solved_ids = {solve.challenge_id for solve in solve_records}
+            progression = dashboard_insights.progression_payload(solve_records)
+            if scoreboard_frozen:
+                position = None
+                position_reason = "FROZEN"
+            elif user.public_listing_opt_out:
+                position = None
+                position_reason = "HIDDEN"
+            elif my_standing is not None:
+                position = my_standing.get("rank")
+                position_reason = None
+            else:
+                position = None
+                position_reason = "UNAVAILABLE"
+
+            recent_points = [
+                {
+                    "id": entry.pk,
+                    "points": entry.points,
+                    "entry_type": entry.entry_type,
+                    "reason": entry.reason,
+                    "created_at": entry.created_at.isoformat(),
+                }
+                for entry in ScoreLedger.objects.filter(event=event, user=user).order_by("-created_at", "-id")[:10]
+            ]
+            performance = {
+                "score": scoring_services.ledger_total(event.pk, user.pk),
+                "solved": len(solve_records),
+                "released": len(released),
+                "attempts": len(submission_records),
+                "correct_submissions": result_counts.get(Submission.Result.CORRECT, 0),
+                "incorrect_submissions": result_counts.get(Submission.Result.INCORRECT, 0),
+                "duplicate_submissions": result_counts.get(Submission.Result.DUPLICATE, 0),
+                "not_accepted_submissions": result_counts.get(Submission.Result.NOT_ACCEPTED, 0),
+                "first_bloods": sum(1 for solve in solve_records if solve.is_first_blood),
+                "position": position,
+                "position_available": position is not None,
+                "position_reason": position_reason,
+                "progression": progression,
+                "insights": dashboard_insights.insights_payload(
+                    released=released,
+                    solves=solve_records,
+                    recent_points=recent_points,
+                ),
+            }
+            solved_categories = {solve.challenge.category for solve in solve_records}
+            attempted_ids = {
+                item.challenge_id
+                for item in submission_records
+                if item.result in (Submission.Result.INCORRECT, Submission.Result.NOT_ACCEPTED)
+            }
+            attempted_categories = {item.challenge.category for item in submission_records}
+            picks = dashboard_insights.recommend_challenges(
+                released=released,
+                solved_ids=solved_ids,
+                attempted_ids=attempted_ids,
+                solved_categories=solved_categories,
+                attempted_categories=attempted_categories,
+                level=progression["level"],
+            )
+            recommended_challenges = [
+                {**payload_by_id[challenge.pk], "recommendation_reason": reason}
+                for challenge, reason in picks
+                if challenge.pk in payload_by_id
+            ]
     base.update(
         {
             "dashboard_message": dashboard_message,
@@ -633,6 +717,9 @@ def dashboard_payload(user: User) -> dict:
                 "items": challenge_items,
             },
             "performance": performance,
+            "recommended_challenges": recommended_challenges,
+            "new_challenges": new_challenges,
+            "activity": activity,
             "solve_history": solve_history,
             "certificate": {
                 "available": False,

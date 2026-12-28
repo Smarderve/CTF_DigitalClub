@@ -10,6 +10,7 @@ import "./features.css";
 import "./product.css";
 import "./auth.css";
 import "./dashboard.css";
+import "./home.css";
 
 initPreferences();
 

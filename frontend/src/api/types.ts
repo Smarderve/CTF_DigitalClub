@@ -595,6 +595,87 @@ export interface DashboardCompetition {
   workspace_url: string;
 }
 
+export interface ProgressionRank {
+  key: string;
+  label: string;
+  min_level: number;
+  max_level: number | null;
+  description: string;
+}
+
+export interface DashboardProgression {
+  xp: number;
+  level: number;
+  rank: ProgressionRank;
+  level_xp: number;
+  level_xp_required: number;
+  level_start_xp: number;
+  level_end_xp: number;
+  level_progress_pct: number;
+  next_rank: (ProgressionRank & { xp_required: number; xp_remaining: number }) | null;
+  formula?: string;
+}
+
+export interface DashboardActivityItem {
+  id: string;
+  type: "SOLVE" | "FIRST_BLOOD" | "ATTEMPT" | "ACHIEVEMENT" | "RANK" | "LEVEL";
+  title: string;
+  description: string;
+  challenge: { id: number; title: string; category: string; difficulty: string } | null;
+  points: number;
+  first_blood?: boolean;
+  created_at: string;
+}
+
+export interface DashboardInsights {
+  categories: Array<{ category: string; total: number; solved: number; percent: number }>;
+  difficulties: Array<{ difficulty: string; total: number; solved: number; percent: number }>;
+  first_blood_history: Array<{
+    id: number;
+    challenge: { id: number; title: string; category: string; difficulty: string };
+    points: number;
+    solved_at: string;
+  }>;
+  recent_points: Array<{
+    id: number;
+    points: number;
+    entry_type: string;
+    reason: string;
+    created_at: string;
+  }>;
+}
+
+export interface DashboardPerformance {
+  score: number;
+  solved: number;
+  released: number;
+  attempts: number;
+  correct_submissions: number;
+  incorrect_submissions: number;
+  duplicate_submissions: number;
+  not_accepted_submissions: number;
+  first_bloods: number;
+  position: number | null;
+  position_available: boolean;
+  position_reason: "FROZEN" | "HIDDEN" | "UNAVAILABLE" | null;
+  progression: DashboardProgression;
+  insights: DashboardInsights;
+}
+
+export interface DashboardNotificationItem {
+  id: number;
+  kind: string;
+  category?: string;
+  title: string;
+  message: string;
+  action_url?: string;
+  sender?: { id: number; name: string; username?: string } | null;
+  published_at?: string | null;
+  announcement_id?: number | null;
+  read: boolean;
+  created_at: string;
+}
+
 export interface DashboardData {
   role: "CHALLENGER" | "GUEST";
   username: string;
@@ -627,13 +708,16 @@ export interface DashboardData {
   leaderboard: { results: DashboardLeaderboardEntry[]; count: number; frozen?: boolean };
   my_standing?: DashboardLeaderboardEntry | null;
   hidden_from_standings?: boolean;
-  performance?: { score: number; solved: number; released: number } | null;
-  announcements: AnnouncementItem[];
+  performance?: DashboardPerformance | null;
+  announcements: DashboardNotificationItem[];
   official_announcements?: OfficialAnnouncement[];
   onboarding: { role: "CHALLENGER" | "GUEST"; completed: boolean; completed_at: string | null };
   ticket: { available: boolean; message: string };
   dashboard_message: string;
   challenges?: { available: boolean; message: string; items: ChallengeItem[] };
+  recommended_challenges?: ChallengeItem[];
+  new_challenges?: ChallengeItem[];
+  activity?: DashboardActivityItem[];
   solve_history?: SubmissionHistoryItem[];
   certificate?: { available: boolean; message: string };
 }
@@ -752,6 +836,9 @@ export interface ChallengeItem {
   hints?: ChallengeHint[];
   attachments?: ChallengeAttachment[];
   solved?: boolean;
+  published_at?: string | null;
+  is_new?: boolean;
+  recommendation_reason?: string;
   release_at?: string | null;
   lock_at?: string | null;
   locked_at?: string | null;
