@@ -1844,55 +1844,6 @@ html.ctf-entry-lock {
   overflow: hidden;
 }
 
-.ctf-boot {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  display: grid;
-  place-items: center;
-  background:
-    radial-gradient(620px 480px at 50% 38%, rgb(6 172 106 / 0.14), transparent 70%),
-    rgb(var(--canvas));
-  color: rgb(var(--ink-700));
-}
-
-.ctf-boot-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 18px;
-}
-
-.ctf-boot-card img {
-  display: block;
-  width: clamp(144px, 20vw, 196px);
-  height: auto;
-}
-
-.ctf-boot-bar {
-  position: relative;
-  width: 132px;
-  height: 3px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: rgb(var(--line));
-}
-
-.ctf-boot-bar::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: 46%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #06ac6a, #13a9e3);
-  animation: ctfBootBar 1.15s ease-in-out infinite;
-}
-
-@keyframes ctfBootBar {
-  from { transform: translate3d(-115%, 0, 0); }
-  to { transform: translate3d(250%, 0, 0); }
-}
-
 /* The dashboard is already mounted while the liquid runs, then rises over it. */
 .ctf-entry-surface {
   min-width: 0;
@@ -2379,12 +2330,6 @@ html.ctf-entry-lock {
 
   .ctf-auth-form-slot:not(.is-active) {
     transform: none !important;
-  }
-
-  .ctf-boot-bar::after {
-    width: 100%;
-    opacity: 0.65;
-    animation: none;
   }
 
   .ctf-entry-surface.is-entering {

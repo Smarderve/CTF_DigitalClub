@@ -386,16 +386,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-export function LoadingScreen() {
-  return (
-    <div className="ctf-boot" role="status" aria-live="polite" aria-label="Loading">
-      <div className="ctf-boot-card">
-        <img src={DIGITAL_CLUB_LOGO_TRANSPARENT} alt="KIUT Digital Club" width={DIGITAL_CLUB_LOGO_WIDTH} height={DIGITAL_CLUB_LOGO_HEIGHT} />
-        <span className="ctf-boot-bar" aria-hidden="true" />
-      </div>
-    </div>
-  );
-}
+export { default as LoadingScreen } from "./LoadingScreen";
 
 export function AuthErrorScreen({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (

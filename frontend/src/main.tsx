@@ -9,6 +9,7 @@ import "./styles.css";
 import "./features.css";
 import "./product.css";
 import "./auth.css";
+import "./boot.css";
 import "./dashboard.css";
 import "./admin.css";
 import "./home.css";

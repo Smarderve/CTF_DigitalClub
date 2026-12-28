@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
-import { AuthErrorScreen, LoadingScreen, RequireAuth } from "./components/Layout";
+import { AuthErrorScreen, RequireAuth } from "./components/Layout";
+import LoadingScreen from "./components/LoadingScreen";
 import LogoReveal from "./components/LogoReveal";
 import { ENTRY_REVEAL_STORAGE_KEY } from "./components/transitionTiming";
 import AuthExperience from "./pages/AuthExperience";
@@ -124,6 +125,13 @@ function AppRoutes() {
   const { status, bootError, retryBoot, session } = useAuth();
   const location = useLocation();
   const [revealSeen, setRevealSeen] = useState(readRevealSeen);
+  const isPublicVerification = location.pathname.startsWith("/verify/certificate/");
+  const bootBlocking = !isPublicVerification && status === "loading";
+  const [bootOverlay, setBootOverlay] = useState(bootBlocking);
+
+  useEffect(() => {
+    if (bootBlocking) setBootOverlay(true);
+  }, [bootBlocking]);
 
   useEffect(() => {
     // A signed-out user has no active entrance reveal. The next successful
@@ -140,18 +148,14 @@ function AppRoutes() {
     }
   }, []);
 
-  const isPublicVerification = location.pathname.startsWith("/verify/certificate/");
-  if (!isPublicVerification) {
-    if (status === "loading") return <LoadingScreen />;
-    if (status === "error") return <AuthErrorScreen message={bootError ?? "Cannot check your session."} onRetry={() => void retryBoot()} />;
-  }
-  if (
+  const adminRedirect =
     status === "authenticated" &&
     location.pathname.startsWith("/admin") &&
     (!session?.is_administrator || session.must_change_password)
-  ) {
-    return <Navigate to={session?.must_change_password ? "/change-password" : "/denied"} replace />;
-  }
+      ? session?.must_change_password
+        ? "/change-password"
+        : "/denied"
+      : null;
 
   const playReveal =
     !isPublicVerification &&
@@ -160,10 +164,20 @@ function AppRoutes() {
     !revealSeen &&
     !isAuthEntryPath(location.pathname);
 
+  const showBoot = bootOverlay || bootBlocking;
+  const showError = !isPublicVerification && status === "error";
+  const showRoutes = isPublicVerification || (!bootBlocking && status !== "error");
+
   return (
     <>
-      <EntrySurface active={playReveal}>
-        <Routes>
+      {adminRedirect ? (
+        <Navigate to={adminRedirect} replace />
+      ) : showError ? (
+        <AuthErrorScreen message={bootError ?? "Cannot check your session."} onRetry={() => void retryBoot()} />
+      ) : showRoutes ? (
+        <>
+          <EntrySurface active={playReveal}>
+            <Routes>
       <Route element={<AuthExperience />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
@@ -316,9 +330,18 @@ function AppRoutes() {
         <Route path="events/:id/edit" element={<AdminEventFormPage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </EntrySurface>
-      {playReveal && <LogoReveal onDone={handleRevealDone} />}
+            </Routes>
+          </EntrySurface>
+          {playReveal && <LogoReveal onDone={handleRevealDone} />}
+        </>
+      ) : null}
+      {showBoot && (
+        <LoadingScreen
+          ready={status !== "loading"}
+          onExited={() => setBootOverlay(false)}
+          onRetry={() => void retryBoot()}
+        />
+      )}
     </>
   );
 }
