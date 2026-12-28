@@ -4,7 +4,7 @@ from rest_framework.response import Response
 from rest_framework import status
 
 from apps.accounts.roles import PermissionCode
-from apps.tickets import services
+from apps.tickets import admin_services, services
 from apps.tickets.models import Ticket, TicketCorrectionRequest
 from common.exceptions import ApiError
 from common.permissions import SessionAccount, SecureAPIView, require_permission
@@ -121,6 +121,25 @@ class AdminTicketCorrectionApproveView(SecureAPIView):
     def post(self, request, pk: int):
         item = services.approve_checkin_correction(request.user, pk, request=request)
         return Response(services.correction_payload(item))
+
+
+class AdminCheckInListView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.CHECKIN_PERFORM)]
+
+    def get(self, request):
+        return Response(admin_services.admin_checkin_payload(request.query_params))
+
+
+class AdminCheckInReverseView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.CHECKIN_PERFORM)]
+
+    def post(self, request, pk: int):
+        item = admin_services.reverse_checkin(request.user, pk, reason=request.data.get("reason", ""), request=request)
+        item = item.__class__.objects.select_related(
+            "ticket", "ticket__event", "ticket__user", "ticket__registration__university",
+            "ticket__user__university", "registration", "operator", "reversed_by", "user",
+        ).get(pk=item.pk)
+        return Response(admin_services.checkin_payload(item))
 
 
 class CheckInView(SecureAPIView):

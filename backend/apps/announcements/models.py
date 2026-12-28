@@ -31,6 +31,12 @@ class Announcement(models.Model):
         INDIVIDUALS = "INDIVIDUALS", "Individual participants"
         ADMINISTRATORS = "ADMINISTRATORS", "Administrators"
 
+    class Priority(models.TextChoices):
+        LOW = "LOW", "Low"
+        NORMAL = "NORMAL", "Normal"
+        HIGH = "HIGH", "High"
+        URGENT = "URGENT", "Urgent"
+
     class Source(models.TextChoices):
         ADMIN = "ADMIN", "Administrator"
         SYSTEM = "SYSTEM", "Automatic platform event"
@@ -51,6 +57,8 @@ class Announcement(models.Model):
     source = models.CharField(max_length=10, choices=Source.choices, default=Source.ADMIN, db_index=True)
     dedupe_key = models.CharField(max_length=200, null=True, blank=True, unique=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    priority = models.CharField(max_length=10, choices=Priority.choices, default=Priority.NORMAL)
+    scheduled_for = models.DateTimeField(null=True, blank=True, db_index=True)
     author = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="announcements"
     )

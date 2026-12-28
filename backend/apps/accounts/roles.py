@@ -29,6 +29,7 @@ class PermissionCode(models.TextChoices):
     CHECKIN_PERFORM = "checkin.perform", "Perform venue check-in"
     AUDIT_READ = "audit.read", "Read the audit log"
     ADMIN_MANAGE = "admin.manage", "Grant or revoke administrator roles"
+    CERTIFICATE_MANAGE = "certificate.manage", "Manage certificate eligibility and issuance"
 
 
 class RoleName(models.TextChoices):
@@ -40,6 +41,11 @@ class RoleName(models.TextChoices):
     SCORING_ADMINISTRATOR = "Scoring Administrator", "Scoring Administrator"
     VENUE_CHECKIN_OPERATOR = "Venue Check-in Operator", "Venue Check-in Operator"
     AUDITOR = "Auditor", "Auditor"
+    SYSTEM_ADMINISTRATOR = "System Administrator", "System Administrator"
+    REGISTRATION_MANAGER = "Registration Manager", "Registration Manager"
+    TICKET_CHECKIN_OPERATOR = "Ticket Check-in Operator", "Ticket Check-in Operator"
+    CERTIFICATE_MANAGER = "Certificate Manager", "Certificate Manager"
+    ANNOUNCEMENT_MANAGER = "Announcement Manager", "Announcement Manager"
 
 
 ROLE_BUNDLES = {
@@ -64,6 +70,7 @@ ROLE_BUNDLES = {
             PermissionCode.ANNOUNCEMENT_PUBLISH,
             PermissionCode.TICKET_MANAGE,
             PermissionCode.CHECKIN_PERFORM,
+            PermissionCode.CERTIFICATE_MANAGE,
         }
     ),
     RoleName.COMPETITION_MANAGER: frozenset(
@@ -98,11 +105,45 @@ ROLE_BUNDLES = {
     ),
     RoleName.VENUE_CHECKIN_OPERATOR: frozenset({PermissionCode.CHECKIN_PERFORM}),
     RoleName.AUDITOR: frozenset({PermissionCode.AUDIT_READ}),
+    RoleName.SYSTEM_ADMINISTRATOR: frozenset(
+        {
+            PermissionCode.EVENT_CONFIGURE,
+            PermissionCode.EVENT_TRANSITION,
+            PermissionCode.UNIVERSITY_MANAGE,
+            PermissionCode.ALLOCATION_MANAGE,
+            PermissionCode.REGISTRATION_REVIEW,
+            PermissionCode.REGISTRATION_DECIDE,
+            PermissionCode.PARTICIPANT_MANAGE,
+            PermissionCode.CHALLENGE_MANAGE,
+            PermissionCode.CHALLENGE_FILE,
+            PermissionCode.HINT_MANAGE,
+            PermissionCode.SCORING_CONFIGURE,
+            PermissionCode.SCORING_ADJUST,
+            PermissionCode.SUBMISSION_MONITOR,
+            PermissionCode.LEADERBOARD_MANAGE,
+            PermissionCode.ANNOUNCEMENT_PUBLISH,
+            PermissionCode.TICKET_MANAGE,
+            PermissionCode.CHECKIN_PERFORM,
+            PermissionCode.CERTIFICATE_MANAGE,
+        }
+    ),
+    RoleName.REGISTRATION_MANAGER: frozenset(
+        {
+            PermissionCode.REGISTRATION_REVIEW,
+            PermissionCode.REGISTRATION_DECIDE,
+            PermissionCode.PARTICIPANT_MANAGE,
+        }
+    ),
+    RoleName.TICKET_CHECKIN_OPERATOR: frozenset(
+        {PermissionCode.CHECKIN_PERFORM, PermissionCode.TICKET_MANAGE}
+    ),
+    RoleName.CERTIFICATE_MANAGER: frozenset({PermissionCode.CERTIFICATE_MANAGE}),
+    RoleName.ANNOUNCEMENT_MANAGER: frozenset({PermissionCode.ANNOUNCEMENT_PUBLISH}),
 }
 
 ALL_PERMISSION_CODES = frozenset(code.value for code in PermissionCode)
 BUNDLE_PERMISSION_CODES = frozenset().union(*ROLE_BUNDLES.values())
-assert len(ALL_PERMISSION_CODES) == 20
+assert len(ALL_PERMISSION_CODES) == 21
 assert BUNDLE_PERMISSION_CODES == ALL_PERMISSION_CODES - {PermissionCode.CHALLENGE_FLAG}
 assert set(ROLE_BUNDLES.keys()) == set(RoleName.values)
 

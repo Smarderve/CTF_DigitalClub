@@ -22,7 +22,14 @@ import type {
   EventRegistrationOptions,
   PublicCompetition,
   UsernameAvailability,
+  AdminCertificatesResponse,
+  AdminDashboard,
   AdminOverview,
+  AdminReportCatalogItem,
+  AdminSearchResponse,
+  AdminSettings,
+  AdminUserSummary,
+  AdminUsersResponse,
   AdminRegistrationDetail,
   AdminRegistrationListResponse,
   AdminUniversity,
@@ -266,6 +273,70 @@ export const api = {
       }),
     }),
   getAdminOverview: () => request<AdminOverview>("/admin/overview/"),
+  getAdminRoles: () => request<any>("/admin/roles/"),
+  grantAdminAccess: (payload: any) => request<any>("/admin/roles/assign/", { method: "POST", body: JSON.stringify(payload) }),
+  revokeAdminAccess: (payload: any) => request<any>("/admin/roles/revoke/", { method: "POST", body: JSON.stringify(payload) }),
+
+  // New administration endpoints
+  getAdminDashboard: () => request<AdminDashboard>("/admin/dashboard/"),
+  getAdminUsers: (params: Record<string, string | number | undefined> = {}) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== "") query.set(key, String(value));
+    }
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request<AdminUsersResponse>(`/admin/users/${suffix}`);
+  },
+  getAdminUser: (id: number) => request<any>(`/admin/users/${id}/`),
+  updateAdminUser: (id: number, payload: any) =>
+    request<any>(`/admin/users/${id}/`, { method: "PATCH", body: JSON.stringify(payload) }),
+  setAdminUserStatus: (id: number, status: string, reason = "") =>
+    request<any>(`/admin/users/${id}/status/`, { method: "POST", body: JSON.stringify({ status, reason }) }),
+  resetAdminUserPassword: (id: number) =>
+    request<{ temporary_password: string; sessions_revoked: number }>(`/admin/users/${id}/password-reset/`, { method: "POST", body: JSON.stringify({}) }),
+  revokeAdminUserSessions: (id: number) =>
+    request<{ sessions_revoked: number }>(`/admin/users/${id}/sessions/`, { method: "POST", body: JSON.stringify({}) }),
+  adminSearch: (q: string) => request<AdminSearchResponse>(`/admin/search/?q=${encodeURIComponent(q)}`),
+  getAdminCertificates: (params: Record<string, string | number | undefined> = {}) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== "") query.set(key, String(value));
+    }
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request<AdminCertificatesResponse>(`/admin/certificates/${suffix}`);
+  },
+  issueAdminCertificates: (registration_ids: number[]) =>
+    request<any>("/admin/certificates/issue/", { method: "POST", body: JSON.stringify({ registration_ids }) }),
+  revokeAdminCertificate: (id: number, reason: string) =>
+    request<any>(`/admin/certificates/${id}/revoke/`, { method: "POST", body: JSON.stringify({ reason }) }),
+  getAdminReports: () => request<{ results: AdminReportCatalogItem[] }>("/admin/reports/"),
+  exportAdminReport: async (type: string, format: string, params: Record<string, string | number | undefined> = {}) => {
+    const query = new URLSearchParams({ type, format });
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== "") query.set(key, String(value));
+    }
+    const response = await fetch(`${API_BASE}/admin/reports/export/?${query.toString()}`, { credentials: "include" });
+    if (!response.ok) throw new Error("Export failed");
+    return { blob: await response.blob(), filename: response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? `${type}.csv` };
+  },
+  getAdminSettings: (params?: Record<string, string | undefined>) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params || {})) {
+      if (value) query.set(key, value);
+    }
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request<AdminSettings>(`/admin/settings/${suffix}`);
+  },
+  previewAdminCertificate: async (payload: { registration_id: number; certificate_type?: string }) => {
+    const response = await fetch(`${API_BASE}/admin/certificates/preview/`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": readCookie(CSRF_COOKIE_NAME) || "" },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) throw new Error("Preview failed");
+    return response.blob();
+  },
 
   // Configured competition registration options
   getRegistrationOptions: () => request<EventRegistrationOptions>("/registration-options/"),

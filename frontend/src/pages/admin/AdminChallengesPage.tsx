@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../api/client";
 import type { AdminChallengeActivity, AdminEvent, ChallengeItem } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import { PageShell, TopBar } from "../../components/Layout";
 import {
   challengeStateLabels,
   difficultyLabels,
@@ -220,8 +219,7 @@ export default function AdminChallengesPage() {
 
   return (
     <>
-      <TopBar />
-      <PageShell>
+      <div className="admin-page">
         <div className="section-head">
           <div>
             <p className="eyebrow">Administration</p>
@@ -385,7 +383,7 @@ export default function AdminChallengesPage() {
             </article>
           ))}
         </section>
-      </PageShell>
+      </div>
     </>
   );
 }

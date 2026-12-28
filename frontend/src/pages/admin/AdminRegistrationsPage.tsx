@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import type { AdminEvent, AdminRegistrationListResponse, University } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import { AccessDenied, PageShell, TopBar } from "../../components/Layout";
+import { AccessDenied } from "../../components/Layout";
 import {
   audienceLabels,
   errorMessage,
@@ -96,8 +96,7 @@ export default function AdminRegistrationsPage() {
 
   return (
     <>
-      <TopBar />
-      <PageShell>
+      <div className="admin-page">
         {denied ? (
           <AccessDenied message="The registration queue needs the registration.review permission." />
         ) : (
@@ -266,7 +265,7 @@ export default function AdminRegistrationsPage() {
             )}
           </>
         )}
-      </PageShell>
+      </div>
     </>
   );
 }

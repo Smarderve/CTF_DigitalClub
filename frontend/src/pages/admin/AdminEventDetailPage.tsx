@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import type { AdminEvent, Allocation, EventStatistics } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import { AccessDenied, PageShell, TopBar } from "../../components/Layout";
+import { AccessDenied } from "../../components/Layout";
 import {
   errorMessage,
   eventStateLabels,
@@ -142,8 +142,7 @@ export default function AdminEventDetailPage() {
 
   return (
     <>
-      <TopBar />
-      <PageShell>
+      <div className="admin-page">
         {denied ? (
           <AccessDenied />
         ) : loading ? (
@@ -499,7 +498,7 @@ export default function AdminEventDetailPage() {
             </section>
           </>
         ) : null}
-      </PageShell>
+      </div>
     </>
   );
 }

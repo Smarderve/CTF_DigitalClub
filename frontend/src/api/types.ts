@@ -1147,3 +1147,122 @@ export interface RetentionHoldItem {
   opened_at: string;
   closed_at: string | null;
 }
+
+export interface AdminDashboard {
+  event: {
+    id: number;
+    name: string;
+    slug: string;
+    state: string;
+    state_label: string;
+    registration_window_open: boolean;
+    registration_reason: string;
+    registration_opens_at: string | null;
+    registration_closes_at: string | null;
+    starts_at: string | null;
+    ends_at: string | null;
+    timezone: string;
+    leaderboard_public: boolean;
+    scoreboard_freeze_enabled: boolean;
+    results_published_at: string | null;
+    published_challenges: number;
+    challenges_available: boolean;
+    first_blood_bonus_points: number;
+    competitor_capacity: number | null;
+    guest_capacity: number | null;
+  } | null;
+  generated_at: string;
+  users: { total: number; competitors: number; guests: number; administrators: number };
+  applications: { pending: number; approved: number; rejected: number; expired: number; cancelled: number; total: number };
+  challenges: { total: number; published: number; draft: number; archived: number };
+  tickets: { issued: number; verified: number; not_checked_in: number; revoked: number };
+  certificates: { issued: number; revoked: number; pending_issuance: number; eligible_without: number; eligible_recipients: number };
+  activity: { successful_submissions: number; incorrect_submissions: number; active_competitors: number; total_solvers: number; leaderboard_entries: number };
+  attention: { key: string; label: string; count: number; url: string; severity: string }[];
+  recent_activity: { type: string; title: string; subtitle: string; timestamp: string; url: string }[];
+  charts: any;
+  operational: { pending_score_adjustments: number; pending_ticket_corrections: number; checkins_today: number };
+}
+
+export interface AdminUserSummary {
+  id: number;
+  avatar_url: string;
+  full_name: string;
+  username: string;
+  email: string;
+  phone_number: string;
+  university: { id: number; name: string; short_name: string } | null;
+  account_category: string;
+  effective_category: string;
+  is_administrator: boolean;
+  account_status: string;
+  is_active: boolean;
+  registration_number: string;
+  email_verified: boolean;
+  created_at: string;
+  last_login_at: string | null;
+  roles: string[];
+  permissions_individual: string[];
+}
+
+export interface AdminUsersResponse {
+  results: AdminUserSummary[];
+  count: number;
+  page: number;
+  page_size: number;
+  pages: number;
+  summary: { all: number; administrators: number; competitors: number; guests: number; suspended: number };
+}
+
+export interface AdminSearchGroup {
+  key: string;
+  label: string;
+  results: { id: number; title: string; subtitle: string; meta: string; url: string }[];
+}
+
+export interface AdminSearchResponse {
+  query: string;
+  groups: AdminSearchGroup[];
+  total: number;
+}
+
+export interface AdminCertificateRecipient {
+  registration_id: number;
+  user_id: number;
+  full_name: string;
+  username: string;
+  email: string;
+  avatar_url: string;
+  university: { id: number; name: string; short_name: string } | null;
+  account_type: string;
+  is_winner: boolean;
+  eligible: boolean;
+  reason: string;
+  expected_certificates: any[];
+  pending_certificates: any[];
+  certificates: any[];
+  has_issued: boolean;
+  has_revoked: boolean;
+  has_pending: boolean;
+}
+
+export interface AdminCertificatesResponse {
+  event: { id: number; name: string; slug: string; state: string } | null;
+  summary: any;
+  results: AdminCertificateRecipient[];
+  count: number;
+  page: number;
+  page_size: number;
+  pages: number;
+}
+
+export interface AdminReportCatalogItem {
+  key: string;
+  label: string;
+  allowed: boolean;
+  formats: string[];
+}
+
+export interface AdminSettings {
+  event: any;
+}

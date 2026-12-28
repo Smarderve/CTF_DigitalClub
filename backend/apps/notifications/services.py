@@ -322,6 +322,13 @@ def process_scheduled_notifications(now=None) -> None:
     """Deliver time-based notifications exactly once using the configured schedule."""
     from datetime import timedelta
 
+    try:
+        from apps.announcements import services as announcement_services
+
+        announcement_services.publish_due_announcements(now=now)
+    except Exception:
+        pass
+
     from apps.challenges.models import Challenge
     from apps.events.models import Event
 

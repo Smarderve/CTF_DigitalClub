@@ -9,7 +9,6 @@ import type {
   University,
 } from "../../api/types";
 import Dialog from "../../components/Dialog";
-import { PageShell, TopBar } from "../../components/Layout";
 import {
   announcementStatusLabels,
   announcementTargetLabels,
@@ -259,8 +258,7 @@ export default function AdminAnnouncementsPage() {
 
   return (
     <>
-      <TopBar />
-      <PageShell>
+      <div className="admin-page">
         <div className="section-head">
           <div>
             <p className="eyebrow">Administration</p>
@@ -562,7 +560,7 @@ export default function AdminAnnouncementsPage() {
             </form>
           )}
         </Dialog>
-      </PageShell>
+      </div>
     </>
   );
 }

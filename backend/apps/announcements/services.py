@@ -69,6 +69,8 @@ def announcement_payload(item: Announcement, *, admin: bool = False) -> dict:
         ),
         "action_url": item.action_url,
         "source": item.source,
+        "priority": item.priority,
+        "scheduled_for": item.scheduled_for.isoformat() if item.scheduled_for else None,
         "published_at": item.published_at.isoformat() if item.published_at else None,
     }
     if admin:
@@ -135,6 +137,28 @@ def _validate(data, *, partial=False, instance=None):
     if category not in Announcement.Category.values:
         errors.setdefault("category", []).append("Unknown notification category.")
 
+    priority = data.get("priority", instance.priority if instance else Announcement.Priority.NORMAL)
+    if priority not in Announcement.Priority.values:
+        errors.setdefault("priority", []).append("Unknown announcement priority.")
+
+    scheduled_for = instance.scheduled_for if instance else None
+    raw_scheduled = data.get("scheduled_for")
+    if "scheduled_for" in data:
+        if raw_scheduled in (None, ""):
+            scheduled_for = None
+        else:
+            from datetime import datetime
+            try:
+                parsed = datetime.fromisoformat(str(raw_scheduled).replace("Z", "+00:00"))
+                if timezone.is_naive(parsed):
+                    parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
+                if parsed <= timezone.now():
+                    errors.setdefault("scheduled_for", []).append("Scheduled publication time must be in the future.")
+                else:
+                    scheduled_for = parsed
+            except (TypeError, ValueError):
+                errors.setdefault("scheduled_for", []).append("Enter a valid schedule timestamp.")
+
     action_url = instance.action_url if instance else ""
     if "action_url" in data:
         try:
@@ -185,7 +209,7 @@ def _validate(data, *, partial=False, instance=None):
     if target_type == Announcement.TargetType.INDIVIDUALS and user_ids is not None and not user_ids:
         errors.setdefault("target_user_ids", []).append("Choose at least one participant.")
 
-    return title, body, audience, category, target_type, university, user_ids, action_url, errors
+    return title, body, audience, category, target_type, university, user_ids, action_url, priority, scheduled_for, errors
 
 
 def _resolve_target_queryset(event, *, audience, target_type, university=None, user_ids=None):
@@ -227,7 +251,7 @@ def target_users_for_announcement(item: Announcement):
 def create_announcement(actor, data: dict, *, request=None) -> Announcement:
     _require_permission(actor, PermissionCode.ANNOUNCEMENT_PUBLISH)
     event = Event.objects.filter(pk=data.get("event_id")).first()
-    title, body, audience, category, target_type, university, user_ids, action_url, errors = _validate(data)
+    title, body, audience, category, target_type, university, user_ids, action_url, priority, scheduled_for, errors = _validate(data)
     if event is None:
         errors.setdefault("event_id", []).append("Unknown event.")
     if errors:
@@ -249,6 +273,8 @@ def create_announcement(actor, data: dict, *, request=None) -> Announcement:
         target_university=university,
         action_url=action_url,
         author=actor,
+        priority=priority,
+        scheduled_for=scheduled_for,
     )
     if target_type == Announcement.TargetType.INDIVIDUALS:
         item.target_users.set(user_ids or [])
@@ -278,7 +304,7 @@ def update_announcement(actor, announcement_id: int, data: dict, *, request=None
         raise ApiError("NOT_FOUND", "Announcement not found.", 404)
     if item.source != Announcement.Source.ADMIN:
         raise ApiError("FORBIDDEN", "Automatic platform notifications cannot be edited.", 403)
-    title, body, audience, category, target_type, university, user_ids, action_url, errors = _validate(data, partial=True, instance=item)
+    title, body, audience, category, target_type, university, user_ids, action_url, priority, scheduled_for, errors = _validate(data, partial=True, instance=item)
     if errors:
         raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": errors})
     changed_content = (
@@ -299,6 +325,8 @@ def update_announcement(actor, announcement_id: int, data: dict, *, request=None
     item.target_type = target_type
     item.target_university = university
     item.action_url = action_url
+    item.priority = priority
+    item.scheduled_for = scheduled_for
     item.save()
     if user_ids is not None:
         item.target_users.set(user_ids if target_type == Announcement.TargetType.INDIVIDUALS else [])
@@ -341,7 +369,8 @@ def publish_announcement(actor, announcement_id: int, *, request=None) -> Announ
         raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"target_user_ids": ["Choose at least one participant."]}})
     item.status = Announcement.Status.PUBLISHED
     item.published_at = timezone.now()
-    item.save(update_fields=["status", "published_at", "updated_at"])
+    item.scheduled_for = None
+    item.save(update_fields=["status", "published_at", "scheduled_for", "updated_at"])
     from apps.notifications.services import deliver_announcement
 
     delivered = deliver_announcement(item)
@@ -367,7 +396,7 @@ def publish_announcement(actor, announcement_id: int, *, request=None) -> Announ
 def preview_announcement(actor, data: dict) -> dict:
     _require_permission(actor, PermissionCode.ANNOUNCEMENT_PUBLISH)
     event = Event.objects.filter(pk=data.get("event_id")).first()
-    title, body, audience, category, target_type, university, user_ids, action_url, errors = _validate(data)
+    title, body, audience, category, target_type, university, user_ids, action_url, priority, scheduled_for, errors = _validate(data)
     if event is None:
         errors.setdefault("event_id", []).append("Unknown event.")
     if errors:
@@ -434,6 +463,39 @@ def visible_announcements(event, user=None):
         conditions |= Q(target_type=Announcement.TargetType.INDIVIDUALS, target_users=user)
         return qs.filter(conditions).distinct()
     return qs.filter(audience=Announcement.Audience.PUBLIC, target_type=Announcement.TargetType.ALL)
+
+
+def publish_due_announcements(now=None) -> int:
+    """Publish admin announcements whose scheduled time has arrived."""
+    now = now or timezone.now()
+    due = Announcement.objects.filter(
+        source=Announcement.Source.ADMIN,
+        status=Announcement.Status.DRAFT,
+        scheduled_for__isnull=False,
+        scheduled_for__lte=now,
+    ).order_by("scheduled_for", "id")
+    published = 0
+    for item in due:
+        if not (item.title or "").strip() or not (item.body or "").strip():
+            continue
+        item.status = Announcement.Status.PUBLISHED
+        item.published_at = now
+        item.scheduled_for = None
+        item.save(update_fields=["status", "published_at", "scheduled_for", "updated_at"])
+        from apps.notifications.services import deliver_announcement
+
+        delivered = deliver_announcement(item)
+        audit.record(
+            actor=None,
+            action_code="announcement.published",
+            target_type="announcement",
+            target_id=item.pk,
+            event_id=item.event_id,
+            reason="Scheduled announcement publication",
+            after={"title": item.title, "status": item.status, "delivered": delivered, "scheduled": True},
+        )
+        published += 1
+    return published
 
 
 def admin_analytics() -> dict:

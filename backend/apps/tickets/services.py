@@ -251,6 +251,20 @@ def staff_ticket_payload(ticket: Ticket) -> dict:
     user = ticket.user
     university = _ticket_university(user, registration)
     checked_in = ticket.status == Ticket.Status.CHECKED_IN or ticket.checked_in_at is not None
+    try:
+        checkin = ticket.check_in
+    except CheckIn.DoesNotExist:
+        checkin = None
+    checkin_info = None
+    if checkin is not None and checkin.reversed_at is None:
+        checkin_info = {
+            "id": checkin.pk,
+            "method": checkin.method,
+            "checked_in_at": checkin.checked_in_at.isoformat(),
+            "operator_id": checkin.operator_id,
+            "operator_name": (checkin.operator.full_name or checkin.operator.username) if checkin.operator_id and checkin.operator else "System",
+            "operator_username": checkin.operator.username if checkin.operator_id and checkin.operator else "",
+        }
     return {
         "id": ticket.pk,
         "reference": ticket_reference(ticket),
@@ -267,8 +281,11 @@ def staff_ticket_payload(ticket: Ticket) -> dict:
         "audience": registration.audience,
         "participation_category": "Competitor" if registration.audience == Registration.Audience.COMPETITOR else "Guest / Attendee",
         "check_in_status": "Checked in" if checked_in else "Not checked in",
+        "registration_id": registration.pk,
+        "registration_number": registration.registration_number,
         "issued_at": ticket.issued_at.isoformat(),
         "checked_in_at": ticket.checked_in_at.isoformat() if ticket.checked_in_at else None,
+        "check_in": checkin_info,
     }
 
 
@@ -472,7 +489,7 @@ def check_in_ticket(actor, *, token: str | None = None, ticket_id: int | None = 
             if ticket.status == Ticket.Status.REVOKED:
                 refuse("TICKET_REVOKED", "This ticket has been revoked.", "REVOKED")
             existing_checkin = CheckIn.objects.filter(ticket=ticket).first()
-            if ticket.status == Ticket.Status.CHECKED_IN or existing_checkin is not None:
+            if ticket.status == Ticket.Status.CHECKED_IN or (existing_checkin is not None and existing_checkin.reversed_at is None):
                 refuse(
                     "ALREADY_CHECKED_IN",
                     "This ticket has already been checked in.",
@@ -510,16 +527,31 @@ def check_in_ticket(actor, *, token: str | None = None, ticket_id: int | None = 
                 refuse("ALREADY_CHECKED_IN", "This ticket has already been checked in.", "ALREADY_CHECKED_IN")
             ticket.status = Ticket.Status.CHECKED_IN
             ticket.checked_in_at = now
-            checkin = CheckIn.objects.create(
-                ticket=ticket,
-                event=ticket.event,
-                registration=ticket.registration,
-                user=ticket.user,
-                method=method if method in CheckIn.Method.values else CheckIn.Method.MANUAL,
-                operator=actor,
-                checked_in_at=now,
-                notes=(notes or "")[:255],
-            )
+            chosen_method = method if method in CheckIn.Method.values else CheckIn.Method.MANUAL
+            if existing_checkin is not None:
+                checkin = existing_checkin
+                checkin.event = ticket.event
+                checkin.registration = ticket.registration
+                checkin.user = ticket.user
+                checkin.method = chosen_method
+                checkin.operator = actor
+                checkin.checked_in_at = now
+                checkin.notes = (notes or "")[:255]
+                checkin.reversed_at = None
+                checkin.reversed_by = None
+                checkin.reversal_reason = ""
+                checkin.save()
+            else:
+                checkin = CheckIn.objects.create(
+                    ticket=ticket,
+                    event=ticket.event,
+                    registration=ticket.registration,
+                    user=ticket.user,
+                    method=chosen_method,
+                    operator=actor,
+                    checked_in_at=now,
+                    notes=(notes or "")[:255],
+                )
             audit.record(
                 actor=actor,
                 action_code="ticket.checked_in",

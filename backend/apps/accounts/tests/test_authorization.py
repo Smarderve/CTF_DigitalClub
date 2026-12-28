@@ -14,8 +14,8 @@ class AuthorizationTests(ApiTestMixin, APITestCase):
         self.university = self.make_university()
 
     def test_permission_catalogue_and_role_bundles_match_approved_mapping(self):
-        self.assertEqual(len(PermissionCode), 20)
-        self.assertEqual(len(ROLE_BUNDLES), 8)
+        self.assertEqual(len(PermissionCode), 21)
+        self.assertEqual(len(ROLE_BUNDLES), 13)
         self.assertNotIn(PermissionCode.CHALLENGE_FLAG, ROLE_BUNDLES[RoleName.CHALLENGE_MANAGER])
         self.assertNotIn(PermissionCode.CHALLENGE_FLAG, [c for codes in ROLE_BUNDLES.values() for c in codes])
         self.assertIn(PermissionCode.AUDIT_READ, ROLE_BUNDLES[RoleName.SUPER_ADMINISTRATOR])
@@ -172,7 +172,7 @@ class AuthorizationTests(ApiTestMixin, APITestCase):
 
         roles = super_client.get("/api/v1/admin/roles/")
         self.assertEqual(roles.status_code, 200)
-        self.assertEqual(len(roles.json()["role_bundles"]), 8)
+        self.assertEqual(len(roles.json()["role_bundles"]), 13)
 
         granted = self.api_post(
             super_client,

@@ -1,12 +1,15 @@
+from django.http import HttpResponse
 from rest_framework import status
 from rest_framework.response import Response
 
 from apps.accounts import services
 from apps.accounts.models import User
-from apps.accounts.roles import PermissionCode, role_bundles_payload
+from apps.accounts.roles import PermissionCode, ALL_PERMISSION_CODES, role_bundles_payload
 from apps.accounts.serializers import AccessGrantSerializer, AccessRevokeSerializer
-from apps.accounts.roles import ALL_PERMISSION_CODES
-from common.permissions import RequiresAnyAdminAccess, SecureAPIView, require_permission
+from apps.administration import services as admin_services
+from apps.certificates import services as cert_services
+from apps.tickets import services as ticket_services
+from common.permissions import RequiresAnyAdminAccess, SecureAPIView, require_permission, require_any_permission
 
 
 class AdminOverviewView(SecureAPIView):
@@ -14,6 +17,13 @@ class AdminOverviewView(SecureAPIView):
 
     def get(self, request):
         return Response(services.admin_overview_payload())
+
+
+class AdminDashboardView(SecureAPIView):
+    permission_classes = [RequiresAnyAdminAccess]
+
+    def get(self, request):
+        return Response(admin_services.dashboard_payload())
 
 
 class RolesView(SecureAPIView):
@@ -79,3 +89,124 @@ class RevokeAccessView(SecureAPIView):
                 "permissions": target.get_permission_codes(),
             }
         )
+
+
+class AdminUsersView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.PARTICIPANT_MANAGE)]
+
+    def get(self, request):
+        return Response(admin_services.admin_users_payload(request.user, request.query_params))
+
+
+class AdminUserDetailView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.PARTICIPANT_MANAGE)]
+
+    def get(self, request, pk: int):
+        return Response(admin_services.admin_user_detail(request.user, pk))
+
+    def patch(self, request, pk: int):
+        user = admin_services.update_admin_user(request.user, pk, request.data, request=request)
+        return Response({"id": user.pk, "full_name": user.full_name, "phone_number": user.phone_number, "university_id": user.university_id})
+
+
+class AdminUserStatusView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.PARTICIPANT_MANAGE)]
+
+    def post(self, request, pk: int):
+        user = admin_services.set_admin_user_status(
+            request.user, pk, request.data.get("status", ""), reason=request.data.get("reason", ""), request=request
+        )
+        return Response({"id": user.pk, "account_status": user.account_status, "is_active": user.is_active})
+
+
+class AdminUserPasswordResetView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.PARTICIPANT_MANAGE)]
+
+    def post(self, request, pk: int):
+        result = admin_services.reset_admin_user_password(request.user, pk, request=request)
+        return Response(result)
+
+
+class AdminUserSessionsView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.PARTICIPANT_MANAGE)]
+
+    def post(self, request, pk: int):
+        return Response(admin_services.revoke_admin_user_sessions(request.user, pk, request=request))
+
+
+class AdminGlobalSearchView(SecureAPIView):
+    permission_classes = [RequiresAnyAdminAccess]
+
+    def get(self, request):
+        return Response(admin_services.admin_search(request.user, request.query_params.get("q", "")))
+
+
+class AdminCertificatesView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.CERTIFICATE_MANAGE)]
+
+    def get(self, request):
+        return Response(admin_services.admin_certificates_payload(request.user, request.query_params))
+
+
+class AdminCertificateIssueView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.CERTIFICATE_MANAGE)]
+
+    def post(self, request):
+        result = admin_services.issue_admin_certificates(
+            request.user, request.data.get("registration_ids") or request.data.get("recipient_ids") or [],
+            request=request,
+        )
+        return Response(result, status=status.HTTP_201_CREATED)
+
+
+class AdminCertificatePreviewView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.CERTIFICATE_MANAGE)]
+
+    def post(self, request):
+        pdf = admin_services.preview_admin_certificate(request.user, request.data)
+        response = HttpResponse(pdf, content_type="application/pdf")
+        response["Content-Disposition"] = 'inline; filename="certificate-preview.pdf"'
+        return response
+
+
+class AdminCertificateRevokeView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.CERTIFICATE_MANAGE)]
+
+    def post(self, request, pk: int):
+        result = admin_services.revoke_admin_certificate(request.user, pk, reason=request.data.get("reason", ""), request=request)
+        return Response(result)
+
+
+class AdminReportsView(SecureAPIView):
+    permission_classes = [RequiresAnyAdminAccess]
+
+    def get(self, request):
+        return Response(admin_services.reports_catalog(request.user))
+
+
+class AdminReportExportView(SecureAPIView):
+    permission_classes = [RequiresAnyAdminAccess]
+
+    def get(self, request):
+        report_type = request.query_params.get("type") or request.query_params.get("report")
+        fmt = request.query_params.get("format", "csv")
+        content, content_type, filename = admin_services.export_report(request.user, report_type, fmt, request.query_params)
+        response = HttpResponse(content, content_type=content_type)
+        disposition = "attachment"
+        response["Content-Disposition"] = f'{disposition}; filename="{filename}"'
+        return response
+
+
+class AdminSettingsView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.EVENT_CONFIGURE)]
+
+    def get(self, request):
+        return Response(admin_services.settings_payload(request.user, request.query_params))
+
+
+class AdminAuditView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.AUDIT_READ)]
+
+    def get(self, request):
+        from apps.audit.views import AuditLogListView
+        return AuditLogListView().get(request)

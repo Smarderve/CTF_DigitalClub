@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, fieldErrors } from "../../api/client";
 import type { AdminEvent, EventWritePayload } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import { AccessDenied, FieldError, PageShell, TopBar } from "../../components/Layout";
+import { AccessDenied, FieldError } from "../../components/Layout";
 import { errorMessage, eventStateLabels, fromDateTimeLocal, toDateTimeLocal } from "../../format";
 
 const editableStates = ["DRAFT", "PUBLISHED", "REGISTRATION_OPEN", "REGISTRATION_CLOSED"];
@@ -133,8 +133,7 @@ export default function AdminEventFormPage() {
 
   return (
     <>
-      <TopBar />
-      <PageShell>
+      <div className="admin-page">
         {denied ? (
           <AccessDenied message="Creating and editing events needs the event.configure permission." />
         ) : (
@@ -429,7 +428,7 @@ export default function AdminEventFormPage() {
             )}
           </>
         )}
-      </PageShell>
+      </div>
     </>
   );
 }

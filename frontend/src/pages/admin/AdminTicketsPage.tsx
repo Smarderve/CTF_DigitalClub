@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import type { TicketItem } from "../../api/types";
 import Dialog from "../../components/Dialog";
-import { PageShell, TopBar } from "../../components/Layout";
 import { formatDateTime, labelFor, statusClass, ticketStatusLabels } from "../../format";
 
 type CorrectionDialogState = { ticket: TicketItem } | null;
@@ -97,8 +96,7 @@ export default function AdminTicketsPage() {
 
   return (
     <>
-      <TopBar />
-      <PageShell>
+      <div className="admin-page">
         <div className="section-head">
           <div>
             <p className="eyebrow">Venue operations</p>
@@ -260,7 +258,7 @@ export default function AdminTicketsPage() {
             </div>
           </form>
         </Dialog>
-      </PageShell>
+      </div>
     </>
   );
 }

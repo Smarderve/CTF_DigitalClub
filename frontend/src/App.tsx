@@ -6,7 +6,6 @@ import LogoReveal from "./components/LogoReveal";
 import AuthExperience from "./pages/AuthExperience";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
-import AdminPage from "./pages/AdminPage";
 import CheckinPage from "./pages/CheckinPage";
 import ChallengeDetailPage from "./pages/ChallengeDetailPage";
 import ChallengesPage from "./pages/ChallengesPage";
@@ -37,6 +36,15 @@ import AdminEventsPage from "./pages/admin/AdminEventsPage";
 import AdminRegistrationDetailPage from "./pages/admin/AdminRegistrationDetailPage";
 import AdminRegistrationsPage from "./pages/admin/AdminRegistrationsPage";
 import AdminUniversitiesPage from "./pages/admin/AdminUniversitiesPage";
+import AdminLayout from "./components/AdminLayout";
+import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
+import AdminUsersPage from "./pages/admin/AdminUsersPage";
+import AdminUserDetailPage from "./pages/admin/AdminUserDetailPage";
+import AdminSearchPage from "./pages/admin/AdminSearchPage";
+import AdminCertificatesPage from "./pages/admin/AdminCertificatesPage";
+import AdminReportsPage from "./pages/admin/AdminReportsPage";
+import AdminSettingsPage from "./pages/admin/AdminSettingsPage";
+import AdminAccountsPage from "./pages/admin/AdminAccountsPage";
 
 function Protected({ children }: { children: React.ReactNode }) {
   return <RequireAuth>{children}</RequireAuth>;
@@ -46,7 +54,7 @@ function HomeRoute() {
   const { session } = useAuth();
   if (!session) return <Navigate to="/login" replace />;
   if (session.must_change_password) return <Navigate to="/change-password" replace />;
-  return session.is_administrator ? <HomePage /> : <DashboardPage />;
+  return session.is_administrator ? <Navigate to="/admin" replace /> : <DashboardPage />;
 }
 
 const REVEAL_STORAGE_KEY = "kiut-ctf-logo-revealed";
@@ -276,106 +284,32 @@ function AppRoutes() {
         path="/admin"
         element={
           <Protected>
-            <AdminPage />
+            <AdminLayout />
           </Protected>
         }
-      />
-      <Route
-        path="/admin/challenges"
-        element={
-          <Protected>
-            <AdminChallengesPage />
-          </Protected>
-        }
-      />
-      <Route
-        path="/admin/announcements"
-        element={
-          <Protected>
-            <AdminAnnouncementsPage />
-          </Protected>
-        }
-      />
-      <Route
-        path="/admin/scoring"
-        element={
-          <Protected>
-            <AdminScoringPage />
-          </Protected>
-        }
-      />
-      <Route
-        path="/admin/tickets"
-        element={
-          <Protected>
-            <AdminTicketsPage />
-          </Protected>
-        }
-      />
-      <Route
-        path="/admin/audit"
-        element={
-          <Protected>
-            <AdminAuditPage />
-          </Protected>
-        }
-      />
-      <Route
-        path="/admin/events"
-        element={
-          <Protected>
-            <AdminEventsPage />
-          </Protected>
-        }
-      />
-      <Route
-        path="/admin/events/new"
-        element={
-          <Protected>
-            <AdminEventFormPage />
-          </Protected>
-        }
-      />
-      <Route
-        path="/admin/events/:id"
-        element={
-          <Protected>
-            <AdminEventDetailPage />
-          </Protected>
-        }
-      />
-      <Route
-        path="/admin/events/:id/edit"
-        element={
-          <Protected>
-            <AdminEventFormPage />
-          </Protected>
-        }
-      />
-      <Route
-        path="/admin/universities"
-        element={
-          <Protected>
-            <AdminUniversitiesPage />
-          </Protected>
-        }
-      />
-      <Route
-        path="/admin/registrations"
-        element={
-          <Protected>
-            <AdminRegistrationsPage />
-          </Protected>
-        }
-      />
-      <Route
-        path="/admin/registrations/:id"
-        element={
-          <Protected>
-            <AdminRegistrationDetailPage />
-          </Protected>
-        }
-      />
+      >
+        <Route index element={<AdminDashboardPage />} />
+        <Route path="users" element={<AdminUsersPage />} />
+        <Route path="users/:id" element={<AdminUserDetailPage />} />
+        <Route path="registrations" element={<AdminRegistrationsPage />} />
+        <Route path="registrations/:id" element={<AdminRegistrationDetailPage />} />
+        <Route path="challenges" element={<AdminChallengesPage />} />
+        <Route path="scoring" element={<AdminScoringPage />} />
+        <Route path="tickets" element={<AdminTicketsPage />} />
+        <Route path="certificates" element={<AdminCertificatesPage />} />
+        <Route path="announcements" element={<AdminAnnouncementsPage />} />
+        <Route path="universities" element={<AdminUniversitiesPage />} />
+        <Route path="settings" element={<AdminSettingsPage />} />
+        <Route path="accounts" element={<AdminAccountsPage />} />
+        <Route path="audit" element={<AdminAuditPage />} />
+        <Route path="reports" element={<AdminReportsPage />} />
+        <Route path="search" element={<AdminSearchPage />} />
+        <Route path="account" element={<SettingsPage />} />
+        <Route path="events" element={<AdminEventsPage />} />
+        <Route path="events/new" element={<AdminEventFormPage />} />
+        <Route path="events/:id" element={<AdminEventDetailPage />} />
+        <Route path="events/:id/edit" element={<AdminEventFormPage />} />
+      </Route>
       <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </EntrySurface>

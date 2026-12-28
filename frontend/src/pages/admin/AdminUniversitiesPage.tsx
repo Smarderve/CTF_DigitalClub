@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api, fieldErrors } from "../../api/client";
 import type { AdminUniversity, UniversityStatistics } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import { AccessDenied, FieldError, PageShell, TopBar } from "../../components/Layout";
+import { AccessDenied, FieldError } from "../../components/Layout";
 import {
   errorMessage,
   eventStateLabels,
@@ -134,8 +134,7 @@ export default function AdminUniversitiesPage() {
 
   return (
     <>
-      <TopBar />
-      <PageShell>
+      <div className="admin-page">
         {!canManage ? (
           <AccessDenied message="University management needs the university.manage permission." />
         ) : (
@@ -403,7 +402,7 @@ export default function AdminUniversitiesPage() {
             </section>
           </>
         )}
-      </PageShell>
+      </div>
     </>
   );
 }

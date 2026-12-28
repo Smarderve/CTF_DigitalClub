@@ -2,7 +2,6 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../api/client";
 import type { AdminEvent, AuditEntry, RetentionHoldItem, RetentionRunItem } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import { PageShell, TopBar } from "../../components/Layout";
 import {
   formatDateTime,
   labelFor,
@@ -121,8 +120,7 @@ export default function AdminAuditPage() {
 
   return (
     <>
-      <TopBar />
-      <PageShell>
+      <div className="admin-page">
         <div className="section-head">
           <div>
             <p className="eyebrow">Oversight</p>
@@ -305,7 +303,7 @@ export default function AdminAuditPage() {
             </section>
           </>
         )}
-      </PageShell>
+      </div>
     </>
   );
 }

@@ -3,7 +3,6 @@ import { api, ApiError } from "../../api/client";
 import type { AdminEvent, AdminLeaderboardRow, ScoreAdjustmentItem } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import Dialog from "../../components/Dialog";
-import { PageShell, TopBar } from "../../components/Layout";
 import { adjustmentStatusLabels, labelFor, statusClass } from "../../format";
 
 type ReasonDialogState = { kind: "freeze" | "publish"; event: AdminEvent } | null;
@@ -151,8 +150,7 @@ export default function AdminScoringPage() {
 
   return (
     <>
-      <TopBar />
-      <PageShell>
+      <div className="admin-page">
         <div className="section-head">
           <div>
             <p className="eyebrow">Administration</p>
@@ -352,7 +350,7 @@ export default function AdminScoringPage() {
             </div>
           </form>
         </Dialog>
-      </PageShell>
+      </div>
     </>
   );
 }

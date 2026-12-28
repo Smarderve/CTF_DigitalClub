@@ -48,6 +48,11 @@ class CheckIn(models.Model):
     )
     checked_in_at = models.DateTimeField(default=timezone.now)
     notes = models.CharField(max_length=255, blank=True, default="")
+    reversed_at = models.DateTimeField(null=True, blank=True)
+    reversed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="reversed_check_ins"
+    )
+    reversal_reason = models.CharField(max_length=255, blank=True, default="")
 
 
 class TicketCorrectionRequest(models.Model):

@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, ApiError, fieldErrors } from "../../api/client";
 import type { AdminRegistrationDetail } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import { AccessDenied, FieldError, PageShell, TopBar } from "../../components/Layout";
+import { AccessDenied, FieldError } from "../../components/Layout";
 import {
   audienceLabels,
   errorMessage,
@@ -131,8 +131,7 @@ export default function AdminRegistrationDetailPage() {
 
   return (
     <>
-      <TopBar />
-      <PageShell>
+      <div className="admin-page">
         {denied ? (
           <AccessDenied message="Reviewing applications needs the registration.review permission." />
         ) : loading ? (
@@ -494,7 +493,7 @@ export default function AdminRegistrationDetailPage() {
             </section>
           </>
         ) : null}
-      </PageShell>
+      </div>
     </>
   );
 }

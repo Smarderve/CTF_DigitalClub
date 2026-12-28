@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import type { AdminEvent } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import { AccessDenied, PageShell, TopBar } from "../../components/Layout";
+import { AccessDenied } from "../../components/Layout";
 import { errorMessage, eventStateLabels, formatDateTime, registrationDeadlineLabel, statusClass } from "../../format";
 
 const editableStates = ["DRAFT", "PUBLISHED", "REGISTRATION_OPEN", "REGISTRATION_CLOSED"];
@@ -38,8 +38,7 @@ export default function AdminEventsPage() {
 
   return (
     <>
-      <TopBar />
-      <PageShell>
+      <div className="admin-page">
         {denied ? (
           <AccessDenied message="Event management needs an active administrator role with MFA." />
         ) : (
@@ -128,7 +127,7 @@ export default function AdminEventsPage() {
             )}
           </>
         )}
-      </PageShell>
+      </div>
     </>
   );
 }

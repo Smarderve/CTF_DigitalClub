@@ -258,7 +258,7 @@ def _certificate_content(spec: dict, event_name: str) -> tuple[str, str, str, in
     )
 
 
-def _issue_certificate(registration: Registration, spec: dict):
+def _issue_certificate(registration: Registration, spec: dict, *, actor=None, request=None):
     user = registration.user
     event = registration.event
     university = registration.university
@@ -291,12 +291,17 @@ def _issue_certificate(registration: Registration, spec: dict):
                 signatories=signatories,
             )
             audit.record(
-                actor=None,
+                actor=actor,
                 action_code="certificate.issued",
                 target_type="certificate",
                 target_id=certificate.pk,
                 event_id=event.pk,
-                reason="Eligibility confirmed by backend after competition completion and final results authorization",
+                reason=(
+                    "Issued by authorised certificate administrator after eligibility review"
+                    if actor is not None
+                    else "Eligibility confirmed by backend after competition completion and final results authorization"
+                ),
+                request=request,
                 after={
                     "reference": certificate.reference,
                     "certificate_type": certificate.certificate_type,
@@ -498,3 +503,119 @@ def sample_certificate_pdf(certificate_type: str, position: int | None = None) -
         "verification_url": certificate_verification_url(SAMPLE_REFERENCE),
     }
     return render_certificate_pdf(sample)
+
+
+def preview_certificate_pdf(registration: Registration, spec: dict) -> bytes:
+    """Render an official-template preview without creating a database record."""
+    from apps.certificates.pdf import render_certificate_pdf
+
+    user = registration.user
+    event = registration.event
+    university = registration.university
+    title, category, wording, position = _certificate_content(spec, event.name)
+    signatories = build_signatories(event)
+    certificate_type = spec["certificate_type"]
+    if certificate_type == Certificate.CertificateType.WINNER:
+        category_label = POSITION_LABELS.get(position) or "Winner"
+        position_label = POSITION_LABELS.get(position)
+    elif category == Certificate.Category.COMPETITOR:
+        category_label = CATEGORY_LABELS["COMPETITOR"]
+        position_label = None
+    else:
+        category_label = CATEGORY_LABELS["GUEST"]
+        position_label = None
+    reference = "PREVIEW-" + event.slug.upper().replace("-", "")[:10]
+    payload = {
+        "id": 0,
+        "reference": reference,
+        "mode": "PREVIEW",
+        "status": "PREVIEW",
+        "certificate_type": certificate_type,
+        "certificate_type_label": title,
+        "title": title,
+        "category": category,
+        "category_label": category_label,
+        "position": position,
+        "position_label": position_label,
+        "participant_name": user.full_name,
+        "university": university.name,
+        "university_short_name": university.short_name,
+        "event_name": event.name,
+        "event_date": _event_date(event),
+        "wording": wording,
+        "issued_at": timezone.now().isoformat(),
+        "signatories": signatories,
+        "designations": signatory_designations(signatories),
+        "verification_url": certificate_verification_url(reference),
+    }
+    return render_certificate_pdf(payload)
+
+
+def issue_eligible_certificate_specs(actor, registration: Registration, *, request=None) -> tuple[list[Certificate], list[dict]]:
+    """Issue all missing eligible certificate types for one registration.
+
+    Requires certificate.manage. Existing certificates for a type are preserved
+    and reported as skipped so issuance is idempotent and never duplicates.
+    """
+    from django.conf import settings as django_settings
+
+    if actor is None or not getattr(actor, "is_authenticated", False):
+        raise ApiError("NOT_AUTHENTICATED", "Authentication is required.", 401)
+    if not actor.has_permission("certificate.manage"):
+        raise ApiError("FORBIDDEN", "You do not have permission to manage certificates.", 403)
+    from common.policy import development_mode
+
+    if not actor.has_confirmed_mfa and not development_mode():
+        raise ApiError("MFA_REQUIRED", "Multi-factor authentication is required for administrative access.", 403)
+    eligibility = evaluate_eligibility(registration.user, registration)
+    if not eligibility["eligible"]:
+        raise ApiError("NOT_ELIGIBLE", eligibility["reason"], 409)
+    issued: list[Certificate] = []
+    skipped: list[dict] = []
+    for spec in eligibility["certificates"]:
+        existing = Certificate.objects.filter(
+            event=registration.event,
+            user=registration.user,
+            certificate_type=spec["certificate_type"],
+        ).first()
+        if existing is not None:
+            skipped.append({"certificate_type": spec["certificate_type"], "reference": existing.reference, "status": existing.status})
+            continue
+        certificate = _issue_certificate(registration, spec, actor=actor, request=request)
+        issued.append(certificate)
+    return issued, skipped
+
+
+@transaction.atomic
+def revoke_certificate(actor, certificate_id: int, *, reason: str, request=None) -> Certificate:
+    if actor is None or not getattr(actor, "is_authenticated", False):
+        raise ApiError("NOT_AUTHENTICATED", "Authentication is required.", 401)
+    if not actor.has_permission("certificate.manage"):
+        raise ApiError("FORBIDDEN", "You do not have permission to manage certificates.", 403)
+    from common.policy import development_mode
+
+    if not actor.has_confirmed_mfa and not development_mode():
+        raise ApiError("MFA_REQUIRED", "Multi-factor authentication is required for administrative access.", 403)
+    reason = (reason or "").strip()
+    if not reason:
+        raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"reason": ["A reason is required to revoke a certificate."]}})
+    certificate = Certificate.objects.select_for_update().select_related("event").filter(pk=certificate_id).first()
+    if certificate is None:
+        raise ApiError("NOT_FOUND", "Certificate not found.", 404)
+    if certificate.status == Certificate.Status.REVOKED:
+        raise ApiError("ALREADY_REVOKED", "This certificate is already revoked.", 409)
+    certificate.status = Certificate.Status.REVOKED
+    certificate.revoked_at = timezone.now()
+    certificate.save(update_fields=["status", "revoked_at"])
+    audit.record(
+        actor=actor,
+        action_code="certificate.revoked",
+        target_type="certificate",
+        target_id=certificate.pk,
+        event_id=certificate.event_id,
+        reason=reason[:255],
+        request=request,
+        before={"status": Certificate.Status.ISSUED, "reference": certificate.reference},
+        after={"status": Certificate.Status.REVOKED, "revoked_at": certificate.revoked_at.isoformat()},
+    )
+    return certificate
