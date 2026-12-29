@@ -111,6 +111,15 @@ class ChallengeDetailView(SecureAPIView):
         return Response(services.competitor_challenge_payload(challenge, request.user))
 
 
+class ChallengeStartView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def post(self, request, pk: int):
+        _, challenge = services.get_released_challenge(request.user, pk)
+        payload = services.start_challenge_attempt(request.user, challenge, request=request)
+        return Response(payload)
+
+
 class HintListView(SecureAPIView):
     permission_classes = [IsAuthenticated, SessionAccount]
 
@@ -136,6 +145,7 @@ class ChallengeAttachmentListView(SecureAPIView):
 
     def get(self, request, pk: int):
         _, challenge = services.get_released_challenge(request.user, pk)
+        services._require_active_attempt(user=request.user, challenge=challenge, request=request)
         payload = services.competitor_challenge_payload(challenge, request.user)
         return Response({"results": payload["attachments"], "count": len(payload["attachments"])})
 
@@ -145,6 +155,7 @@ class AttachmentDownloadView(SecureAPIView):
 
     def get(self, request, pk: int, attachment_pk: int):
         registration, challenge = services.get_released_challenge(request.user, pk)
+        services._require_active_attempt(user=request.user, challenge=challenge, request=request)
         attachment = ChallengeAttachment.objects.filter(pk=attachment_pk, challenge=challenge, removed_at__isnull=True).first()
         if attachment is None or not attachment.file:
             raise ApiError("NOT_FOUND", "Attachment not found.", 404)

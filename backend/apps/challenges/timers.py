@@ -56,13 +56,25 @@ def timer_action(user, challenge: Challenge, action: str, *, request=None) -> di
     if solved and action == "resume":
         return timer_payload(timer, locked_challenge, now)
     if action == "reset":
-        if timer is not None:
-            timer.accumulated_ms = 0
+        # A solved timer can never be reset. An unsolved timer may be reset only
+        # by the participant who owns it, and only once there is no active solving
+        # clock.
+        if timer is None:
+            return timer_payload(timer, locked_challenge, now)
+        if timer.completed_at is not None:
+            raise ApiError("ALREADY_SOLVED", "This challenge is already solved. The timer is complete.", 409)
+        if timer.running and timer.running_since is not None:
+            # Stop the current solving window first, then clear the attempt so the
+            # participant can start again without carrying over accumulated time.
+            delta = int((now - timer.running_since).total_seconds() * 1000)
+            timer.accumulated_ms = int(timer.accumulated_ms or 0) + max(0, delta)
             timer.running = False
             timer.running_since = None
-            timer.started_at = None
-            timer.completed_at = None
-            timer.save(update_fields=["accumulated_ms", "running", "running_since", "started_at", "completed_at", "updated_at"])
+            timer.save(update_fields=["accumulated_ms", "running", "running_since", "updated_at"])
+        timer.accumulated_ms = 0
+        timer.started_at = None
+        timer.completed_at = None
+        timer.save(update_fields=["accumulated_ms", "started_at", "completed_at", "updated_at"])
         return timer_payload(timer, locked_challenge, now)
     if timer is None:
         timer = ChallengeTimer.objects.create(
@@ -97,6 +109,10 @@ def complete_timer_for_solve(user, challenge: Challenge, now=None) -> tuple[int 
 
     Returns (time_spent_seconds, started_at). Returns (None, None) when the
     participant never started a timer for this challenge.
+
+    When the participant is solving for the first time, the official solving
+    duration is still recorded from the server-side attempt, even if they
+    started it only moments before submitting the flag.
     """
     now = now or timezone.now()
     timer = ChallengeTimer.objects.select_for_update().filter(user=user, challenge=challenge).first()
@@ -109,3 +125,38 @@ def complete_timer_for_solve(user, challenge: Challenge, now=None) -> tuple[int 
     timer.completed_at = now
     timer.save(update_fields=["accumulated_ms", "running", "running_since", "completed_at", "updated_at"])
     return int(elapsed_ms // 1000), timer.started_at
+
+
+@transaction.atomic
+def start_challenge_attempt(user, challenge: Challenge, *, request=None) -> dict:
+    """Start a server-recorded attempt for a downloadable challenge.
+
+    This is the frontend-facing Start Challenge action. It is distinct from the
+    low-level timer actions because it is the canonical gate for downloadable
+    material and flag submission. It creates or resumes the participant's timer
+    and returns the active attempt payload.
+    """
+    locked = Challenge.objects.select_for_update().select_related("event").get(pk=challenge.pk)
+    now = timezone.now()
+    timer = ChallengeTimer.objects.select_for_update().filter(user=user, challenge=locked).first()
+    if Solve.objects.filter(challenge=locked, user=user).exists():
+        raise ApiError("ALREADY_SOLVED", "This challenge is already solved. The timer is complete.", 409)
+    if timer is None:
+        timer = ChallengeTimer.objects.create(
+            user=user,
+            challenge=locked,
+            started_at=now,
+            running=True,
+            running_since=now,
+        )
+    elif not timer.running:
+        # Resume a paused attempt instead of creating a second one.
+        timer.running = True
+        timer.running_since = now
+        if timer.started_at is None:
+            timer.started_at = now
+        timer.save(update_fields=["running", "running_since", "started_at", "updated_at"])
+    else:
+        # Already running: exact duplicate start requests do not reset the timer.
+        pass
+    return timer_payload(timer, locked, now)

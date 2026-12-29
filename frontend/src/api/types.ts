@@ -907,6 +907,9 @@ export interface ChallengeItem {
   order?: number;
   public_writeup?: string;
   event_id?: number;
+  can_start?: boolean;
+  started_at?: string | null;
+  timer_status?: string | null;
 }
 
 export interface ChallengeListResponse {

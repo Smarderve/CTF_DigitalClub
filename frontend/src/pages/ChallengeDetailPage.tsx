@@ -65,6 +65,8 @@ export default function ChallengeDetailPage() {
   const [result, setResult] = useState<SubmissionResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [unlockingHint, setUnlockingHint] = useState<number | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
 
   const load = useCallback(async () => {
     if (!Number.isFinite(challengeId)) {
@@ -87,6 +89,25 @@ export default function ChallengeDetailPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function startChallenge(id: number) {
+    setStarting(true);
+    setStartError(null);
+    setActionError(null);
+    try {
+      const started = await api.startChallenge(id);
+      const refreshed = await api.getChallenge(id);
+      setChallenge({
+        ...refreshed,
+        timer_status: started.status,
+        started_at: started.started_at,
+      });
+    } catch (err) {
+      setStartError(err instanceof ApiError ? err.message : "The challenge could not be started.");
+    } finally {
+      setStarting(false);
+    }
+  }
 
   async function unlockHint(hintId: number) {
     if (!challenge) return;
@@ -175,7 +196,7 @@ export default function ChallengeDetailPage() {
               </h1>
             </div>
             <span className={`ctf-challenge-state ctf-challenge-state-lg${challenge.solved ? " solved" : ""}`}>
-              {challenge.solved ? "Solved" : "Unsolved"}
+              {challenge.solved ? "Solved" : challenge.timer_status === "RUNNING" ? "Active" : "Unstarted"}
             </span>
           </header>
 
@@ -231,9 +252,21 @@ export default function ChallengeDetailPage() {
                   )}
                 </div>
 
+                {actionError && (
+                  <div className="alert alert-error" role="alert">
+                    {actionError}
+                  </div>
+                )}
+
+                {startError && (
+                  <div className="alert alert-error" role="alert">
+                    {startError}
+                  </div>
+                )}
+
                 <p className="ctf-challenge-scoring">
                   {labelFor(pointsModeLabels, challenge.points_mode ?? "FIXED")} scoring
-                  {challenge.attempt_count ? ` · ${challenge.attempt_count} attempts` : ""}
+                  {challenge.attempt_count != null && challenge.attempt_count ? ` · ${challenge.attempt_count} attempts` : ""}
                 </p>
 
                 {actionError && (
@@ -244,27 +277,34 @@ export default function ChallengeDetailPage() {
 
                 <ChallengeBody text={challenge.description ?? ""} />
 
-                {(challenge.attachments ?? []).length > 0 && (
+                {challenge.attachments && challenge.attachments.length > 0 && (
                   <section className="ctf-challenge-section">
                     <h2>Attachments</h2>
-                    <ul className="ctf-challenge-attachments">
-                      {challenge.attachments?.map((file) => (
-                        <li key={file.id}>
-                          <div>
-                            <strong>{file.filename}</strong>
-                            <small>{formatBytes(file.size)}</small>
-                          </div>
-                          <button
-                            type="button"
-                            className="button button-secondary button-small"
-                            onClick={() => void downloadAttachment(file.id, file.filename)}
-                          >
-                            <Icon icon={downloadIcon as never} width={14} height={14} aria-hidden="true" />
-                            Download
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
+                    {challenge.timer_status === "RUNNING" ? (
+                      <ul className="ctf-challenge-attachments">
+                        {challenge.attachments.map((file) => (
+                          <li key={file.id}>
+                            <div>
+                              <strong>{file.filename}</strong>
+                              <small>{formatBytes(file.size)}</small>
+                            </div>
+                            <button
+                              type="button"
+                              className="button button-secondary button-small"
+                              disabled={challenge.solved}
+                              onClick={() => void downloadAttachment(file.id, file.filename)}
+                            >
+                              <Icon icon={downloadIcon as never} width={14} height={14} aria-hidden="true" />
+                              Download
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="ctf-challenge-file-gate">
+                        Challenge materials are protected. Start the challenge to download them.
+                      </p>
+                    )}
                   </section>
                 )}
 
@@ -310,6 +350,8 @@ export default function ChallengeDetailPage() {
                 <ChallengeTimer challengeId={challenge.id} solved={Boolean(challenge.solved)} />
                 {challenge.solved ? (
                   <p className="submission-feedback correct">You already solved this challenge.</p>
+                ) : challenge.timer_status === "PAUSED" ? (
+                  <p className="ctf-muted">Resume the challenge timer before submitting a flag.</p>
                 ) : (
                   <form className="flag-form" onSubmit={submitFlag}>
                     <div className="field">
@@ -329,6 +371,22 @@ export default function ChallengeDetailPage() {
                       {submitting ? "Checking…" : "Submit flag"}
                     </button>
                   </form>
+                )}
+
+                {!challenge.solved && challenge.timer_status !== "RUNNING" && (
+                  <div className="ctf-challenge-start-block">
+                    <button
+                      type="button"
+                      className="button button-full button-start"
+                      disabled={starting}
+                      onClick={() => void startChallenge(challenge.id)}
+                    >
+                      {starting ? "Starting…" : "Start Challenge"}
+                    </button>
+                    <p className="ctf-challenge-start-note">
+                      You must start the challenge before downloading files or submitting a flag.
+                    </p>
+                  </div>
                 )}
 
                 {result && (

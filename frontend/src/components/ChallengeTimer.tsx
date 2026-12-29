@@ -23,6 +23,13 @@ export default function ChallengeTimer({
   const [pending, setPending] = useState(false);
   const [tick, setTick] = useState(0);
   const anchorRef = useRef<{ clientMs: number; elapsedMs: number; running: boolean } | null>(null);
+  const apiRef = useRef(api);
+  const challengeIdRef = useRef(challengeId);
+
+  useEffect(() => {
+    challengeIdRef.current = challengeId;
+    apiRef.current = api;
+  }, [challengeId]);
 
   const applyTimer = useCallback((next: ChallengeTimerState) => {
     const clientMs = Date.now();
@@ -72,13 +79,26 @@ export default function ChallengeTimer({
     setPending(true);
     setError("");
     try {
-      const data = await api.challengeTimerAction(challengeId, nextAction);
+      const data = await apiRef.current.challengeTimerAction(challengeIdRef.current, nextAction);
       applyTimer(data);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Timer update failed.");
       if (err instanceof ApiError && err.status === 409) {
         await load();
       }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function startChallengeAttempt() {
+    setPending(true);
+    setError("");
+    try {
+      const started = await apiRef.current.startChallenge(challengeIdRef.current);
+      applyTimer(started);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "The challenge could not be started.");
     } finally {
       setPending(false);
     }
@@ -116,7 +136,7 @@ export default function ChallengeTimer({
       {!solved && (
         <div className="ctf-challenge-timer-actions">
           {status === "NOT_STARTED" && (
-            <button type="button" className="button button-small" disabled={pending} onClick={() => void action("start")}>
+            <button type="button" className="button button-small" disabled={pending} onClick={() => void startChallengeAttempt()}>
               Start timer
             </button>
           )}

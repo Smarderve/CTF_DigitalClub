@@ -417,6 +417,52 @@ def _parse_datetime_value(value):
     return parsed
 
 
+
+def _require_active_attempt(*, user, challenge: Challenge, request=None) -> None:
+    """Gate attachment downloads and flag submission on a server-recorded attempt.
+
+    For downloadable challenges, participants must have an active timer attempt
+    before they can receive files or submit a flag. A solved challenge still permits
+    the participant to view its own history, but it does not reopen the solving window.
+    """
+    if not challenge.is_released:
+        raise ApiError("CHALLENGE_NOT_AVAILABLE", "This challenge is not currently available.", 404)
+    from apps.challenges import timers as timer_services
+    from apps.challenges.models import ChallengeTimer
+
+    timer = ChallengeTimer.objects.filter(user=user, challenge=challenge).first()
+    status = timer_services.timer_status(timer)
+    if status == "NOT_STARTED":
+        raise ApiError(
+            "CHALLENGE_NOT_STARTED",
+            "You must start this challenge before downloading materials or submitting a flag. Use Start Challenge first.",
+            409,
+        )
+    if status == "COMPLETED":
+        raise ApiError(
+            "CHALLENGE_ALREADY_SOLVED",
+            "This challenge has already been solved. Materials are no longer available for this attempt.",
+            409,
+        )
+    if status == "PAUSED":
+        raise ApiError(
+            "CHALLENGE_PAUSED",
+            "This challenge timer is paused. Resume the challenge before continuing.",
+            409,
+        )
+
+
+def start_challenge_attempt(user, challenge: Challenge, *, request=None) -> dict:
+    """Frontend-facing Start Challenge action for downloadable challenges.
+
+    Delegates to the timer service so the same server-recorded attempt is used
+    for downloads, submissions and elapsed time display.
+    """
+    from apps.challenges import timers as timer_services
+
+    return timer_services.start_challenge_attempt(user, challenge, request=request)
+
+
 def _category_slug(value: str) -> str:
     return slugify(value or "general")[:60] or "general"
 
@@ -717,6 +763,19 @@ def add_attachment(actor, challenge_id: int, uploaded, *, request=None) -> Chall
         after={"challenge_id": challenge.pk, "filename": original, "size": attachment.size, "sha256": digest},
     )
     return attachment
+
+
+def _attachment_can_be_downloaded(user, challenge: Challenge, attempt_must_be_running: bool = True) -> ChallengeAttachment:
+    """Return the requested attachment after enforcing attempt gates.
+
+    This is the authoritative gate for downloadable challenge material. It is
+    used by the attachment download view so that files are not served before a
+
+ participant has started their server-recorded attempt.
+    """
+    if attempt_must_be_running:
+        _require_active_attempt(user=user, challenge=challenge)
+    return challenge
 
 
 @transaction.atomic

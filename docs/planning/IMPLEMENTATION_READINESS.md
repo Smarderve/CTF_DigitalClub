@@ -145,21 +145,57 @@ Polling (D-08) is accepted with the documented defaults. SSE is a later option o
 
 Static challenges only for the first event (D-09). Live delivery, target lifecycle, health checks and network isolation are not designed for deployment and are explicitly deferred; any future adoption needs a separate design, threat model and security review.
 
-### 2.20 Deployment and operations — not designed
+### 2.20 Lab and machine-environment provisioning — not implemented
+
+Some challenge types may eventually need real machines, containers, network targets or other
+hosted environments outside the competition database. That is a planned area, not a usable one
+yet. There are no implemented provisioning, isolation, state-capture, reset or verification
+paths for such environments in the current codebase.
+
+Required evidence before this is treated as usable:
+
+- [ ] A documented path from challenge definition to a working environment.
+- [ ] A documented path to restrict and isolate access to that environment.
+- [ ] A documented path to reset or retire the environment between attempts and events.
+- [ ] A verification step that confirms the environment is provisioned, restricted and removed
+      as intended.
+
+Status: not implemented. If this area is built, working notes belong under `docs/labs/`.
+
+### 2.21 Deployment and operations — not designed
 
 No hosting, deployment pipeline, domain/TLS plan, production topology or backup schedule is designed. Before the first event: choose hosting/budget, write a deployment plan, run a restore test, name operations owners, define the backup-retention cycle.
 
-### 2.21 Email and notifications — `Ready with conditions`
+### 2.22 Email and notifications — `Ready with conditions`
 
 Notification triggers (verification, decision, ticket, cancellation, expiry) are designed with after-commit queueing. Choose provider and sender domain; configure failure handling; keep the admin force-activate and manual desk fallback independent of email.
 
-### 2.22 Audit — `Ready`
+### 2.23 Audit — `Ready`
 
 Append-only, scrubbed fields, `actor_id`/`actor_role` primitives, same-transaction rule, `audit.read` restricted to Super Administrator and Auditor, export audited, document access/deletion audited.
 
-### 2.23 Privacy and data protection — `Ready with conditions`
+### 2.24 Privacy and data protection — `Ready with conditions`
 
 Retention table accepted (D-15). Engineering: implement deletion/anonymization jobs, dispute handling (open dispute suspends relevant deletion), backup expiry cycle, restore re-application of deletions, privacy notice content. **External prerequisite:** Tanzanian privacy and data-protection legal review before collecting personal data or launching; this policy is not legally validated.
+
+## 2.25 Readiness check sample items
+
+These sample checks show the kind of operational evidence the competition should have before it
+relies on a capability in a live event. They are illustrative, not an exhaustive checklist.
+
+1. A registration path works end to end from the sign-up form to an approved seat.
+2. A participant account can log in, view its own registration and receive its ticket.
+3. An administrator can review, verify and decide a registration queue.
+4. A participant can view an open challenge, read its description and attempt a submission.
+5. A correct submission is awarded once and a duplicate is refused.
+6. A scoreboard freeze can be enabled and does not stop submissions, but hides the live
+   leaderboard from non-administrators.
+7. A checked-in ticket cannot be reused successfully.
+8. An administrator with MFA can complete a sensitive administrative action with audit.
+9. An environment teardown command for hosted challenge targets can be run and verified.
+10. A machine reset path for hosted challenge targets can be run and verified.
+
+Where an item is not yet available, it is recorded as not done in the relevant section above.
 
 ---
 
@@ -181,6 +217,7 @@ Based on [IMPLEMENTATION_PHASES.md](IMPLEMENTATION_PHASES.md):
 | Phase 9 — Administration, audit and announcements | `Ready` | D-10 accepted: eight role bundles, permission codes, two-person approval. |
 | Phase 10 — Frontend application | `Ready with conditions` | Contract check in place; no security rule in the frontend. |
 | Phase 11 — Security verification and rehearsal | `Ready with conditions` | Engineering: test pass, backup/restore test, dress rehearsal. External: legal review, hosting, operations owners. |
+| Lab/machine provisioning (planned) | Not implemented | Deferred beyond the current phases. See §2.20 and `docs/labs/README.md`.
 
 ---
 

@@ -24,6 +24,10 @@ Existing platforms such as CTFd, Hack The Box, TryHackMe and CTFzone show what c
 
 The goal is a platform that can run an actual competition: competitors play online through the platform while they sit in the competition venue, guests follow the competition live, and administrators control the whole event.
 
+## Lab and machine environments
+
+Planned for a future phase. Static challenges are the only delivery model for the first release (D-09). No hosted challenge environment has been built or verified yet. When that area is built, working notes belong under [docs/labs/README.md](docs/labs/README.md).
+
 ## Main features (planned)
 
 | Area | What it covers |

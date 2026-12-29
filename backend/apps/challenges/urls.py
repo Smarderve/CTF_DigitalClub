@@ -10,6 +10,7 @@ urlpatterns = [
     path("competition/challenges/<int:pk>/timer/", views.ChallengeTimerView.as_view(), name="competition-challenge-timer"),
     path("competition/challenges/<int:pk>/attachments/", views.ChallengeAttachmentListView.as_view(), name="competition-challenge-attachments"),
     path("competition/challenges/<int:pk>/attachments/<int:attachment_pk>/", views.AttachmentDownloadView.as_view(), name="competition-attachment-download"),
+    path("competition/challenges/<int:pk>/start/", views.ChallengeStartView.as_view(), name="competition-challenge-start"),
     path("competition/challenges/<int:pk>/hints/", views.HintListView.as_view(), name="competition-challenge-hints"),
     path("competition/challenges/<int:pk>/hints/<int:hint_pk>/", views.HintUnlockView.as_view(), name="competition-hint-unlock"),
     path("competition/hints/", views.HintListView.as_view(), name="competition-hints"),

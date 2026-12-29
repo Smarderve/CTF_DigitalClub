@@ -155,7 +155,20 @@ class ChallengeTimer(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["challenge", "user"], name="uniq_challenge_timer_user")]
+        constraints = [
+            models.UniqueConstraint(fields=["challenge", "user"], name="uniq_challenge_timer_user"),
+            models.CheckConstraint(
+                condition=models.Q(
+                    models.Q(running=True, running_since__isnull=False)
+                    | models.Q(running=False)
+                ),
+                name="challengetimer_running_state_consistency",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(running=True, started_at__isnull=True),
+                name="challengetimer_running_requires_started_at",
+            ),
+        ]
         indexes = [models.Index(fields=["user", "challenge"])]
 
     def elapsed_ms(self, now=None) -> int:

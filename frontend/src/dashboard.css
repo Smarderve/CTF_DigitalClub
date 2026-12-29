@@ -3697,6 +3697,35 @@
   font-size: 0.74rem;
 }
 
+.ctf-challenge-start-block {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid rgb(var(--app-card-line));
+}
+
+.ctf-challenge-start-block .button-start {
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.ctf-challenge-start-note {
+  margin: 8px 0 0;
+  color: rgb(var(--ink-500));
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.ctf-challenge-file-gate {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px dashed rgb(var(--app-card-line));
+  border-radius: 6px;
+  background: rgb(var(--app-soft));
+  color: rgb(var(--ink-600));
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
 .ctf-challenge-detail-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.75fr);

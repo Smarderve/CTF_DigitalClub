@@ -86,6 +86,38 @@ def _find_challenge(registration, challenge_id) -> Challenge:
     return challenge
 
 
+def _require_active_attempt_for_submission(user, challenge: Challenge, *, request=None) -> None:
+    """Gate flag submission on a server-recorded active attempt.
+
+    The submission endpoint must not accept flags for a challenge the participant
+    has not explicitly started. This is the mechanism that prevents zero-second solves
+    from downloading files and submitting flags without an official start.
+    """
+    from apps.challenges.models import ChallengeTimer
+    from apps.challenges import timers as timer_services
+
+    timer = ChallengeTimer.objects.filter(user=user, challenge=challenge).first()
+    status = timer_services.timer_status(timer)
+    if status == "NOT_STARTED":
+        raise ApiError(
+            "CHALLENGE_NOT_STARTED",
+            "Start this challenge before submitting its flag. The solving clock is not running.",
+            409,
+        )
+    if status == "COMPLETED":
+        raise ApiError(
+            "CHALLENGE_ALREADY_SOLVED",
+            "This challenge has already been solved.",
+            409,
+        )
+    if status == "PAUSED":
+        raise ApiError(
+            "CHALLENGE_PAUSED",
+            "Resume the challenge timer before submitting a flag.",
+            409,
+        )
+
+
 def submission_payload(submission: Submission) -> dict:
     return {
         "id": submission.pk,
@@ -148,6 +180,7 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
     try:
         with transaction.atomic():
             locked = Challenge.objects.select_for_update().select_related("event").get(pk=challenge.pk)
+            _require_active_attempt_for_submission(user, locked, request=request)
             already = Solve.objects.filter(challenge=locked, user=user).first()
             if already is not None:
                 submission = Submission.objects.create(

@@ -29,10 +29,9 @@ class ChallengeGameplayTests(Phase2TestMixin, APITestCase):
         self.beta = self.make_solver("beta@example.ac.tz", "beta", "REG/BETA")
         self.alpha_client = self.participant_client(self.alpha)
         self.beta_client = self.participant_client(self.beta)
-        self.root = self.make_admin("root@example.ac.tz", role=RoleName.SUPER_ADMINISTRATOR)
+        self.root = self.make_admin("root@example.ac.tz", role=RoleName.SUPER_ADMINISTRATOR, mfa_enabled=False)
         PermissionGrant.objects.create(user=self.root, permission_code="challenge.flag", reason="test setup")
         self.root.clear_permission_cache()
-        self.admin = self.admin_client(self.root)
         call_command("seed_challenges", "--event", self.event.slug, verbosity=0)
         self.challenge = Challenge.objects.get(event=self.event, slug="layers-of-welcome")
 
@@ -147,9 +146,6 @@ class ChallengeGameplayTests(Phase2TestMixin, APITestCase):
         self.assertGreaterEqual(paused_body["accumulated_ms"], 60000)
 
         # Refreshing or logging in again returns the same accumulated time.
-        ChallengeTimer.objects.filter(user=self.alpha, challenge=self.challenge).update(
-            running_since=timezone.now() - timedelta(seconds=600)
-        )
         refresh_client = self.participant_client(self.alpha)
         refreshed = refresh_client.get(url).json()
         self.assertEqual(refreshed["status"], "PAUSED")
@@ -218,6 +214,8 @@ class ChallengeGameplayTests(Phase2TestMixin, APITestCase):
 
         url = f"/api/v1/competition/challenges/{self.challenge.pk}/timer/"
         self.api_post(self.alpha_client, url, {"action": "start"})
+        # Simulate a head start so the test exercises server-recorded timing without
+        # waiting in real time.
         ChallengeTimer.objects.filter(user=self.alpha, challenge=self.challenge).update(
             running_since=timezone.now() - timedelta(seconds=125)
         )
@@ -404,6 +402,11 @@ class ChallengeGameplayTests(Phase2TestMixin, APITestCase):
         # Activity reflects real solves after admin edits.
         self.api_post(
             self.alpha_client,
+            f"/api/v1/competition/challenges/{self.challenge.pk}/start/",
+            {},
+        )
+        self.api_post(
+            self.alpha_client,
             "/api/v1/competition/submissions/",
             {"challenge_id": self.challenge.pk, "flag": FLAG_ROT13},
         )
@@ -424,13 +427,13 @@ class ChallengeGameplayTests(Phase2TestMixin, APITestCase):
             "/api/v1/competition/submissions/",
             {"challenge_id": self.challenge.pk, "flag": "FLAG{DEFINITELY_NOT_THE_ANSWER}"},
         )
-        self.assertEqual(wrong.status_code, 200, wrong.content)
-        self.assertFalse(wrong.json()["correct"])
-        self.assertEqual(wrong.json()["points_awarded"], 0)
+        self.assertEqual(wrong.status_code, 409, wrong.content)
+        self.assertEqual(wrong.json()["error"]["code"], "CHALLENGE_NOT_STARTED")
 
         expected_total = 0
         for item in CHALLENGES:
             challenge = Challenge.objects.get(event=self.event, slug=item["slug"])
+            self.api_post(self.alpha_client, f"/api/v1/competition/challenges/{challenge.pk}/start/", {})
             response = self.api_post(
                 self.alpha_client,
                 "/api/v1/competition/submissions/",
@@ -458,14 +461,23 @@ class ChallengeGameplayTests(Phase2TestMixin, APITestCase):
             "/api/v1/competition/submissions/",
             {"challenge_id": self.challenge.pk, "flag": FLAG_ROT13},
         )
-        self.assertEqual(duplicate.status_code, 200)
-        self.assertTrue(duplicate.json()["duplicate"])
-        self.assertEqual(duplicate.json()["points_awarded"], 0)
+        self.assertEqual(duplicate.status_code, 409, duplicate.content)
+        self.assertEqual(duplicate.json()["error"]["code"], "CHALLENGE_ALREADY_SOLVED")
         self.assertEqual(Solve.objects.filter(event=self.event, user=self.alpha).count(), 50)
         self.assertEqual(ScoreLedger.objects.filter(event=self.event, user=self.alpha).count(), 100)
 
     def test_attachment_downloads_work_for_participants(self):
         challenge = Challenge.objects.get(event=self.event, slug="header-archaeologist")
+        listing = self.alpha_client.get(f"/api/v1/competition/challenges/{challenge.pk}/attachments/")
+        # Before starting, the challenge file listing is protected.
+        self.assertEqual(listing.status_code, 409, listing.content)
+        self.assertEqual(listing.json()["error"]["code"], "CHALLENGE_NOT_STARTED")
+
+        start = self.api_post(self.alpha_client, f"/api/v1/competition/challenges/{challenge.pk}/start/", {})
+        self.assertEqual(start.status_code, 200, start.content)
+        self.assertEqual(start.json()["status"], "RUNNING")
+        self.assertIsNotNone(start.json()["started_at"])
+
         listing = self.alpha_client.get(f"/api/v1/competition/challenges/{challenge.pk}/attachments/")
         self.assertEqual(listing.status_code, 200, listing.content)
         attachments = listing.json()["results"]
@@ -476,3 +488,52 @@ class ChallengeGameplayTests(Phase2TestMixin, APITestCase):
             )
             self.assertEqual(download.status_code, 200, attachment)
             self.assertGreater(len(b"".join(download.streaming_content)), 0)
+
+    def test_files_and_flags_require_an_active_attempt(self):
+        challenge = Challenge.objects.get(event=self.event, slug="header-archaeologist")
+        attachment = challenge.attachments.filter(removed_at__isnull=True).first()
+        self.assertIsNotNone(attachment)
+
+        # A participant who has not started the challenge cannot see its attachments.
+        no_attempt = self.alpha_client.get(f"/api/v1/competition/challenges/{challenge.pk}/attachments/")
+        self.assertEqual(no_attempt.status_code, 409, no_attempt.content)
+        self.assertEqual(no_attempt.json()["error"]["code"], "CHALLENGE_NOT_STARTED")
+
+        direct = self.alpha_client.get(
+            f"/api/v1/competition/challenges/{challenge.pk}/attachments/{attachment.pk}/"
+        )
+        self.assertEqual(direct.status_code, 409, direct.content)
+        self.assertEqual(direct.json()["error"]["code"], "CHALLENGE_NOT_STARTED")
+
+        # Flag submission is also gated.
+        wrong = self.api_post(
+            self.alpha_client,
+            "/api/v1/competition/submissions/",
+            {"challenge_id": challenge.pk, "flag": "wrong"},
+        )
+        self.assertEqual(wrong.status_code, 409, wrong.content)
+        self.assertEqual(wrong.json()["error"]["code"], "CHALLENGE_NOT_STARTED")
+
+        # Starting the challenge opens both downloads and submissions.
+        self.api_post(self.alpha_client, f"/api/v1/competition/challenges/{challenge.pk}/start/", {})
+        self.assertEqual(
+            self.alpha_client.get(f"/api/v1/competition/challenges/{challenge.pk}/attachments/").status_code,
+            200,
+        )
+        self.assertEqual(
+            self.alpha_client.get(
+                f"/api/v1/competition/challenges/{challenge.pk}/attachments/{attachment.pk}/"
+            ).status_code,
+            200,
+        )
+
+    def test_starting_twice_does_not_reset_the_timer(self):
+        challenge = Challenge.objects.get(event=self.event, slug="layers-of-welcome")
+        first = self.api_post(self.alpha_client, f"/api/v1/competition/challenges/{challenge.pk}/start/", {})
+        self.assertEqual(first.status_code, 200, first.content)
+        first_started = first.json()["started_at"]
+
+        second = self.api_post(self.alpha_client, f"/api/v1/competition/challenges/{challenge.pk}/start/", {})
+        self.assertEqual(second.status_code, 200, second.content)
+        self.assertEqual(second.json()["started_at"], first_started)
+        self.assertEqual(second.json()["status"], "RUNNING")

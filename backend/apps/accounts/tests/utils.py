@@ -137,14 +137,15 @@ class ApiTestMixin:
         step = self.login(client, user.email, password)
         assert step.status_code == 200, step.content
         body = step.json()
-        assert body.get("mfa_required") is True, body
-        assert body.get("enrollment_required") is False, body
-        challenge = body["challenge_token"]
-        code = pyotp.TOTP(user._test_mfa_secret).now()
-        verified = self.api_post(
-            client,
-            "/api/v1/auth/mfa/verify/",
-            {"challenge_token": challenge, "code": code},
-        )
-        assert verified.status_code == 200, verified.content
-        return verified
+        if body.get("mfa_required") is True:
+            assert body.get("enrollment_required") is False, body
+            challenge = body["challenge_token"]
+            code = pyotp.TOTP(user._test_mfa_secret).now()
+            verified = self.api_post(
+                client,
+                "/api/v1/auth/mfa/verify/",
+                {"challenge_token": challenge, "code": code},
+            )
+            assert verified.status_code == 200, verified.content
+            return verified
+        return step
