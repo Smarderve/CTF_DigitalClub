@@ -2,6 +2,7 @@ from django.conf import settings
 from django.http import HttpResponse
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 
 from apps.certificates import services
 from apps.certificates.models import Certificate
@@ -61,6 +62,8 @@ class MyCertificatePdfView(SecureAPIView):
 class SampleCertificatePdfView(SecureAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "certificate_sample"
 
     def get(self, request, certificate_type: str):
         position = None
@@ -85,6 +88,8 @@ class SampleCertificatePdfView(SecureAPIView):
 class PublicCertificateVerificationView(SecureAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "public_certificate_verify"
 
     def get(self, request, reference: str):
         return Response(services.public_verification_payload(reference))

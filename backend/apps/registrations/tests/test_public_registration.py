@@ -219,7 +219,11 @@ class PublicRegistrationTests(Phase2TestMixin, APITestCase):
         self.assertEqual(created.status_code, 201, created.content)
         self.assertIn("session", created.json())
         self.assertEqual(created.json()["session"]["user"]["username"], "shadow")
+        self.assertEqual(created.json()["application"]["status"], "UNDER_REVIEW")
+        self.assertIn("review", created.json()["message"].lower())
         registration = Registration.objects.get()
+        self.assertIsNone(registration.user.email_verified_at)
+        self.assertEqual(registration.status, "UNDER_REVIEW")
 
         client = APIClient()
         login_response = self.login(client, "shadow", "abcdfghi")
@@ -229,19 +233,18 @@ class PublicRegistrationTests(Phase2TestMixin, APITestCase):
         dashboard = client.get("/api/v1/dashboard/")
         self.assertEqual(dashboard.status_code, 200, dashboard.content)
         body = dashboard.json()
-        self.assertTrue(body["approved"])
+        self.assertFalse(body["approved"])
         self.assertEqual(body["event"]["slug"], "kiut-cyber-competition")
-        self.assertEqual(body["competition_status"], "UPCOMING")
-        self.assertTrue(body["challenges"]["available"])
-        self.assertEqual(client.get("/api/v1/competition/challenges/").status_code, 200)
-        self.assertEqual(
-            self.api_post(client, "/api/v1/competition/submissions/", {"flag": "x"}).status_code, 400
-        )
+        self.assertFalse(body["challenges"]["available"])
+        self.assertEqual(client.get("/api/v1/competition/challenges/").status_code, 403)
 
+        self.approve(registration)
         registration.refresh_from_db()
         registration.user.refresh_from_db()
         self.assertEqual(registration.status, "APPROVED")
         self.assertEqual(registration.user.account_status, User.AccountStatus.ACTIVE)
+        self.event.state = self.event.State.ACTIVE
+        self.event.save(update_fields=["state"])
 
         dashboard = client.get("/api/v1/dashboard/").json()
         self.assertTrue(dashboard["approved"])
@@ -249,7 +252,17 @@ class PublicRegistrationTests(Phase2TestMixin, APITestCase):
         challenges = client.get("/api/v1/competition/challenges/")
         self.assertEqual(challenges.status_code, 200, challenges.content)
         self.assertTrue(challenges.json()["available"])
-        self.assertEqual(challenges.json()["message"], "Challenges are now available.")
+
+    @override_settings(DEVELOPMENT_MODE=True)
+    def test_development_mode_keeps_immediate_local_access(self):
+        created = self.register_public()
+        self.assertEqual(created.status_code, 201, created.content)
+        self.assertEqual(created.json()["application"]["status"], "APPROVED")
+        registration = Registration.objects.get()
+        self.assertEqual(registration.status, "APPROVED")
+        self.assertIsNotNone(registration.user.email_verified_at)
+        self.assertTrue(self.client.get("/api/v1/dashboard/").json()["approved"])
+        self.assertEqual(self.client.get("/api/v1/competition/challenges/").status_code, 200)
 
 
 class ConcurrentPublicRegistrationTests(Phase2TestMixin, TransactionTestCase):

@@ -158,7 +158,7 @@ def _reserve_registration_rows(
         raise _validation_error({"password": list(exc.messages)})
 
     allocation = registration_services._ensure_allocation(event, university)
-    dev_mode = True
+    dev_mode = development_mode()
     try:
         with transaction.atomic():
             registration_services._increment_capacity(event, allocation, audience)
@@ -173,7 +173,7 @@ def _reserve_registration_rows(
                 gender=gender,
                 account_category=audience,
                 account_status=User.AccountStatus.ACTIVE,
-                email_verified_at=now,
+                email_verified_at=now if dev_mode else None,
                 university=university,
                 registration_number="",
                 registration_number_normalized="",
@@ -188,18 +188,13 @@ def _reserve_registration_rows(
                 user=user,
                 university=university,
                 audience=audience,
-                status=RegistrationStatus.APPROVED,
+                status=RegistrationStatus.SLOT_RESERVED,
                 registration_number="",
                 registration_number_normalized="",
                 submitted_at=now,
                 reservation_created_at=now,
                 review_deadline_at=deadline,
                 original_review_deadline_at=deadline,
-                verification_status=Registration.VerificationStatus.VERIFIED,
-                verified_at=now,
-                decision=Registration.Decision.APPROVED,
-                decided_at=now,
-                decision_reason="Automatically approved on registration.",
             )
             registration_services._record_transition(
                 registration,
@@ -208,13 +203,41 @@ def _reserve_registration_rows(
                 user,
                 "Application submitted and slot reserved",
             )
-            registration_services._record_transition(
-                registration,
-                RegistrationStatus.SLOT_RESERVED,
-                RegistrationStatus.APPROVED,
-                user,
-                "Automatically approved on registration",
-            )
+            if dev_mode:
+                registration.status = RegistrationStatus.APPROVED
+                registration.verification_status = Registration.VerificationStatus.VERIFIED
+                registration.verified_at = now
+                registration.decision = Registration.Decision.APPROVED
+                registration.decided_at = now
+                registration.decision_reason = "Automatically approved in development mode."
+                registration.save(
+                    update_fields=[
+                        "status",
+                        "verification_status",
+                        "verified_at",
+                        "decision",
+                        "decided_at",
+                        "decision_reason",
+                        "updated_at",
+                    ]
+                )
+                registration_services._record_transition(
+                    registration,
+                    RegistrationStatus.SLOT_RESERVED,
+                    RegistrationStatus.APPROVED,
+                    user,
+                    "Automatically approved in development mode",
+                )
+            else:
+                registration.status = RegistrationStatus.UNDER_REVIEW
+                registration.save(update_fields=["status", "updated_at"])
+                registration_services._record_transition(
+                    registration,
+                    RegistrationStatus.SLOT_RESERVED,
+                    RegistrationStatus.UNDER_REVIEW,
+                    user,
+                    "Queued for review",
+                )
             audit.record(
                 actor=user,
                 action_code="auth.register",
@@ -244,18 +267,31 @@ def _reserve_registration_rows(
                     "username": username,
                 },
             )
-            review_message = (
-                f"Your {'Competitor' if audience == Registration.Audience.COMPETITOR else 'Attendee'} "
-                f"registration for {event.name} is approved. You now have immediate access."
-            )
-            notifications.notify(
-                user=user,
-                event=event,
-                kind=Notification.Kind.APPLICATION_RECEIVED,
-                title="Registration approved",
-                message=review_message,
-                data={"registration_id": registration.pk, "event_slug": event.slug},
-            )
+            role_label = "Competitor" if audience == Registration.Audience.COMPETITOR else "Attendee"
+            if dev_mode:
+                notifications.notify(
+                    user=user,
+                    event=event,
+                    kind=Notification.Kind.APPLICATION_RECEIVED,
+                    title="Registration approved",
+                    message=(
+                        f"Your {role_label} registration for {event.name} is approved "
+                        "for development testing. You now have immediate access."
+                    ),
+                    data={"registration_id": registration.pk, "event_slug": event.slug},
+                )
+            else:
+                notifications.notify(
+                    user=user,
+                    event=event,
+                    kind=Notification.Kind.APPLICATION_RECEIVED,
+                    title="Application received",
+                    message=(
+                        f"Your {role_label.lower()} registration for {event.name} was received. "
+                        f"It will be reviewed within {registration_services.REVIEW_WINDOW_HOURS} hours."
+                    ),
+                    data={"registration_id": registration.pk, "event_slug": event.slug},
+                )
             notifications.notify(
                 user=user,
                 event=event,

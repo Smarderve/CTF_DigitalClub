@@ -2,6 +2,7 @@ from django.http import FileResponse
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.throttling import ScopedRateThrottle
 
 from apps.accounts.models import User
 from apps.accounts.roles import PermissionCode
@@ -109,6 +110,8 @@ class RegistrationCancelView(SecureAPIView):
 class RegistrationOptionsView(SecureAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "public_metadata"
 
     def get(self, request, slug: str):
         event = Event.objects.filter(slug=slug).first()
@@ -120,6 +123,8 @@ class RegistrationOptionsView(SecureAPIView):
 class ConfiguredRegistrationOptionsView(SecureAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "public_metadata"
 
     def get(self, request):
         return Response(services.configured_registration_options())
@@ -156,6 +161,8 @@ class CompetitionWorkspaceView(SecureAPIView):
 class PublicCompetitionView(SecureAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "public_metadata"
 
     def get(self, request):
         return Response(participant.public_competition_payload(request.query_params.get("event")))
@@ -247,12 +254,26 @@ class AdminRegistrationDocumentView(SecureAPIView):
             file_handle = registration.college_id_document.open("rb")
         except OSError:
             raise ApiError("NOT_FOUND", "The uploaded document is no longer available.", 404)
-        return FileResponse(
+        from apps.audit import services as audit
+
+        audit.record(
+            actor=request.user,
+            action_code="registration.document_downloaded",
+            target_type="registration",
+            target_id=registration.pk,
+            event_id=registration.event_id,
+            request=request,
+            after={"document": "college_id"},
+        )
+        response = FileResponse(
             file_handle,
             as_attachment=True,
             filename=registration.college_id_original_name or "college-id",
             content_type=registration.college_id_content_type or "application/octet-stream",
         )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
 
 
 class AdminRegistrationListView(SecureAPIView):

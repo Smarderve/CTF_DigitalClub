@@ -8,6 +8,7 @@ from rest_framework import status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 
 from apps.accounts import services, usernames
 from apps.accounts.models import User
@@ -58,6 +59,8 @@ class RegisterView(SecureAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "registration"
 
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
@@ -113,6 +116,8 @@ class RegisterView(SecureAPIView):
 class UsernameAvailabilityView(SecureAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "username_availability"
 
     def get(self, request):
         raw = request.query_params.get("username", "")
@@ -224,6 +229,8 @@ class AvatarView(SecureAPIView):
 
 class ParticipantSearchView(SecureAPIView):
     permission_classes = [IsAuthenticated, SessionAccount]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "participant_search"
 
     def get(self, request):
         results = services.search_participants(request.query_params.get("q", ""))
@@ -232,6 +239,8 @@ class ParticipantSearchView(SecureAPIView):
 
 class PublicParticipantProfileView(SecureAPIView):
     permission_classes = [IsAuthenticated, SessionAccount]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "participant_search"
 
     def get(self, request, username: str):
         return Response(services.public_participant_profile(username))
@@ -243,7 +252,7 @@ class LogoutView(SecureAPIView):
     def post(self, request):
         services.logout_user(request)
         response = Response(status=status.HTTP_204_NO_CONTENT)
-        response.delete_cookie(settings.SESSION_COOKIE_NAME)
+        response.delete_cookie(settings.SESSION_COOKIE_NAME, path="/")
         return response
 
 

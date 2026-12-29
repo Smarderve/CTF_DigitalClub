@@ -100,14 +100,13 @@ def api_exception_handler(exc, context):
         )
 
     if isinstance(exc, exceptions.Throttled):
-        headers["Retry-After"] = str(exc.wait or 60)
         response = error_response(
             "RATE_LIMITED",
             "Too many requests. Try again later.",
             status.HTTP_429_TOO_MANY_REQUESTS,
             request,
         )
-        response.headers.update(headers)
+        response.headers["Retry-After"] = str(exc.wait or 60)
         return response
 
     # Let DRF handle anything else it knows; unknown server errors become 500.

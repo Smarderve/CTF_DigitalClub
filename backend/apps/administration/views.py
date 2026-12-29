@@ -1,6 +1,7 @@
 from django.http import HttpResponse
 from rest_framework import status
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 
 from apps.accounts import services
 from apps.accounts.models import User
@@ -166,6 +167,8 @@ class AdminCertificatePreviewView(SecureAPIView):
         pdf = admin_services.preview_admin_certificate(request.user, request.data)
         response = HttpResponse(pdf, content_type="application/pdf")
         response["Content-Disposition"] = 'inline; filename="certificate-preview.pdf"'
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
         return response
 
 
@@ -186,14 +189,20 @@ class AdminReportsView(SecureAPIView):
 
 class AdminReportExportView(SecureAPIView):
     permission_classes = [RequiresAnyAdminAccess]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "report_export"
 
     def get(self, request):
         report_type = request.query_params.get("type") or request.query_params.get("report")
         fmt = request.query_params.get("format", "csv")
-        content, content_type, filename = admin_services.export_report(request.user, report_type, fmt, request.query_params)
+        content, content_type, filename = admin_services.export_report(
+            request.user, report_type, fmt, request.query_params, request=request
+        )
         response = HttpResponse(content, content_type=content_type)
         disposition = "attachment"
         response["Content-Disposition"] = f'{disposition}; filename="{filename}"'
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
         return response
 
 

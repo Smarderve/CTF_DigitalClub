@@ -228,7 +228,7 @@ def certificate_payload(certificate: Certificate) -> dict:
 
 def _new_reference(event: Event) -> str:
     prefix = "".join(ch for ch in event.slug.upper() if ch.isalnum())[:12] or "KIUTCTF"
-    return f"{prefix}-{secrets.token_hex(4).upper()}"
+    return f"{prefix}-{secrets.token_hex(8).upper()}"
 
 
 def _certificate_content(spec: dict, event_name: str) -> tuple[str, str, str, int | None]:

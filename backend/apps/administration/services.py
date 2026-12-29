@@ -1205,7 +1205,7 @@ def _pdf_bytes(title: str, headers: list[str], rows: list[list]) -> bytes:
     return buffer.getvalue()
 
 
-def export_report(actor, report_type: str, fmt: str, params) -> tuple[bytes, str, str]:
+def export_report(actor, report_type: str, fmt: str, params, *, request=None) -> tuple[bytes, str, str]:
     report_type = (report_type or "").lower()
     fmt = (fmt or "csv").lower()
     definition = REPORT_DEFINITIONS.get(report_type)
@@ -1216,6 +1216,14 @@ def export_report(actor, report_type: str, fmt: str, params) -> tuple[bytes, str
     if fmt not in ("csv", "pdf"):
         raise ApiError("VALIDATION_ERROR", "Unsupported export format.", 400)
     headers, rows = _report_rows(actor, report_type, params)
+    audit.record(
+        actor=actor,
+        action_code="admin.report_exported",
+        target_type="report",
+        target_id=report_type,
+        request=request,
+        after={"report_type": report_type, "format": fmt, "row_count": len(rows)},
+    )
     if fmt == "csv":
         return _csv_bytes(headers, rows), "text/csv; charset=utf-8", f"kiut-{report_type}-{timezone.now().strftime('%Y%m%d')}.csv"
     return _pdf_bytes(definition["label"], headers, rows), "application/pdf", f"kiut-{report_type}-{timezone.now().strftime('%Y%m%d')}.pdf"

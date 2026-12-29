@@ -31,3 +31,11 @@ LOGIN_FAILURE_WINDOW_SECONDS = 900
 LOGIN_LOCKOUT_SECONDS = 900
 SESSION_IDLE_TIMEOUT_SECONDS = 12 * 60 * 60
 SESSION_COOKIE_AGE = 12 * 60 * 60
+# Keep shared cache state from blocking unrelated tests. Throttle regression
+# tests override these rates and clear the cache explicitly.
+REST_FRAMEWORK = {
+    **REST_FRAMEWORK,  # noqa: F405
+    "DEFAULT_THROTTLE_RATES": {
+        scope: "10000/minute" for scope in REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]  # noqa: F405
+    },
+}

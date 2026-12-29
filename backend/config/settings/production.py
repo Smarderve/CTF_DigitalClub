@@ -111,11 +111,21 @@ if any("*" in origin for origin in CSRF_TRUSTED_ORIGINS):
 if any(not origin.startswith("https://") for origin in CSRF_TRUSTED_ORIGINS):
     raise ValueError("DJANGO_CSRF_TRUSTED_ORIGINS entries must use https:// in production.")
 
-if not CERTIFICATE_PUBLIC_BASE_URL or CERTIFICATE_PUBLIC_BASE_URL.startswith("http://127.0.0.1"):  # noqa: F405
+TRUST_X_FORWARDED_FOR = env_bool("DJANGO_TRUST_X_FORWARDED_FOR", True)  # noqa: F405
+
+_local_certificate_hosts = (
+    "http://127.0.0.1",
+    "http://localhost",
+    "http://[::1]",
+    "http://0.0.0.0",
+)
+if not CERTIFICATE_PUBLIC_BASE_URL or CERTIFICATE_PUBLIC_BASE_URL.startswith(_local_certificate_hosts):  # noqa: F405
     if CSRF_TRUSTED_ORIGINS:
         CERTIFICATE_PUBLIC_BASE_URL = CSRF_TRUSTED_ORIGINS[0].rstrip("/")
     elif os.environ.get("VERCEL_PROJECT_PRODUCTION_URL", "").strip():
         CERTIFICATE_PUBLIC_BASE_URL = f"https://{os.environ['VERCEL_PROJECT_PRODUCTION_URL'].strip()}"
+if not CERTIFICATE_PUBLIC_BASE_URL.startswith("https://"):
+    raise ValueError("CERTIFICATE_PUBLIC_BASE_URL must use https:// in production.")
 
 if MFA_ENCRYPTION_KEY:  # noqa: F405
     try:

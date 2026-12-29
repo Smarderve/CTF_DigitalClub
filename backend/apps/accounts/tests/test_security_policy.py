@@ -119,6 +119,19 @@ class SettingsFailClosedTests(SimpleTestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_error, result.stderr)
 
+    def test_production_requires_https_certificate_public_base_url(self):
+        rejected = self.run_settings_import(
+            "config.settings.production",
+            CERTIFICATE_PUBLIC_BASE_URL="http://app.example.com",
+        )
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertIn("CERTIFICATE_PUBLIC_BASE_URL must use https:// in production", rejected.stderr)
+        fallback = self.run_settings_import(
+            "config.settings.production",
+            CERTIFICATE_PUBLIC_BASE_URL="http://127.0.0.1:5173",
+        )
+        self.assertEqual(fallback.returncode, 0, fallback.stderr)
+
     def test_development_settings_require_explicit_debug_and_allow_local_policy(self):
         result = self.run_settings_import("config.settings.development", DJANGO_DEBUG="true")
         self.assertEqual(result.returncode, 0, result.stderr)

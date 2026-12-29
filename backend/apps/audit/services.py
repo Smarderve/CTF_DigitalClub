@@ -16,7 +16,11 @@ FORBIDDEN_KEYS = {
     "session_key",
     "csrf",
     "csrftoken",
+    "cookie",
+    "authorization",
     "token",
+    "access_token",
+    "refresh_token",
     "token_hash",
     "ticket_token",
     "raw_token",
@@ -24,8 +28,12 @@ FORBIDDEN_KEYS = {
     "flag_hash",
     "raw_flag",
     "secret",
+    "secret_key",
+    "private_key",
+    "api_key",
     "mfa_secret",
     "mfa_secret_encrypted",
+    "recovery_code",
     "recovery_codes",
     "model_dump",
 }
@@ -52,20 +60,33 @@ def hash_identifier(value: str) -> str:
 def client_ip(request) -> str:
     if request is None:
         return ""
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    if getattr(settings, "TRUST_X_FORWARDED_FOR", False):
+        forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+        if forwarded:
+            # The closest trusted proxy appends its client address at the right.
+            # Ignore malformed entries and any client-supplied entries to the left.
+            for candidate in reversed(forwarded.split(",")):
+                candidate = candidate.strip()
+                if not candidate:
+                    continue
+                try:
+                    ipaddress.ip_address(candidate)
+                except ValueError:
+                    continue
+                return candidate
     return request.META.get("REMOTE_ADDR", "")
 
 
 def _scrub(data):
-    if not isinstance(data, dict):
-        return data
-    return {
-        key: value
-        for key, value in data.items()
-        if key.lower() not in FORBIDDEN_KEYS
-    }
+    if isinstance(data, dict):
+        return {
+            key: _scrub(value)
+            for key, value in data.items()
+            if str(key).lower() not in FORBIDDEN_KEYS
+        }
+    if isinstance(data, (list, tuple)):
+        return [_scrub(item) for item in data]
+    return data
 
 
 def record(

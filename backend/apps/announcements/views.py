@@ -106,7 +106,7 @@ class AdminAnnouncementPreviewView(SecureAPIView):
 
 
 class AdminAnnouncementRecipientsView(SecureAPIView):
-    permission_classes = [RequiresAnyAdminAccess]
+    permission_classes = [require_permission(PermissionCode.ANNOUNCEMENT_PUBLISH)]
 
     def get(self, request):
         event_id = request.query_params.get("event_id") or request.query_params.get("event")

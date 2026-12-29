@@ -508,8 +508,6 @@ export const api = {
     request<{ results: ChallengeCategoryItem[] }>(
       "/competition/challenge-categories/" + (eventSlug ? `?event=${encodeURIComponent(eventSlug)}` : ""),
     ),
-  getChallengeTimer: (id: number) =>
-    request<ChallengeTimerState>(`/competition/challenges/${id}/timer/`),
   challengeTimerAction: (id: number, action: "start" | "pause" | "resume" | "reset") =>
     request<ChallengeTimerState>(`/competition/challenges/${id}/timer/`, {
       method: "POST",

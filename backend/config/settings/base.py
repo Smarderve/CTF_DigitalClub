@@ -70,6 +70,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "apps.accounts.middleware.RequestIdMiddleware",
     "apps.accounts.middleware.SessionIdleTimeoutMiddleware",
+    "apps.accounts.middleware.SecurityHeadersMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -194,6 +195,17 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "DEFAULT_THROTTLE_RATES": {
+        "registration": f"{env_int('REGISTRATION_RATE_LIMIT_PER_MINUTE', 30)}/minute",
+        "username_availability": f"{env_int('USERNAME_AVAILABILITY_RATE_LIMIT_PER_MINUTE', 120)}/minute",
+        "participant_search": f"{env_int('PARTICIPANT_SEARCH_RATE_LIMIT_PER_MINUTE', 120)}/minute",
+        "public_metadata": f"{env_int('PUBLIC_METADATA_RATE_LIMIT_PER_MINUTE', 120)}/minute",
+        "public_certificate_verify": f"{env_int('CERTIFICATE_VERIFY_RATE_LIMIT_PER_MINUTE', 60)}/minute",
+        "certificate_sample": f"{env_int('CERTIFICATE_SAMPLE_RATE_LIMIT_PER_MINUTE', 30)}/minute",
+        "ticket_lookup": f"{env_int('TICKET_LOOKUP_RATE_LIMIT_PER_MINUTE', 120)}/minute",
+        "ticket_checkin": f"{env_int('TICKET_CHECKIN_RATE_LIMIT_PER_MINUTE', 300)}/minute",
+        "report_export": f"{env_int('REPORT_EXPORT_RATE_LIMIT_PER_MINUTE', 30)}/minute",
+    },
     "EXCEPTION_HANDLER": "common.exceptions.api_exception_handler",
     "UNAUTHENTICATED_USER": "django.contrib.auth.models.AnonymousUser",
 }
@@ -210,6 +222,8 @@ CONSENT_VERSION = os.environ.get("CONSENT_VERSION", "2026-12")
 LOGIN_MAX_FAILURES = env_int("DJANGO_LOGIN_MAX_FAILURES", 5)
 LOGIN_FAILURE_WINDOW_SECONDS = env_int("DJANGO_LOGIN_FAILURE_WINDOW_SECONDS", 15 * 60)
 LOGIN_LOCKOUT_SECONDS = env_int("DJANGO_LOGIN_LOCKOUT_SECONDS", 15 * 60)
+# Only trust X-Forwarded-For when the application runs behind a trusted proxy.
+TRUST_X_FORWARDED_FOR = env_bool("DJANGO_TRUST_X_FORWARDED_FOR", False)
 MFA_ISSUER = os.environ.get("MFA_ISSUER", "KIUT Cyber CTF")
 MFA_ENCRYPTION_KEY = os.environ.get("MFA_ENCRYPTION_KEY", "")
 SUBMISSION_RATE_LIMIT_PER_MINUTE = env_int("SUBMISSION_RATE_LIMIT_PER_MINUTE", 30)

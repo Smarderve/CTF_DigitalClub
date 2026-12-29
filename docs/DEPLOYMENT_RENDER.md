@@ -68,8 +68,13 @@ Set these values in the Render dashboard when the Blueprint prompts for them:
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | Yes | The Vercel frontend origin, for example `https://ctf-digital-club.vercel.app`. Include the scheme. Do not use `*`. |
 | `DJANGO_CORS_ALLOWED_ORIGINS` | Optional | Only needed if the browser calls Render directly instead of through the Vercel rewrite. Do not use `*`. |
 | `MFA_ENCRYPTION_KEY` | Optional | A valid Fernet key. If empty, the application derives a key from `DJANGO_SECRET_KEY`. Changing `DJANGO_SECRET_KEY` later invalidates MFA secrets encrypted with the derived key. |
+| `CERTIFICATE_PUBLIC_BASE_URL` | Recommended | Public HTTPS frontend origin encoded in certificate verification links, for example `https://ctf-digital-club.vercel.app`. If unset or set to a local/loopback URL, production falls back to the first HTTPS `DJANGO_CSRF_TRUSTED_ORIGINS` entry. A non-HTTPS value makes production startup fail. |
+| `DJANGO_TRUST_X_FORWARDED_FOR` | Optional | Production defaults to `true` because Render and Vercel terminate the connection. Set to `false` only if the backend is exposed without a trusted reverse proxy. When enabled, only the rightmost valid `X-Forwarded-For` address is trusted for client-IP audit and login throttling. |
+| `*_RATE_LIMIT_PER_MINUTE` | Optional | Override the default per-minute API throttles for registration, username checks, participant search, public metadata, certificate verification/sample PDFs, ticket lookup/check-in and report export. See `backend/.env.example`. |
 
 No email or SMTP settings are required. Registration and review notifications are stored in the application database and shown in the frontend. No additional production variables are needed for the current registration flow.
+
+Production (`KIUT_DEVELOPMENT_MODE=false`) keeps new public registrations in `UNDER_REVIEW` with `email_verified_at` empty until an authorised administrator approves them. Development mode is the only path that auto-approves registrations and clears local approval gates.
 
 Production settings fail closed when:
 
@@ -81,7 +86,11 @@ Production settings fail closed when:
 - `DJANGO_ALLOWED_HOSTS` is empty and no Render/Vercel host variable is available.
 - `DJANGO_CSRF_TRUSTED_ORIGINS` is empty and no Vercel host variable is available.
 - Any allowed host, CSRF origin or CORS origin contains `*`.
+- `KIUT_DEVELOPMENT_MODE` is `true`.
 - A configured `MFA_ENCRYPTION_KEY` is not a valid Fernet key.
+- `CERTIFICATE_PUBLIC_BASE_URL` is not an `https://` URL after local-value fallback.
+
+API responses set `Content-Security-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `X-Content-Type-Options` and `Cache-Control: no-store`. The Vercel configuration applies the frontend CSP and related browser headers; if Vercel headers are changed, keep `connect-src 'self'` for the `/api` rewrite and avoid enabling `unsafe-eval`.
 
 Do not commit secret values or a real `DATABASE_URL`.
 

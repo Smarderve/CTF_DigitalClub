@@ -2,6 +2,7 @@ from django.http import HttpResponse
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.throttling import ScopedRateThrottle
 
 from apps.accounts.roles import PermissionCode
 from apps.tickets import admin_services, services
@@ -64,6 +65,8 @@ class MyTicketQrView(SecureAPIView):
         content = services.qr_png_bytes(services._token_for(ticket))
         response = HttpResponse(content, content_type="image/png")
         response["Content-Disposition"] = f'attachment; filename="ticket-{services.ticket_reference(ticket)}-qr.png"'
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
         return response
 
 
@@ -168,6 +171,8 @@ class AdminCheckInReverseView(SecureAPIView):
 
 class CheckInView(SecureAPIView):
     permission_classes = [require_permission(PermissionCode.CHECKIN_PERFORM)]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ticket_checkin"
 
     def post(self, request):
         result = services.check_in_ticket(
@@ -184,6 +189,8 @@ class CheckInView(SecureAPIView):
 
 class CheckInLookupView(SecureAPIView):
     permission_classes = [require_permission(PermissionCode.CHECKIN_PERFORM)]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ticket_lookup"
 
     def get(self, request):
         results = services.lookup_tickets(request.user, request.query_params.get("query", ""))

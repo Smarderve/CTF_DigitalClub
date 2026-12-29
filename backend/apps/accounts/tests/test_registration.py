@@ -36,7 +36,7 @@ class RegistrationTests(ApiTestMixin, APITestCase):
         self.assertEqual(data["phone_number"], "+255700000000")
         self.assertEqual(data["account_category"], "COMPETITOR")
         self.assertEqual(data["account_status"], "ACTIVE")
-        self.assertEqual(data["application"]["status"], "APPROVED")
+        self.assertEqual(data["application"]["status"], "UNDER_REVIEW")
         self.assertEqual(data["application"]["audience"], "COMPETITOR")
         self.assertEqual(data["application"]["event"]["slug"], "kiut-cyber-competition")
         self.assertEqual(data["session"]["user"]["email"], "amina@example.ac.tz")
@@ -57,7 +57,8 @@ class RegistrationTests(ApiTestMixin, APITestCase):
         self.assertEqual(data["session"]["user"]["avatar_variant"]["id"], user.avatar_variant)
 
         registration = Registration.objects.get(user=user)
-        self.assertEqual(registration.status, "APPROVED")
+        self.assertEqual(registration.status, "UNDER_REVIEW")
+        self.assertIsNone(user.email_verified_at)
         self.assertEqual(registration.event_id, self.event.pk)
         self.assertEqual(registration.college_id_document.name, "")
         allocation = UniversityAllocation.objects.get(event=self.event, university=self.university)
@@ -68,6 +69,17 @@ class RegistrationTests(ApiTestMixin, APITestCase):
         dashboard = self.client.get("/api/v1/dashboard/")
         self.assertEqual(dashboard.status_code, 200, dashboard.content)
         self.assertEqual(dashboard.json()["username"], "shadow")
+        self.assertFalse(dashboard.json()["approved"])
+
+    @override_settings(DEVELOPMENT_MODE=True)
+    def test_development_mode_auto_approves_for_local_testing_only(self):
+        response = self.register(self.client)
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["application"]["status"], "APPROVED")
+        self.assertIn("development testing", response.json()["message"])
+        user = User.objects.get(email="amina@example.ac.tz")
+        self.assertIsNotNone(user.email_verified_at)
+        self.assertTrue(self.client.get("/api/v1/dashboard/").json()["approved"])
 
     def test_attendee_registration_reserves_guest_slot_without_document(self):
         response = self.register(

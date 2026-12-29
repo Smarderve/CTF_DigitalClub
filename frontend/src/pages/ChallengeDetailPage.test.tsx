@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   getChallenge: vi.fn(),
   getChallengeResults: vi.fn(),
   getChallengeTimer: vi.fn(),
+  startChallenge: vi.fn(),
   challengeTimerAction: vi.fn(),
   submitFlag: vi.fn(),
   unlockHint: vi.fn(),
@@ -110,7 +111,7 @@ describe("ChallengeDetailPage", () => {
       ],
     });
     mocks.getChallengeTimer.mockResolvedValue(notStartedTimer());
-    mocks.challengeTimerAction.mockResolvedValue(
+    mocks.startChallenge.mockResolvedValue(
       notStartedTimer({
         status: "RUNNING",
         running: true,
@@ -133,7 +134,7 @@ describe("ChallengeDetailPage", () => {
 
     const start = await screen.findByRole("button", { name: "Start timer" });
     fireEvent.click(start);
-    await waitFor(() => expect(mocks.challengeTimerAction).toHaveBeenCalledWith(7, "start"));
+    await waitFor(() => expect(mocks.startChallenge).toHaveBeenCalledWith(7));
     expect(await screen.findByRole("button", { name: "Pause" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Resume" })).not.toBeInTheDocument();
   });

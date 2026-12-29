@@ -93,7 +93,7 @@ export default function ChallengeDetailPage() {
   async function startChallenge(id: number) {
     setStarting(true);
     setStartError(null);
-    setActionError(null);
+    setActionError("");
     try {
       const started = await api.startChallenge(id);
       const refreshed = await api.getChallenge(id);

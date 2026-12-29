@@ -537,11 +537,16 @@ def verify_mfa_login(
     ok = False
     used_recovery = False
     if recovery_code:
-        ok, remaining = mfa_utils.consume_recovery_code(recovery_code, user.mfa_recovery_codes)
-        if ok:
-            used_recovery = True
-            user.mfa_recovery_codes = remaining
-            user.save(update_fields=["mfa_recovery_codes", "updated_at"])
+        with transaction.atomic():
+            locked_user = User.objects.select_for_update().get(pk=user.pk)
+            ok, remaining = mfa_utils.consume_recovery_code(
+                recovery_code, locked_user.mfa_recovery_codes
+            )
+            if ok:
+                used_recovery = True
+                locked_user.mfa_recovery_codes = remaining
+                locked_user.save(update_fields=["mfa_recovery_codes", "updated_at"])
+                user.mfa_recovery_codes = remaining
     else:
         secret = mfa_utils.decrypt_secret(user.mfa_secret_encrypted)
         ok = mfa_utils.verify_totp(secret, code or "")
@@ -715,6 +720,10 @@ def update_account_profile(user: User, data: dict, *, request=None) -> dict:
         if field in data:
             setattr(user, field, data[field])
             updatable.append(field)
+    if "email" in data and _normalize_email(data["email"]) != before["email"]:
+        # A changed email address must be verified again before it is treated as confirmed.
+        user.email_verified_at = None
+        updatable.append("email_verified_at")
     if "first_name" in data or "last_name" in data:
         first = data.get("first_name", user.first_name)
         last = data.get("last_name", user.last_name)

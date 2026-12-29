@@ -3,6 +3,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.throttling import ScopedRateThrottle
 
 from apps.accounts.roles import PermissionCode
 from apps.challenges import services
@@ -40,6 +41,8 @@ def _eligible(user, event=None):
 class PublicChallengeMetadataView(SecureAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "public_metadata"
 
     def get(self, request, slug: str):
         event = Event.objects.filter(slug=slug).first()
