@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import logging
 import threading
 from datetime import timedelta
 
@@ -16,6 +17,7 @@ from apps.challenges import services as challenge_services
 from apps.challenges import timers as timer_services
 from apps.challenges.models import Challenge
 from apps.events.models import Event
+from apps.notifications import live as live_notifications
 from apps.progression import services as progression
 from apps.registrations.models import RegistrationStatus
 from apps.scoring import services as scoring
@@ -30,6 +32,8 @@ from common.policy import (
     ensure_participant_access,
     registration_is_approved,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _eligible_registration(user, *, event=None, require_active_event=True):
@@ -297,6 +301,18 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
                     unique_key=f"first_blood:{locked.pk}",
                 )
             progress_result = progression.award_for_solve(solve, request=request)
+            try:
+                with transaction.atomic():
+                    live_notifications.announce_solve(
+                        solve=solve,
+                        challenge=locked,
+                        event=event,
+                        user=user,
+                        is_first_blood=is_first_blood,
+                        solve_count=locked.solve_count,
+                    )
+            except Exception:
+                logger.exception("Could not create live challenge announcement")
             audit.record(
                 actor=user,
                 action_code="submission.correct",

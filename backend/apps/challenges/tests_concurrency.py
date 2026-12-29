@@ -8,6 +8,7 @@ from django.test import TransactionTestCase
 from apps.accounts.models import User
 from apps.challenges.models import Challenge
 from apps.events.models import Event
+from apps.notifications.models import Notification
 from apps.registrations.models import Registration, RegistrationStatus
 from apps.registrations.tests.helpers import Phase2TestMixin
 from apps.scoring import services as scoring
@@ -90,3 +91,76 @@ class ConcurrentFlagSubmissionTests(Phase2TestMixin, TransactionTestCase):
         )
         self.challenge.refresh_from_db()
         self.assertEqual(self.challenge.solve_count, 1)
+
+    def test_two_simultaneous_solvers_get_one_first_blood_and_no_duplicate_announcements(self):
+        from apps.challenges.services import start_challenge_attempt as _start
+
+        self.allocate(self.event, self.kiut, competitor_limit=10, guest_limit=0)
+        rival = self.make_participant(
+            "rival@example.ac.tz",
+            category="COMPETITOR",
+            university=self.kiut,
+            registration_number="REG/RIVAL",
+        )
+        rival.username = "rival"
+        rival.save(update_fields=["username"])
+        Registration.objects.create(
+            event=self.event,
+            user=rival,
+            university=self.kiut,
+            audience="COMPETITOR",
+            status=RegistrationStatus.APPROVED,
+            registration_number="REG/RIVAL",
+            registration_number_normalized="REG/RIVAL",
+        )
+        _start(self.user, self.challenge)
+        _start(rival, self.challenge)
+
+        barrier = threading.Barrier(2)
+        outcomes: list[tuple[str, bool]] = []
+        lock = threading.Lock()
+
+        def attempt(user_id):
+            try:
+                barrier.wait(timeout=10)
+                user = User.objects.get(pk=user_id)
+                response = submission_services.submit_flag(
+                    user,
+                    challenge_id=self.challenge.pk,
+                    flag="flag{rot13_is_not_encryption}",
+                )
+                result = (response["result"], bool(response.get("first_blood")))
+            except Exception as exc:  # pragma: no cover - surfaced in assertion below
+                result = (f"ERROR:{type(exc).__name__}:{exc}", False)
+            finally:
+                connections.close_all()
+            with lock:
+                outcomes.append(result)
+
+        threads = [threading.Thread(target=attempt, args=(uid,)) for uid in (self.user.pk, rival.pk)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=30)
+            self.assertFalse(thread.is_alive(), "Concurrent submission thread did not finish.")
+
+        self.assertEqual([item[0] for item in outcomes], ["CORRECT", "CORRECT"], outcomes)
+        self.assertEqual(sum(1 for item in outcomes if item[1]), 1, outcomes)
+        self.assertEqual(Solve.objects.filter(challenge=self.challenge, is_first_blood=True).count(), 1)
+        live_rows = [
+            row
+            for row in Notification.objects.filter(
+                event=self.event, kind__in=["FIRST_BLOOD_ANNOUNCEMENT", "CHALLENGE_SOLVED"]
+            )
+            if (row.data or {}).get("live_activity")
+        ]
+        # Each solver receives one announcement about the other: First Blood for
+        # the loser, the normal solve for the winner.
+        self.assertEqual(sum(1 for row in live_rows if row.kind == "FIRST_BLOOD_ANNOUNCEMENT"), 1)
+        self.assertEqual(sum(1 for row in live_rows if row.kind == "CHALLENGE_SOLVED"), 1)
+        # The existing winner confirmation is created once and is not a live toast.
+        self.assertEqual(Notification.objects.filter(event=self.event, kind="FIRST_BLOOD").count(), 1)
+        self.assertEqual(
+            Notification.objects.filter(event=self.event, kind="SOLVE_MILESTONE").count(),
+            0,
+        )

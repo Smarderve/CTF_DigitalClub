@@ -1,7 +1,13 @@
+import json
+import time
+
+from django.conf import settings
+from django.db import close_old_connections
+from django.http import StreamingHttpResponse
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.notifications import services
+from apps.notifications import live, services
 from common.permissions import SessionAccount, SecureAPIView
 
 
@@ -70,6 +76,47 @@ class NotificationReadAllView(SecureAPIView):
     def post(self, request):
         updated = services.mark_all_read(user=request.user)
         return Response({"updated": updated, "unread_count": services.unread_count_for_user(request.user)})
+
+
+class NotificationStreamView(SecureAPIView):
+    """Server-Sent Events stream of new live challenge announcements.
+
+    Each connection starts from the user's latest notification id, so old
+    announcements are never replayed after a refresh or reconnect.
+    """
+
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request):
+        user_id = request.user.pk
+        baseline = live.latest_notification_id(user_id)
+
+        duration = float(getattr(settings, "NOTIFICATION_STREAM_DURATION_SECONDS", 50))
+        interval = float(getattr(settings, "NOTIFICATION_STREAM_POLL_SECONDS", 0.75))
+
+        def event_stream():
+            last_id = baseline
+            started = time.monotonic()
+            last_beat = started
+            try:
+                while time.monotonic() - started < duration:
+                    rows, last_id = live.live_notifications_after(user_id, last_id)
+                    for row in rows:
+                        payload = services.notification_payload(row)
+                        yield "event: live-announcement\ndata: " + json.dumps(payload, separators=(",", ":")) + "\n\n"
+                    now = time.monotonic()
+                    if now - last_beat >= 10:
+                        yield ": ping\n\n"
+                        last_beat = now
+                    if not rows and time.monotonic() - started < duration:
+                        time.sleep(interval)
+            finally:
+                close_old_connections()
+
+        response = StreamingHttpResponse(event_stream(), content_type="text/event-stream")
+        response["Cache-Control"] = "no-cache, no-transform"
+        response["X-Accel-Buffering"] = "no"
+        return response
 
 
 class NotificationSettingsView(SecureAPIView):

@@ -68,8 +68,12 @@ import type {
   UniversityStatistics,
 } from "./types";
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api/v1";
-const CSRF_COOKIE_NAME = "kiut_csrftoken";
+const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api/v1";
+const CSRF_COOKIE_NAME = "kiut_csrftoken";
+
+export function notificationStreamUrl(): string {
+  return `${API_BASE}/notifications/stream/`;
+}
 
 export interface ErrorEnvelope {
   error?: {

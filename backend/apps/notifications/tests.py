@@ -6,9 +6,13 @@ from rest_framework.test import APIClient, APITestCase
 from apps.accounts.models import PermissionGrant, User
 from apps.accounts.roles import RoleName
 from apps.announcements.models import Announcement
+from apps.challenges import services as challenge_services
 from apps.challenges.models import Challenge
+from apps.challenges.services import start_challenge_attempt
 from apps.events.models import Event
+from apps.notifications import live as live_notifications
 from apps.notifications.models import Notification, NotificationPreference
+from apps.submissions.services import submit_flag
 from apps.registrations.models import Registration, RegistrationStatus
 from apps.registrations.tests.helpers import Phase2TestMixin
 
@@ -419,3 +423,210 @@ class NotificationSystemTests(Phase2TestMixin, APITestCase):
         self.assertEqual(titles.count("Final Results Published"), 1)
         self.assertEqual(titles.count("Certificates Available"), 1)
         self.assertEqual(titles.count("Competition Ended"), 1)
+
+
+class LiveChallengeAnnouncementTests(Phase2TestMixin, APITestCase):
+    FLAG = "flag{live_announcement}"
+
+    def setUp(self):
+        self.university = self.make_university("KIUT", "Kampala International University in Tanzania")
+        now = timezone.now()
+        self.event = self.make_event(
+            state=Event.State.ACTIVE,
+            slug="live-announcement-event",
+            starts_at=now - timedelta(hours=1),
+            ends_at=now + timedelta(hours=5),
+        )
+        self.allocate(self.event, self.university, competitor_limit=25, guest_limit=0)
+        self.solvers = [self._make_competitor(index) for index in range(10)]
+        self.observer = self._make_competitor(10)
+        self.challenge = Challenge.objects.create(
+            event=self.event,
+            title="Live Warmup",
+            slug="live-warmup",
+            description="Live announcement test challenge.",
+            category="Web",
+            difficulty="EASY",
+            points_mode="FIXED",
+            fixed_points=100,
+            state=Challenge.State.PUBLISHED,
+            flag_hash=challenge_services.hash_flag(challenge_services.normalize_flag(self.FLAG)),
+        )
+
+    def _make_competitor(self, index):
+        email = f"live{index}@example.ac.tz"
+        user = self.make_participant(
+            email,
+            category="COMPETITOR",
+            university=self.university,
+            registration_number=f"REG/LIVE{index}",
+        )
+        user.username = f"live{index}"
+        user.save(update_fields=["username"])
+        Registration.objects.create(
+            event=self.event,
+            user=user,
+            university=self.university,
+            audience="COMPETITOR",
+            status=RegistrationStatus.APPROVED,
+            registration_number=f"REG/LIVE{index}",
+            registration_number_normalized=f"REG/LIVE{index}",
+        )
+        return user
+
+    def _solve(self, user, flag=None):
+        start_challenge_attempt(user, self.challenge)
+        return submit_flag(user, challenge_id=self.challenge.pk, flag=flag or self.FLAG)
+
+    def _live_notifications(self, user):
+        return [
+            item
+            for item in Notification.objects.filter(user=user).order_by("id")
+            if (item.data or {}).get("live_activity")
+        ]
+
+    def test_first_blood_normal_solves_milestones_duplicates_and_history(self):
+        # Incorrect flag never produces a live announcement.
+        start_challenge_attempt(self.solvers[0], self.challenge)
+        wrong = submit_flag(self.solvers[0], challenge_id=self.challenge.pk, flag="flag{nope}")
+        self.assertEqual(wrong["result"], "INCORRECT")
+        self.assertEqual(self._live_notifications(self.observer), [])
+
+        first = self._solve(self.solvers[0])
+        self.assertTrue(first["first_blood"])
+        observer_live = self._live_notifications(self.observer)
+        self.assertEqual(len(observer_live), 1)
+        self.assertEqual(observer_live[0].kind, Notification.Kind.FIRST_BLOOD_ANNOUNCEMENT)
+        self.assertEqual(
+            observer_live[0].message,
+            "🔥 FIRST BLOOD! live0 just conquered Live Warmup!",
+        )
+        self.assertTrue(observer_live[0].data["live_activity"])
+        self.assertEqual(observer_live[0].data["event_type"], "FIRST_BLOOD")
+
+        # The winner keeps the existing First Blood confirmation notification.
+        confirmations = Notification.objects.filter(
+            user=self.solvers[0], kind=Notification.Kind.FIRST_BLOOD
+        )
+        self.assertEqual(confirmations.count(), 1)
+        self.assertFalse((confirmations.first().data or {}).get("live_activity"))
+        self.assertIn("first to solve Live Warmup", confirmations.first().message)
+
+        # Repeating the correct flag is refused as already solved and creates no announcement.
+        from common.exceptions import ApiError
+
+        with self.assertRaises(ApiError) as duplicate_error:
+            submit_flag(self.solvers[0], challenge_id=self.challenge.pk, flag=self.FLAG)
+        self.assertEqual(duplicate_error.exception.code, "CHALLENGE_ALREADY_SOLVED")
+        self.assertEqual(len(self._live_notifications(self.observer)), 1)
+        self.assertEqual(len(self._live_notifications(self.solvers[1])), 1)
+
+        # Second unique solver produces the shorter normal solve announcement.
+        second = self._solve(self.solvers[1])
+        self.assertFalse(second["first_blood"])
+        observer_live = self._live_notifications(self.observer)
+        self.assertEqual(len(observer_live), 2)
+        self.assertEqual(observer_live[-1].kind, Notification.Kind.CHALLENGE_SOLVED)
+        self.assertEqual(observer_live[-1].message, "live1 just solved Live Warmup!")
+
+        # Third and fourth solvers add normal announcements only.
+        self._solve(self.solvers[2])
+        self._solve(self.solvers[3])
+        milestone_five = [
+            item for item in self._live_notifications(self.observer) if item.kind == Notification.Kind.SOLVE_MILESTONE
+        ]
+        self.assertEqual(milestone_five, [])
+
+        # Fifth solver adds the five-solver milestone exactly once.
+        self._solve(self.solvers[4])
+        observer_live = self._live_notifications(self.observer)
+        milestone_messages = [
+            item.message for item in observer_live if item.kind == Notification.Kind.SOLVE_MILESTONE
+        ]
+        self.assertEqual(milestone_messages, ["5 competitors have now conquered Live Warmup!"])
+        # Each live event has one row per recipient with a unique dedupe key.
+        self.assertEqual(
+            Notification.objects.filter(
+                kind=Notification.Kind.SOLVE_MILESTONE, user=self.observer
+            ).count(),
+            1,
+        )
+
+        # Sixth through ninth solvers do not create another milestone.
+        for index in range(5, 9):
+            self._solve(self.solvers[index])
+        milestone_messages = [
+            item.message
+            for item in self._live_notifications(self.observer)
+            if item.kind == Notification.Kind.SOLVE_MILESTONE
+        ]
+        self.assertEqual(milestone_messages, ["5 competitors have now conquered Live Warmup!"])
+
+        # Tenth solver adds the ten-solver milestone.
+        self._solve(self.solvers[9])
+        observer_live = self._live_notifications(self.observer)
+        milestone_messages = [
+            item.message for item in observer_live if item.kind == Notification.Kind.SOLVE_MILESTONE
+        ]
+        self.assertEqual(
+            milestone_messages,
+            [
+                "5 competitors have now conquered Live Warmup!",
+                "10 competitors have now conquered Live Warmup!",
+            ],
+        )
+        # 10 unique solvers: 1 first blood + 9 normal solves + 2 milestones.
+        self.assertEqual(len(observer_live), 12)
+        self.assertEqual(self.challenge.__class__.objects.get(pk=self.challenge.pk).solve_count, 10)
+
+        # History endpoint exposes the same announcements with read state intact.
+        observer_client = self.participant_client(self.observer)
+        history = observer_client.get("/api/v1/notifications/").json()
+        live_history = [item for item in history["results"] if item["data"].get("live_activity")]
+        self.assertEqual(len(live_history), 12)
+        self.assertTrue(all(item["category"] == "CHALLENGES" for item in live_history))
+        self.assertTrue(all(item["action_url"] == f"/challenges/{self.challenge.pk}" for item in live_history))
+        self.assertEqual(history["unread_count"], 12)
+
+    def test_stream_baseline_never_replays_old_announcements(self):
+        self._solve(self.solvers[0])
+        baseline = live_notifications.latest_notification_id(self.observer.pk)
+        rows, last_id = live_notifications.live_notifications_after(self.observer.pk, baseline)
+        self.assertEqual(rows, [])
+        self.assertEqual(last_id, baseline)
+
+        # A new solve after the baseline is delivered once.
+        self._solve(self.solvers[1])
+        rows, last_id = live_notifications.live_notifications_after(self.observer.pk, baseline)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].data["event_type"], "SOLVE")
+        rows_again, next_id = live_notifications.live_notifications_after(self.observer.pk, last_id)
+        self.assertEqual(rows_again, [])
+        self.assertEqual(next_id, last_id)
+
+        # The SSE endpoint starts from the latest id, so old rows are not replayed.
+        observer_client = self.participant_client(self.observer)
+        with self.settings(NOTIFICATION_STREAM_DURATION_SECONDS=0.2, NOTIFICATION_STREAM_POLL_SECONDS=0.05):
+            response = observer_client.get("/api/v1/notifications/stream/")
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response["Content-Type"].startswith("text/event-stream"))
+            body = b"".join(response.streaming_content)
+        self.assertEqual(body, b"")
+        self.assertEqual(APIClient().get("/api/v1/notifications/stream/").status_code, 401)
+
+    def test_unpublished_challenge_is_never_announced(self):
+        draft = Challenge.objects.create(
+            event=self.event,
+            title="Draft Secret",
+            slug="draft-secret",
+            category="Web",
+            difficulty="EASY",
+            points_mode="FIXED",
+            fixed_points=100,
+            state=Challenge.State.DRAFT,
+            flag_hash=challenge_services.hash_flag(challenge_services.normalize_flag(self.FLAG)),
+        )
+        with self.assertRaises(Exception):
+            start_challenge_attempt(self.observer, draft)
+            submit_flag(self.observer, challenge_id=draft.pk, flag=self.FLAG)
+        self.assertEqual(Notification.objects.filter(message__contains="Draft Secret").count(), 0)

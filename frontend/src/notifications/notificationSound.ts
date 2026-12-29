@@ -1,9 +1,10 @@
-// Short, subtle notification chime. Audio is created only after a user gesture so
-// browser autoplay policies are respected. No retry loop is used when blocked.
+// Short, subtle notification chimes. Audio is created only after a user gesture
+// so browser autoplay policies are respected. No retry loop is used when blocked.
 
 let audioContext: AudioContext | null = null;
 
 type AudioContextConstructor = typeof AudioContext;
+export type LiveAnnouncementTone = "FIRST_BLOOD" | "SOLVE" | "MILESTONE";
 
 function getAudioContextConstructor(): AudioContextConstructor | null {
   if (typeof window === "undefined") return null;
@@ -30,34 +31,59 @@ export function notificationAudioReady(): boolean {
   return Boolean(audioContext && audioContext.state === "running");
 }
 
+function playTone(
+  context: AudioContext,
+  {
+    frequency,
+    offset,
+    duration,
+    peakGain,
+    type = "sine",
+  }: { frequency: number; offset: number; duration: number; peakGain: number; type?: OscillatorType },
+): void {
+  const now = context.currentTime + offset;
+  const gain = context.createGain();
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(peakGain, now + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  gain.connect(context.destination);
+
+  const oscillator = context.createOscillator();
+  oscillator.type = type;
+  oscillator.frequency.setValueAtTime(frequency, now);
+  oscillator.connect(gain);
+  oscillator.start(now);
+  oscillator.stop(now + duration + 0.02);
+}
+
 export function playNotificationSound(): boolean {
   if (!audioContext || audioContext.state !== "running") return false;
   try {
-    const now = audioContext.currentTime;
-    const master = audioContext.createGain();
-    master.gain.setValueAtTime(0.0001, now);
-    master.gain.exponentialRampToValueAtTime(0.075, now + 0.02);
-    master.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
-    master.connect(audioContext.destination);
+    playTone(audioContext, { frequency: 880, offset: 0, duration: 0.18, peakGain: 0.075 });
+    playTone(audioContext, { frequency: 1174.66, offset: 0.1, duration: 0.26, peakGain: 0.05 });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
-    const first = audioContext.createOscillator();
-    first.type = "sine";
-    first.frequency.setValueAtTime(880, now);
-    first.connect(master);
-    first.start(now);
-    first.stop(now + 0.16);
-
-    const second = audioContext.createOscillator();
-    second.type = "sine";
-    second.frequency.setValueAtTime(1174.66, now + 0.1);
-    const secondGain = audioContext.createGain();
-    secondGain.gain.setValueAtTime(0.0001, now + 0.1);
-    secondGain.gain.exponentialRampToValueAtTime(0.05, now + 0.13);
-    secondGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
-    second.connect(secondGain);
-    secondGain.connect(audioContext.destination);
-    second.start(now + 0.1);
-    second.stop(now + 0.38);
+export function playLiveAnnouncementSound(tone: LiveAnnouncementTone = "SOLVE"): boolean {
+  if (!audioContext || audioContext.state !== "running") return false;
+  try {
+    if (tone === "FIRST_BLOOD") {
+      playTone(audioContext, { frequency: 659.25, offset: 0, duration: 0.13, peakGain: 0.07, type: "triangle" });
+      playTone(audioContext, { frequency: 880, offset: 0.09, duration: 0.13, peakGain: 0.07, type: "triangle" });
+      playTone(audioContext, { frequency: 1318.51, offset: 0.18, duration: 0.2, peakGain: 0.065, type: "triangle" });
+      return true;
+    }
+    if (tone === "MILESTONE") {
+      playTone(audioContext, { frequency: 523.25, offset: 0, duration: 0.11, peakGain: 0.055 });
+      playTone(audioContext, { frequency: 659.25, offset: 0.08, duration: 0.11, peakGain: 0.055 });
+      playTone(audioContext, { frequency: 783.99, offset: 0.16, duration: 0.18, peakGain: 0.05 });
+      return true;
+    }
+    playTone(audioContext, { frequency: 783.99, offset: 0, duration: 0.11, peakGain: 0.05 });
+    playTone(audioContext, { frequency: 987.77, offset: 0.07, duration: 0.16, peakGain: 0.045 });
     return true;
   } catch {
     return false;

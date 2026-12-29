@@ -32,6 +32,12 @@ def category_for_kind(kind: str) -> str:
     if kind in Notification.Category.values:
         return kind
     if kind in {
+        Notification.Kind.FIRST_BLOOD_ANNOUNCEMENT,
+        Notification.Kind.CHALLENGE_SOLVED,
+        Notification.Kind.SOLVE_MILESTONE,
+    }:
+        return Notification.Category.CHALLENGES
+    if kind in {
         Notification.Kind.PROGRESSION_LEVEL_UP,
         Notification.Kind.PROGRESSION_TIER_UP,
         Notification.Kind.ACHIEVEMENT_UNLOCKED,

@@ -9,6 +9,8 @@ import ticketIcon from "@iconify-icons/lucide/ticket";
 import awardIcon from "@iconify-icons/lucide/award";
 import settingsIcon from "@iconify-icons/lucide/settings";
 import bellIcon from "@iconify-icons/lucide/bell";
+import volume2Icon from "@iconify-icons/lucide/volume-2";
+import volumeXIcon from "@iconify-icons/lucide/volume-x";
 import searchIcon from "@iconify-icons/lucide/search";
 import chevronLeftIcon from "@iconify-icons/lucide/chevron-left";
 import chevronRightIcon from "@iconify-icons/lucide/chevron-right";
@@ -390,7 +392,24 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <span>Search pages and participants</span>
             </button>
 
-                        <Link to="/notifications" className="ctf-rail-block ctf-topbar-round ctf-topbar-bell" aria-label="Notifications" title="Notifications">
+            {notificationState && (
+              <button
+                type="button"
+                className={`ctf-rail-block ctf-topbar-round ctf-topbar-sound${notificationState.settings.sound_enabled ? " is-on" : ""}`}
+                aria-label={notificationState.settings.sound_enabled ? "Mute live announcement sounds" : "Enable live announcement sounds"}
+                aria-pressed={notificationState.settings.sound_enabled}
+                title={`Live announcement sounds: ${notificationState.settings.sound_enabled ? "on" : "off"}`}
+                onClick={() => {
+                  void notificationState
+                    .updateSettings({ sound_enabled: !notificationState.settings.sound_enabled })
+                    .catch(() => undefined);
+                }}
+              >
+                <ShellIcon icon={notificationState.settings.sound_enabled ? volume2Icon : volumeXIcon} size={18} />
+              </button>
+            )}
+
+            <Link to="/notifications" className="ctf-rail-block ctf-topbar-round ctf-topbar-bell" aria-label="Notifications" title="Notifications">
               <BellIcon />
               {unreadCount > 0 && (
                 <span className="ctf-notification-badge" aria-hidden="true" data-unread={unreadCount}>

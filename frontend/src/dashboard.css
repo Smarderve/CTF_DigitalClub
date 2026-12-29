@@ -2820,6 +2820,105 @@
   position: relative;
 }
 
+.ctf-topbar-sound {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: rgb(var(--app-nav-text));
+}
+
+.ctf-topbar-sound.is-on {
+  color: rgb(var(--brand-green));
+}
+
+/* Compact one-second live challenge announcement, shown one at a time. */
+.ctf-live-announcement-layer {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 1300;
+  width: min(460px, calc(100vw - 24px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.ctf-live-announcement {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px 9px 10px;
+  border: 1px solid rgb(var(--app-border, 226 232 240));
+  border-left: 3px solid rgb(var(--brand-green));
+  border-radius: 12px;
+  background: rgb(var(--app-card, 255 255 255));
+  color: rgb(var(--ink-900, 17 24 39));
+  box-shadow: 0 10px 28px rgb(15 23 42 / 0.16), 0 2px 6px rgb(15 23 42 / 0.06);
+  pointer-events: auto;
+  animation: ctf-live-announcement-in 120ms ease-out;
+}
+
+.ctf-live-announcement.is-first-blood {
+  border-left-color: #e5484d;
+}
+
+.ctf-live-announcement.is-milestone {
+  border-left-color: #13a9e3;
+}
+
+.ctf-live-announcement-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgb(var(--brand-green-soft, 220 252 240));
+  color: rgb(var(--brand-green));
+}
+
+.ctf-live-announcement.is-first-blood .ctf-live-announcement-icon {
+  background: rgb(229 72 77 / 0.12);
+  color: #c62a2f;
+}
+
+.ctf-live-announcement.is-milestone .ctf-live-announcement-icon {
+  background: rgb(19 169 227 / 0.12);
+  color: #0b82b3;
+}
+
+.ctf-live-announcement-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ctf-live-announcement-copy strong {
+  color: rgb(var(--ink-950, 17 24 39));
+  font-size: 0.76rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.ctf-live-announcement-copy span {
+  color: rgb(var(--ink-700, 51 65 85));
+  font-size: 0.8rem;
+  font-weight: 550;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+@keyframes ctf-live-announcement-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ctf-live-announcement {
+    animation: none;
+  }
+}
+
 .ctf-notification-badge {
   position: absolute;
   top: 3px;

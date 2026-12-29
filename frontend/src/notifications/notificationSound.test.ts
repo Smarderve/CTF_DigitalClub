@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  playLiveAnnouncementSound,
   playNotificationSound,
   resetNotificationAudioForTests,
   unlockNotificationAudio,
@@ -61,5 +62,17 @@ describe("notification sound autoplay handling", () => {
     vi.stubGlobal("webkitAudioContext", undefined);
     expect(() => unlockNotificationAudio()).not.toThrow();
     expect(playNotificationSound()).toBe(false);
+    expect(playLiveAnnouncementSound("FIRST_BLOOD")).toBe(false);
+  });
+
+  it("plays distinct short tones for First Blood and normal solves only after unlock", async () => {
+    vi.stubGlobal("AudioContext", FakeAudioContext as unknown as typeof AudioContext);
+    expect(playLiveAnnouncementSound("FIRST_BLOOD")).toBe(false);
+    expect(playLiveAnnouncementSound("SOLVE")).toBe(false);
+    unlockNotificationAudio();
+    await Promise.resolve();
+    expect(playLiveAnnouncementSound("FIRST_BLOOD")).toBe(true);
+    expect(playLiveAnnouncementSound("SOLVE")).toBe(true);
+    expect(playLiveAnnouncementSound("MILESTONE")).toBe(true);
   });
 });

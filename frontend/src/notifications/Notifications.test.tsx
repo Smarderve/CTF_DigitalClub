@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const soundMocks = vi.hoisted(() => ({
   playNotificationSound: vi.fn(() => true),
+  playLiveAnnouncementSound: vi.fn(() => true),
   unlockNotificationAudio: vi.fn(),
   notificationAudioReady: vi.fn(() => true),
   resetNotificationAudioForTests: vi.fn(),
@@ -19,7 +20,7 @@ const apiMocks = vi.hoisted(() => ({
   updateNotificationSettings: vi.fn(),
 }));
 
-vi.mock("../api/client", () => ({ api: apiMocks }));
+vi.mock("../api/client", () => ({ api: apiMocks, notificationStreamUrl: () => "/api/v1/notifications/stream/" }));
 
 const authState = vi.hoisted(() => ({
   session: {

@@ -32,6 +32,9 @@ class Notification(models.Model):
         PROGRESSION_TIER_UP = "PROGRESSION_TIER_UP", "Progression tier up"
         ACHIEVEMENT_UNLOCKED = "ACHIEVEMENT_UNLOCKED", "Achievement unlocked"
         FIRST_BLOOD = "FIRST_BLOOD", "First Blood"
+        FIRST_BLOOD_ANNOUNCEMENT = "FIRST_BLOOD_ANNOUNCEMENT", "First Blood announcement"
+        CHALLENGE_SOLVED = "CHALLENGE_SOLVED", "Challenge solved"
+        SOLVE_MILESTONE = "SOLVE_MILESTONE", "Solve milestone"
 
     class Category(models.TextChoices):
         CHALLENGES = "CHALLENGES", "Challenges"
