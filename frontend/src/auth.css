@@ -3082,3 +3082,103 @@ html.ctf-entry-lock {
     display: none !important;
   }
 }
+
+/* ===== Refined KIUT Cyber Competition auth branding ===== */
+.ctf-auth.ctf-auth-page .ctf-auth-logo {
+  align-self: flex-start;
+  flex: none;
+  width: clamp(132px, 12vw, 176px);
+  margin: clamp(4px, 2vh, 18px) 0 0;
+}
+
+.ctf-auth.ctf-auth-page .ctf-auth-logo img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 447 / 295;
+  object-fit: contain;
+}
+
+.ctf-auth.ctf-auth-page .ctf-auth-network {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ctf-auth.ctf-auth-page .ctf-auth-giraffe {
+  right: clamp(-340px, -22vw, -220px);
+  bottom: clamp(-150px, -12vh, -60px);
+  z-index: 0;
+  width: clamp(640px, 125%, 920px);
+  max-width: none;
+  height: auto;
+  opacity: 0.13;
+  filter: brightness(1.22) saturate(0.9);
+  pointer-events: none;
+  user-select: none;
+}
+
+.ctf-auth.ctf-auth-page .ctf-auth-brand-copy {
+  position: relative;
+  z-index: 2;
+  max-width: min(100%, 560px);
+  margin: auto 0 clamp(24px, 8vh, 92px);
+  padding: 0;
+}
+
+.ctf-auth.ctf-auth-page .ctf-auth-display {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  color: #fff;
+  font-size: clamp(2.7rem, 4vw, 4.4rem);
+  font-weight: 650;
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+@media (max-width: 900px) {
+  .ctf-auth.ctf-auth-page .ctf-auth-logo {
+    width: clamp(118px, 29vw, 150px);
+    margin-top: 0;
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-brand-copy {
+    margin: 18px 0 0;
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-network {
+    opacity: 0.72;
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-giraffe {
+    right: -100px;
+    bottom: -38%;
+    width: clamp(240px, 62vw, 340px);
+    max-width: none;
+    opacity: 0.13;
+  }
+}
+
+@media (max-width: 560px) {
+  .ctf-auth.ctf-auth-page .ctf-auth-logo {
+    width: clamp(112px, 32vw, 138px);
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-brand-copy {
+    margin: 16px 0 0;
+  }
+
+  .ctf-auth.ctf-auth-page .ctf-auth-giraffe {
+    right: -92px;
+    bottom: -40%;
+    width: clamp(230px, 64vw, 300px);
+    opacity: 0.12;
+  }
+}
