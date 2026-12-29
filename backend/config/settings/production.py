@@ -58,7 +58,11 @@ if not SESSION_COOKIE_SECURE or not CSRF_COOKIE_SECURE:  # noqa: F405
     raise ValueError("DJANGO_SECURE_COOKIES must be true in production.")
 
 SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", True)  # noqa: F405
+if not SECURE_SSL_REDIRECT:
+    raise ValueError("DJANGO_SECURE_SSL_REDIRECT must be true in production.")
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https") if env_bool("DJANGO_SECURE_PROXY_SSL_HEADER", True) else None  # noqa: F405
+if not SECURE_PROXY_SSL_HEADER:
+    raise ValueError("DJANGO_SECURE_PROXY_SSL_HEADER must be true in production.")
 SECURE_HSTS_SECONDS = env_int("DJANGO_SECURE_HSTS_SECONDS", 31536000)  # noqa: F405
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True
@@ -87,6 +91,8 @@ if any("*" in host for host in ALLOWED_HOSTS):
 CORS_ALLOWED_ORIGINS = env_list("DJANGO_CORS_ALLOWED_ORIGINS", "")  # noqa: F405
 if any("*" in origin for origin in CORS_ALLOWED_ORIGINS):
     raise ValueError("DJANGO_CORS_ALLOWED_ORIGINS must not contain wildcards in production.")
+if any(not origin.startswith("https://") for origin in CORS_ALLOWED_ORIGINS):
+    raise ValueError("DJANGO_CORS_ALLOWED_ORIGINS entries must use https:// in production.")
 
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "")  # noqa: F405
 if not CSRF_TRUSTED_ORIGINS:
@@ -102,8 +108,8 @@ if not CSRF_TRUSTED_ORIGINS:
     raise ValueError("DJANGO_CSRF_TRUSTED_ORIGINS must be set in production.")
 if any("*" in origin for origin in CSRF_TRUSTED_ORIGINS):
     raise ValueError("DJANGO_CSRF_TRUSTED_ORIGINS must not contain wildcards in production.")
-if any(not origin.startswith(("http://", "https://")) for origin in CSRF_TRUSTED_ORIGINS):
-    raise ValueError("DJANGO_CSRF_TRUSTED_ORIGINS entries must include http:// or https://.")
+if any(not origin.startswith("https://") for origin in CSRF_TRUSTED_ORIGINS):
+    raise ValueError("DJANGO_CSRF_TRUSTED_ORIGINS entries must use https:// in production.")
 
 if not CERTIFICATE_PUBLIC_BASE_URL or CERTIFICATE_PUBLIC_BASE_URL.startswith("http://127.0.0.1"):  # noqa: F405
     if CSRF_TRUSTED_ORIGINS:

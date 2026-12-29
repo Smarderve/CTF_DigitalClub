@@ -40,13 +40,15 @@ def registration_is_approved(registration) -> bool:
     """
     if registration is None:
         return False
-    if registration.status in ("REJECTED", "CANCELLED", "EXPIRED"):
-        return False
-    return True
+    if development_mode():
+        return registration.status not in ("REJECTED", "CANCELLED", "EXPIRED")
+    return registration.status == "APPROVED"
 
 
 def approved_registration_statuses() -> list[str]:
-    return [status for status in ALL_REGISTRATION_STATUSES if status not in ("REJECTED", "CANCELLED", "EXPIRED")]
+    if development_mode():
+        return [status for status in ALL_REGISTRATION_STATUSES if status not in ("REJECTED", "CANCELLED", "EXPIRED")]
+    return ["APPROVED"]
 
 
 def active_account_statuses() -> list[str]:
