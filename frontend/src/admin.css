@@ -14,9 +14,17 @@
 }
 
 .admin-shell .ctf-rail-brand-link img {
-  width: 116px;
+  width: 108px;
   max-width: 100%;
   height: auto;
+  aspect-ratio: 447 / 295;
+  object-fit: contain;
+}
+
+.admin-shell .ctf-app.is-collapsed .ctf-app-rail .ctf-rail-brand-link img {
+  width: 34px;
+  height: 34px;
+  aspect-ratio: 1;
 }
 
 .admin-shell .ctf-rail-brand-link span {
@@ -38,7 +46,7 @@
 }
 
 .admin-shell .ctf-drawer .ctf-rail-brand-link img {
-  width: 126px;
+  width: 112px;
 }
 
 /* Topbar search keeps the member pill but accepts typed admin queries. */

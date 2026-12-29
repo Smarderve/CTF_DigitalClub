@@ -58,6 +58,7 @@
 }
 
 .ctf-app.is-collapsed .ctf-app-rail .ctf-rail-brand-link {
+  align-items: center;
   justify-content: center;
   padding: 4px 0;
 }
@@ -103,17 +104,21 @@
 }
 
 .ctf-rail-brand-link img {
+  display: block;
   flex: none;
-  width: 132px;
+  width: 108px;
   max-width: 100%;
   height: auto;
   aspect-ratio: 447 / 295;
   object-fit: contain;
 }
 
+/* Collapsed rail uses the official giraffe-only mark, never a squeezed logo. */
 .ctf-app.is-collapsed .ctf-app-rail .ctf-rail-brand-link img {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
+  aspect-ratio: 1;
+  object-fit: contain;
 }
 
 .ctf-rail-brand-link span {

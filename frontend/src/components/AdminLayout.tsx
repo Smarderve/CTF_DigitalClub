@@ -28,6 +28,9 @@ import panelLeftOpenIcon from "@iconify-icons/lucide/panel-left-open";
 import searchIcon from "@iconify-icons/lucide/search";
 import bellIcon from "@iconify-icons/lucide/bell";
 import {
+  DIGITAL_CLUB_GIRAFFE_HEIGHT,
+  DIGITAL_CLUB_GIRAFFE_MARK,
+  DIGITAL_CLUB_GIRAFFE_WIDTH,
   DIGITAL_CLUB_LOGO_HEIGHT,
   DIGITAL_CLUB_LOGO_TRANSPARENT,
   DIGITAL_CLUB_LOGO_WIDTH,
@@ -391,20 +394,29 @@ export default function AdminLayout() {
     );
   })();
 
-  const brandMarkup = (onNavigate?: () => void) => (
+  const brandMarkup = (compact: boolean, onNavigate?: () => void) => (
     <Link
       to="/admin"
       className="ctf-rail-brand-link"
       aria-label="KIUT Digital Club administration"
-      title={onNavigate ? undefined : collapsed ? "KIUT Digital Club administration" : undefined}
+      title={onNavigate ? undefined : compact ? "KIUT Digital Club administration" : undefined}
       onClick={onNavigate}
     >
-      <img
-        src={DIGITAL_CLUB_LOGO_TRANSPARENT}
-        alt=""
-        width={DIGITAL_CLUB_LOGO_WIDTH}
-        height={DIGITAL_CLUB_LOGO_HEIGHT}
-      />
+      {compact ? (
+        <img
+          src={DIGITAL_CLUB_GIRAFFE_MARK}
+          alt=""
+          width={DIGITAL_CLUB_GIRAFFE_WIDTH}
+          height={DIGITAL_CLUB_GIRAFFE_HEIGHT}
+        />
+      ) : (
+        <img
+          src={DIGITAL_CLUB_LOGO_TRANSPARENT}
+          alt=""
+          width={DIGITAL_CLUB_LOGO_WIDTH}
+          height={DIGITAL_CLUB_LOGO_HEIGHT}
+        />
+      )}
       <span>
         <strong>KIUT Digital Club</strong>
         <small>Administration</small>
@@ -418,7 +430,7 @@ export default function AdminLayout() {
     >
       <aside className="ctf-app-rail" id="admin-sidebar-navigation" aria-label="Administration navigation">
         <div className="ctf-rail-block ctf-rail-brand">
-          {brandMarkup()}
+          {brandMarkup(collapsed)}
           <button
             type="button"
             className="ctf-rail-collapse"
@@ -464,7 +476,7 @@ export default function AdminLayout() {
             tabIndex={-1}
           >
             <div className="ctf-rail-block ctf-rail-brand">
-              {brandMarkup(() => setMobileOpen(false))}
+              {brandMarkup(false, () => setMobileOpen(false))}
               <button
                 type="button"
                 className="ctf-drawer-close"

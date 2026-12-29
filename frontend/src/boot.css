@@ -1,6 +1,7 @@
-/* Premium initial loading experience for KIUT Cyber Competition.
-   Uses the official Digital Club SVG, a light field and restrained brand
-   illumination. The animation runs independently of application readiness. */
+/* Light initial loading experience for KIUT Cyber Competition.
+   A restrained circuit draw, a slow ring around the official Digital Club
+   logo and CSS transform/opacity motion keep the screen smooth without heavy
+   filters or continuous SVG scripting. */
 
 .ctf-boot {
   position: fixed;
@@ -11,9 +12,9 @@
   overflow: hidden;
   isolation: isolate;
   background:
-    radial-gradient(720px 560px at 50% 42%, rgb(6 172 106 / 0.08), transparent 68%),
-    radial-gradient(620px 500px at 82% 16%, rgb(19 169 227 / 0.08), transparent 70%),
-    linear-gradient(180deg, #fcfefe 0%, #f7fbfb 54%, #f3f9fd 100%);
+    radial-gradient(680px 520px at 50% 42%, rgb(6 172 106 / 0.07), transparent 70%),
+    radial-gradient(560px 460px at 84% 14%, rgb(19 169 227 / 0.06), transparent 72%),
+    linear-gradient(180deg, #fcfefe 0%, #f7fbfb 56%, #f4f9fc 100%);
   color: #0c141c;
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
@@ -25,7 +26,7 @@
 
 .ctf-boot.is-leaving {
   opacity: 0;
-  transform: translate3d(0, -10px, 0) scale(1.012);
+  transform: translate3d(0, -10px, 0) scale(1.01);
   pointer-events: none;
 }
 
@@ -38,46 +39,14 @@
 
 .ctf-boot-grid {
   position: absolute;
-  inset: -48px;
+  inset: 0;
   background-image:
-    linear-gradient(rgb(19 169 227 / 0.055) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(6 172 106 / 0.045) 1px, transparent 1px);
-  background-size: 64px 64px;
-  mask-image: radial-gradient(ellipse at 50% 48%, #000 12%, transparent 74%);
+    linear-gradient(rgb(19 169 227 / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(6 172 106 / 0.04) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: radial-gradient(ellipse at 50% 48%, #000 8%, transparent 68%);
   opacity: 0;
-  animation:
-    ctfBootGridIn 1300ms ease 80ms both,
-    ctfBootGridDrift 26s linear 1400ms infinite;
-}
-
-.ctf-boot-aurora {
-  position: absolute;
-  border-radius: 999px;
-  pointer-events: none;
-  opacity: 0;
-  filter: blur(8px);
-  animation:
-    ctfBootAuroraIn 1400ms ease 120ms both,
-    ctfBootAuroraA 16s ease-in-out 1500ms infinite alternate;
-}
-
-.ctf-boot-aurora-a {
-  top: -18%;
-  left: -10%;
-  width: min(62vw, 760px);
-  aspect-ratio: 1.15;
-  background: radial-gradient(closest-side, rgb(6 172 106 / 0.13), transparent 72%);
-}
-
-.ctf-boot-aurora-b {
-  right: -12%;
-  bottom: -22%;
-  width: min(66vw, 820px);
-  aspect-ratio: 1.1;
-  background: radial-gradient(closest-side, rgb(19 169 227 / 0.13), transparent 72%);
-  animation-name: ctfBootAuroraIn, ctfBootAuroraB;
-  animation-duration: 1400ms, 19s;
-  animation-delay: 180ms, 1200ms;
+  animation: ctfBootFadeIn 1200ms ease 80ms both;
 }
 
 .ctf-boot-circuits {
@@ -90,34 +59,26 @@
 .ctf-boot-circuit {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: ctfBootDraw 1050ms cubic-bezier(0.22, 0.72, 0.2, 1) var(--boot-delay, 0ms) both;
+  animation: ctfBootDraw 1000ms cubic-bezier(0.22, 0.72, 0.2, 1) var(--boot-delay, 0ms) both;
 }
 
 .ctf-boot-pulse {
-  stroke-dasharray: 0.075 0.925;
+  stroke-dasharray: 0.06 0.94;
   stroke-dashoffset: 1;
   opacity: 0;
   animation:
-    ctfBootPulseIn 600ms ease calc(var(--boot-delay, 0ms) + 1050ms) both,
-    ctfBootPulse var(--boot-pulse-duration, 6s) linear calc(var(--boot-delay, 0ms) + 1350ms) infinite;
+    ctfBootPulseIn 600ms ease calc(var(--boot-delay, 0ms) + 1000ms) both,
+    ctfBootPulse var(--boot-pulse-duration, 9s) linear calc(var(--boot-delay, 0ms) + 1400ms) infinite;
 }
 
 .ctf-boot-node,
 .ctf-boot-node-core {
   opacity: 0;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation:
-    ctfBootNodeIn 520ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--boot-node-delay, 0ms) both,
-    ctfBootNodePulse 4.8s ease-in-out calc(var(--boot-node-delay, 0ms) + 900ms) infinite;
+  animation: ctfBootNodeIn 500ms ease var(--boot-node-delay, 0ms) both;
 }
 
 .ctf-boot-node-core {
-  animation-name: ctfBootNodeIn;
-}
-
-.ctf-boot-packet {
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
 .ctf-boot-stage {
@@ -137,118 +98,75 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: clamp(300px, 44vw, 440px);
-  max-width: 88vw;
+  width: clamp(280px, 40vw, 380px);
+  max-width: 86vw;
   aspect-ratio: 1;
 }
 
-.ctf-boot-fluid {
+.ctf-boot-glow {
   position: absolute;
   z-index: 0;
-  width: 64%;
+  width: 86%;
   aspect-ratio: 1;
-  border-radius: 46% 54% 58% 42% / 48% 44% 56% 52%;
-  background:
-    radial-gradient(closest-side at 38% 34%, rgb(6 172 106 / 0.22), transparent 68%),
-    radial-gradient(closest-side at 68% 68%, rgb(19 169 227 / 0.20), transparent 70%);
-  filter: blur(16px);
-  opacity: 0;
-  animation:
-    ctfBootFluidIn 1500ms ease 260ms both,
-    ctfBootFluidMorph 11s ease-in-out 1700ms infinite alternate,
-    ctfBootFluidSpin 34s linear infinite;
-  will-change: transform, border-radius;
-}
-
-.ctf-boot-halo {
-  position: absolute;
-  z-index: 1;
-  width: 58%;
-  aspect-ratio: 1.8;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(255 255 255 / 0.92) 18%, rgb(6 172 106 / 0.10) 56%, transparent 78%);
+  background: radial-gradient(
+    closest-side,
+    rgb(6 172 106 / 0.13),
+    rgb(19 169 227 / 0.08) 48%,
+    transparent 74%
+  );
   opacity: 0;
   animation:
-    ctfBootHaloIn 1200ms ease 280ms both,
-    ctfBootHaloBreath 7s ease-in-out 1500ms infinite alternate;
+    ctfBootFadeIn 1300ms ease 180ms both,
+    ctfBootGlowBreath 8s ease-in-out 1500ms infinite alternate;
   will-change: opacity, transform;
 }
 
-.ctf-boot-orbit {
+.ctf-boot-ring {
   position: absolute;
-  z-index: 2;
+  z-index: 1;
   inset: 0;
   display: grid;
   place-items: center;
+  pointer-events: none;
 }
 
-.ctf-boot-orbit-svg {
+.ctf-boot-ring-svg {
   display: block;
   width: 100%;
   height: 100%;
-  overflow: visible;
   fill: none;
+  overflow: visible;
+  stroke-width: 1.2;
 }
 
-.ctf-boot-orbit-guide,
-.ctf-boot-hex {
-  stroke-width: 1.2;
+.ctf-boot-ring-guide {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: ctfBootDraw 1200ms cubic-bezier(0.22, 0.72, 0.2, 1) 160ms both;
+  animation: ctfBootDraw 1200ms cubic-bezier(0.22, 0.72, 0.2, 1) 140ms both;
 }
 
-.ctf-boot-hex {
-  stroke-width: 1.4;
-  animation-delay: 420ms;
-}
-
-.ctf-boot-orbit-rotate {
+.ctf-boot-ring-arc {
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 0.2 0.8;
+  opacity: 0;
   transform-origin: 200px 200px;
   transform-box: view-box;
-}
-
-.ctf-boot-orbit-rotate-a {
-  animation: ctfBootSpin 17s linear infinite;
-}
-
-.ctf-boot-orbit-rotate-b {
-  animation: ctfBootSpinReverse 23s linear infinite;
-}
-
-.ctf-boot-orbit-rotate-c {
-  animation: ctfBootSpin 28s linear infinite;
-}
-
-.ctf-boot-arc {
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-dasharray: 0.28 0.72;
-  opacity: 0;
-  animation: ctfBootArcIn 900ms ease 620ms both;
-}
-
-.ctf-boot-arc-blue {
-  stroke-width: 2;
-  stroke-dasharray: 0.19 0.81;
-  animation-delay: 760ms;
-}
-
-.ctf-boot-orbit-spark {
-  opacity: 0;
-  animation: ctfBootArcIn 700ms ease 900ms both;
-  filter: drop-shadow(0 0 5px rgb(19 169 227 / 0.35));
+  animation:
+    ctfBootFadeIn 900ms ease 520ms both,
+    ctfBootSpin 24s linear 520ms infinite;
+  will-change: transform;
 }
 
 .ctf-boot-logo {
   position: relative;
-  z-index: 3;
-  width: clamp(190px, 25vw, 256px);
-  max-width: 62%;
-  clip-path: inset(0 100% 0 0);
-  opacity: 0.55;
-  animation: ctfBootLogoReveal 820ms cubic-bezier(0.18, 0.74, 0.2, 1) 220ms both;
-  will-change: clip-path, opacity;
+  z-index: 2;
+  width: clamp(200px, 27vw, 274px);
+  max-width: 74%;
+  opacity: 0;
+  animation: ctfBootLogoReveal 760ms cubic-bezier(0.18, 0.74, 0.2, 1) 180ms both;
+  will-change: transform, opacity;
 }
 
 .ctf-boot-logo img {
@@ -262,52 +180,6 @@
   -webkit-user-drag: none;
 }
 
-.ctf-boot-sheen {
-  position: absolute;
-  z-index: 4;
-  width: clamp(190px, 25vw, 256px);
-  max-width: 62%;
-  aspect-ratio: 447 / 295;
-  overflow: hidden;
-  border-radius: 10px;
-  pointer-events: none;
-}
-
-.ctf-boot-sheen::after {
-  content: "";
-  position: absolute;
-  top: -20%;
-  bottom: -20%;
-  left: 0;
-  width: 36%;
-  background: linear-gradient(
-    105deg,
-    transparent 0%,
-    rgb(255 255 255 / 0.72) 48%,
-    rgb(19 169 227 / 0.16) 56%,
-    transparent 100%
-  );
-  opacity: 0;
-  transform: translate3d(-130%, 0, 0) skewX(-16deg);
-  animation: ctfBootSheen 1450ms cubic-bezier(0.25, 0.6, 0.2, 1) 760ms both;
-  will-change: transform, opacity;
-}
-
-.ctf-boot-sheen::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    100deg,
-    rgb(6 172 106 / 0) 34%,
-    rgb(6 172 106 / 0.10) 50%,
-    rgb(19 169 227 / 0.08) 64%,
-    transparent 80%
-  );
-  opacity: 0;
-  animation: ctfBootLogoGlow 1600ms ease 560ms both;
-}
-
 .ctf-boot-status {
   display: flex;
   flex-direction: column;
@@ -316,7 +188,7 @@
   gap: 10px;
   min-height: 148px;
   max-width: 420px;
-  margin-top: clamp(8px, 2.4vh, 22px);
+  margin-top: clamp(12px, 2.6vh, 24px);
 }
 
 .ctf-boot-status-line {
@@ -327,7 +199,7 @@
   padding: 0 15px;
   border: 1px solid rgb(6 172 106 / 0.16);
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.78);
+  background: rgb(255 255 255 / 0.8);
   box-shadow:
     0 10px 26px -22px rgb(12 20 28 / 0.35),
     inset 0 1px 0 rgb(255 255 255 / 0.9);
@@ -391,63 +263,47 @@
 
 /* Reduced motion: keep the official logo and a clear static loading status. */
 .ctf-boot.is-reduced .ctf-boot-grid,
-.ctf-boot.is-reduced .ctf-boot-aurora,
-.ctf-boot.is-reduced .ctf-boot-fluid,
-.ctf-boot.is-reduced .ctf-boot-orbit-rotate,
-.ctf-boot.is-reduced .ctf-boot-node,
-.ctf-boot.is-reduced .ctf-boot-node-core,
-.ctf-boot.is-reduced .ctf-boot-dots i,
-.ctf-boot.is-reduced .ctf-boot-sheen::before,
-.ctf-boot.is-reduced .ctf-boot-sheen::after {
+.ctf-boot.is-reduced .ctf-boot-glow,
+.ctf-boot.is-reduced .ctf-boot-ring-arc,
+.ctf-boot.is-reduced .ctf-boot-dots i {
   animation: none !important;
 }
 
 .ctf-boot.is-reduced .ctf-boot-grid {
-  opacity: 0.6;
+  opacity: 0.55;
 }
 
-.ctf-boot.is-reduced .ctf-boot-aurora,
-.ctf-boot.is-reduced .ctf-boot-fluid {
-  opacity: 0.45;
-}
-
-.ctf-boot.is-reduced .ctf-boot-fluid {
-  filter: blur(18px);
-}
-
-.ctf-boot.is-reduced .ctf-boot-halo {
-  opacity: 0.75;
-  animation: none;
+.ctf-boot.is-reduced .ctf-boot-glow {
+  opacity: 0.7;
 }
 
 .ctf-boot.is-reduced .ctf-boot-circuit,
-.ctf-boot.is-reduced .ctf-boot-orbit-guide,
-.ctf-boot.is-reduced .ctf-boot-hex {
+.ctf-boot.is-reduced .ctf-boot-ring-guide {
   stroke-dashoffset: 0;
   animation: none;
 }
 
-.ctf-boot.is-reduced .ctf-boot-pulse,
-.ctf-boot.is-reduced .ctf-boot-packet,
-.ctf-boot.is-reduced .ctf-boot-orbit-rotate-c {
+.ctf-boot.is-reduced .ctf-boot-pulse {
   display: none;
 }
 
-.ctf-boot.is-reduced .ctf-boot-arc,
 .ctf-boot.is-reduced .ctf-boot-node,
 .ctf-boot.is-reduced .ctf-boot-node-core {
-  opacity: 0.72;
+  opacity: 0.8;
   animation: none;
+}
+
+.ctf-boot.is-reduced .ctf-boot-node-core {
+  opacity: 0.92;
+}
+
+.ctf-boot.is-reduced .ctf-boot-ring-arc {
+  opacity: 0.7;
 }
 
 .ctf-boot.is-reduced .ctf-boot-logo {
-  clip-path: inset(0 0 0 0);
   opacity: 1;
   animation: none;
-}
-
-.ctf-boot.is-reduced .ctf-boot-sheen {
-  display: none;
 }
 
 .ctf-boot.is-reduced .ctf-boot-dots i {
@@ -464,29 +320,9 @@
   transform: none;
 }
 
-@keyframes ctfBootGridIn {
+@keyframes ctfBootFadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
-}
-
-@keyframes ctfBootGridDrift {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(32px, 24px, 0); }
-}
-
-@keyframes ctfBootAuroraIn {
-  from { opacity: 0; transform: scale(0.92); }
-  to { opacity: 1; transform: scale(1); }
-}
-
-@keyframes ctfBootAuroraA {
-  from { transform: translate3d(-2%, -1%, 0) scale(1); }
-  to { transform: translate3d(4%, 5%, 0) scale(1.08); }
-}
-
-@keyframes ctfBootAuroraB {
-  from { transform: translate3d(2%, 2%, 0) scale(1); }
-  to { transform: translate3d(-4%, -5%, 0) scale(1.07); }
 }
 
 @keyframes ctfBootDraw {
@@ -496,7 +332,7 @@
 
 @keyframes ctfBootPulseIn {
   from { opacity: 0; }
-  to { opacity: 0.9; }
+  to { opacity: 0.85; }
 }
 
 @keyframes ctfBootPulse {
@@ -505,39 +341,13 @@
 }
 
 @keyframes ctfBootNodeIn {
-  from { opacity: 0; transform: scale(0.4); }
-  to { opacity: 0.9; transform: scale(1); }
+  from { opacity: 0; }
+  to { opacity: 0.85; }
 }
 
-@keyframes ctfBootNodePulse {
-  0%, 100% { opacity: 0.32; transform: scale(0.82); }
-  50% { opacity: 0.78; transform: scale(1.05); }
-}
-
-@keyframes ctfBootFluidIn {
-  from { opacity: 0; transform: scale(0.78) rotate(-12deg); }
-  to { opacity: 0.9; transform: scale(1) rotate(0deg); }
-}
-
-@keyframes ctfBootFluidMorph {
-  0% { border-radius: 46% 54% 58% 42% / 48% 44% 56% 52%; transform: scale(0.96) rotate(-6deg); }
-  50% { border-radius: 56% 44% 42% 58% / 42% 56% 44% 58%; transform: scale(1.05) rotate(5deg); }
-  100% { border-radius: 42% 58% 52% 48% / 56% 42% 58% 44%; transform: scale(0.98) rotate(13deg); }
-}
-
-@keyframes ctfBootFluidSpin {
-  from { rotate: 0deg; }
-  to { rotate: 360deg; }
-}
-
-@keyframes ctfBootHaloIn {
-  from { opacity: 0; transform: scale(0.82); }
-  to { opacity: 0.82; transform: scale(1); }
-}
-
-@keyframes ctfBootHaloBreath {
-  from { opacity: 0.58; transform: scale(0.97); }
-  to { opacity: 0.9; transform: scale(1.04); }
+@keyframes ctfBootGlowBreath {
+  from { opacity: 0.55; transform: scale(0.97); }
+  to { opacity: 0.9; transform: scale(1.03); }
 }
 
 @keyframes ctfBootSpin {
@@ -545,40 +355,15 @@
   to { transform: rotate(360deg); }
 }
 
-@keyframes ctfBootSpinReverse {
-  from { transform: rotate(360deg); }
-  to { transform: rotate(0deg); }
-}
-
-@keyframes ctfBootArcIn {
-  from { opacity: 0; }
-  to { opacity: 0.86; }
-}
-
 @keyframes ctfBootLogoReveal {
   0% {
-    clip-path: inset(0 100% 0 0);
-    opacity: 0.45;
-  }
-  55% {
-    opacity: 1;
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.975);
   }
   100% {
-    clip-path: inset(0 0 0 0);
     opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
-}
-
-@keyframes ctfBootSheen {
-  0% { transform: translate3d(-130%, 0, 0) skewX(-16deg); opacity: 0; }
-  18% { opacity: 0.85; }
-  100% { transform: translate3d(330%, 0, 0) skewX(-16deg); opacity: 0; }
-}
-
-@keyframes ctfBootLogoGlow {
-  0% { opacity: 0; }
-  45% { opacity: 1; }
-  100% { opacity: 0; }
 }
 
 @keyframes ctfBootDot {
@@ -593,17 +378,16 @@
 
 @media (max-width: 640px) {
   .ctf-boot-mark {
-    width: clamp(260px, 78vw, 340px);
+    width: clamp(240px, 76vw, 320px);
   }
 
-  .ctf-boot-logo,
-  .ctf-boot-sheen {
-    width: clamp(170px, 48vw, 220px);
+  .ctf-boot-logo {
+    width: clamp(176px, 52vw, 236px);
   }
 
   .ctf-boot-status {
     min-height: 132px;
-    margin-top: 6px;
+    margin-top: 8px;
   }
 
   .ctf-boot-status-line {

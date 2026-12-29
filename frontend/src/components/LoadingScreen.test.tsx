@@ -43,9 +43,11 @@ describe("Initial loading experience", () => {
     expect(logo).toHaveAttribute("width", "447");
     expect(logo).toHaveAttribute("height", "295");
 
-    expect(container.querySelectorAll(".ctf-boot-circuit")).toHaveLength(14);
-    expect(container.querySelectorAll(".ctf-boot-pulse")).toHaveLength(14);
-    expect(container.querySelectorAll(".ctf-boot-packet")).toHaveLength(7);
+    expect(container.querySelectorAll(".ctf-boot-circuit")).toHaveLength(4);
+    expect(container.querySelectorAll(".ctf-boot-pulse")).toHaveLength(2);
+    expect(container.querySelectorAll(".ctf-boot-node")).toHaveLength(4);
+    expect(container.querySelectorAll(".ctf-boot-packet")).toHaveLength(0);
+    expect(container.querySelectorAll(".ctf-boot-ring-arc")).toHaveLength(1);
     expect(screen.getByText("Checking your session…")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
     expect(screen.queryByText(/%/)).not.toBeInTheDocument();
@@ -123,6 +125,7 @@ describe("Initial loading experience", () => {
     expect(container.querySelector(".ctf-boot-logo img")).toHaveAttribute("src", DIGITAL_CLUB_LOGO_TRANSPARENT);
     expect(container.querySelectorAll(".ctf-boot-pulse")).toHaveLength(0);
     expect(container.querySelectorAll(".ctf-boot-packet")).toHaveLength(0);
+    expect(container.querySelectorAll(".ctf-boot-circuit")).toHaveLength(4);
     expect(screen.getByText("Checking your session…")).toBeInTheDocument();
 
     rerender(<LoadingScreen ready onExited={onExited} />);

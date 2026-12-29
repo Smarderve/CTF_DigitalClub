@@ -24,7 +24,14 @@ import LogoReveal from "./LogoReveal";
 import { logoutExitDelay, markLogoutReturn } from "./transitionTiming";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
-import { DIGITAL_CLUB_LOGO_HEIGHT, DIGITAL_CLUB_LOGO_TRANSPARENT, DIGITAL_CLUB_LOGO_WIDTH } from "../brand";
+import {
+  DIGITAL_CLUB_GIRAFFE_HEIGHT,
+  DIGITAL_CLUB_GIRAFFE_MARK,
+  DIGITAL_CLUB_GIRAFFE_WIDTH,
+  DIGITAL_CLUB_LOGO_HEIGHT,
+  DIGITAL_CLUB_LOGO_TRANSPARENT,
+  DIGITAL_CLUB_LOGO_WIDTH,
+} from "../brand";
 import { useOptionalNotifications } from "../notifications/NotificationContext";
 import GlobalSearch from "./GlobalSearch";
 import ParticipantAvatar from "./ParticipantAvatar";
@@ -280,7 +287,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <aside className="ctf-app-rail" id="sidebar-navigation" aria-label="Cyber CTF navigation">
         <div className="ctf-rail-block ctf-rail-brand">
           <Link to="/" className="ctf-rail-brand-link" aria-label="Cyber CTF dashboard" title={collapsed ? "Cyber CTF dashboard" : undefined}>
-            <img src={DIGITAL_CLUB_LOGO_TRANSPARENT} alt="" width={DIGITAL_CLUB_LOGO_WIDTH} height={DIGITAL_CLUB_LOGO_HEIGHT} />
+            {collapsed ? (
+              <img
+                src={DIGITAL_CLUB_GIRAFFE_MARK}
+                alt=""
+                width={DIGITAL_CLUB_GIRAFFE_WIDTH}
+                height={DIGITAL_CLUB_GIRAFFE_HEIGHT}
+              />
+            ) : (
+              <img src={DIGITAL_CLUB_LOGO_TRANSPARENT} alt="" width={DIGITAL_CLUB_LOGO_WIDTH} height={DIGITAL_CLUB_LOGO_HEIGHT} />
+            )}
             <span>
               <strong>KIUT Digital Club</strong>
               <small>Cyber CTF</small>
