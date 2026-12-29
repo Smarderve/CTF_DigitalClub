@@ -5,7 +5,7 @@ import { useAuth } from "../auth/AuthContext";
 import LogoReveal from "./LogoReveal";
 import { logoutExitDelay, markLogoutReturn } from "./transitionTiming";
 import { api } from "../api/client";
-import { DIGITAL_CLUB_LOGO_HEIGHT, DIGITAL_CLUB_LOGO_TRANSPARENT, DIGITAL_CLUB_LOGO_WIDTH } from "../brand";
+import { DIGITAL_CLUB_GIRAFFE_HEIGHT, DIGITAL_CLUB_GIRAFFE_MARK, DIGITAL_CLUB_GIRAFFE_WIDTH, DIGITAL_CLUB_LOGO_HEIGHT, DIGITAL_CLUB_LOGO_TRANSPARENT, DIGITAL_CLUB_LOGO_WIDTH } from "../brand";
 
 export const DIGITAL_CLUB_URL =
   (import.meta.env.VITE_DIGITAL_CLUB_URL as string | undefined) ?? "https://digitalclubwebmcp.vercel.app/";
@@ -234,6 +234,14 @@ export function PageShell({ children }: { children: ReactNode }) {
 export function AuthBrand() {
   return (
     <aside className="ctf-auth-brand" aria-label="KIUT Cyber Competition">
+      <img
+        className="ctf-auth-giraffe"
+        src={DIGITAL_CLUB_GIRAFFE_MARK}
+        alt=""
+        aria-hidden="true"
+        width={DIGITAL_CLUB_GIRAFFE_WIDTH}
+        height={DIGITAL_CLUB_GIRAFFE_HEIGHT}
+      />
       <svg
         className="ctf-auth-circuit"
         viewBox="0 0 720 980"
@@ -323,10 +331,12 @@ export function AuthBrand() {
         </a>
 
         <div className="ctf-auth-brand-copy">
-          <span className="ctf-auth-title-rule" aria-hidden="true" />
           <p className="ctf-auth-display">
-            <span>KIUT Cyber</span>
-            <span>Competition</span>
+            <span>
+              <span className="ctf-auth-display-kiut">KIUT</span>{" "}
+              <span className="ctf-auth-display-cyber">Cyber</span>
+            </span>
+            <span className="ctf-auth-display-cyber">Competition</span>
           </p>
         </div>
       </div>
