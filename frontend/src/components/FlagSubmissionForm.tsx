@@ -57,10 +57,15 @@ export default function FlagSubmissionForm({
   const [celebration, setCelebration] = useState<FlagCelebrationData | null>(null);
   const inFlightRef = useRef(false);
   const seenEventsRef = useRef<Set<string>>(new Set());
+  const firstBloodTimerRef = useRef<number | null>(null);
 
   const feedbackId = `${inputId}-feedback`;
 
   useEffect(() => {
+    if (firstBloodTimerRef.current !== null) {
+      window.clearTimeout(firstBloodTimerRef.current);
+      firstBloodTimerRef.current = null;
+    }
     setFlag("");
     setPhase("idle");
     setResponse(null);
@@ -73,6 +78,15 @@ export default function FlagSubmissionForm({
     inFlightRef.current = false;
     seenEventsRef.current = new Set();
   }, [challenge.id]);
+
+  useEffect(() => {
+    return () => {
+      if (firstBloodTimerRef.current !== null) {
+        window.clearTimeout(firstBloodTimerRef.current);
+        firstBloodTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!shaking) return undefined;
@@ -120,16 +134,32 @@ export default function FlagSubmissionForm({
         setShaking(false);
         if (isNewEvent) {
           const firstBlood = result.first_blood === true;
-          if (soundAllowed(notifications?.settings)) {
-            playFlagFeedbackSound(firstBlood ? "FIRST_BLOOD" : "CORRECT");
-          }
-          setCelebration({
+          const celebrationData: FlagCelebrationData = {
             kind: firstBlood ? "FIRST_BLOOD" : "SOLVE",
             challengeTitle: challenge.title,
             pointsAwarded: Number(result.points_awarded ?? 0),
             firstBloodBonus: Number(result.first_blood_bonus ?? 0),
             eventKey,
-          });
+          };
+          const playFeedbackSound = () => {
+            if (soundAllowed(notifications?.settings)) {
+              playFlagFeedbackSound(firstBlood ? "FIRST_BLOOD" : "CORRECT");
+            }
+          };
+          if (firstBlood) {
+            // Let the green success state register before the First Blood achievement takes over.
+            if (firstBloodTimerRef.current !== null) {
+              window.clearTimeout(firstBloodTimerRef.current);
+            }
+            firstBloodTimerRef.current = window.setTimeout(() => {
+              firstBloodTimerRef.current = null;
+              playFeedbackSound();
+              setCelebration(celebrationData);
+            }, 280);
+          } else {
+            playFeedbackSound();
+            setCelebration(celebrationData);
+          }
         }
         try {
           await onSolved?.(result);
