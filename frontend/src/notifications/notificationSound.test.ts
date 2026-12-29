@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  playFlagFeedbackSound,
   playLiveAnnouncementSound,
   playNotificationSound,
   resetNotificationAudioForTests,
@@ -74,5 +75,17 @@ describe("notification sound autoplay handling", () => {
     expect(playLiveAnnouncementSound("FIRST_BLOOD")).toBe(true);
     expect(playLiveAnnouncementSound("SOLVE")).toBe(true);
     expect(playLiveAnnouncementSound("MILESTONE")).toBe(true);
+  });
+
+  it("plays distinct flag feedback tones only after audio unlock", async () => {
+    vi.stubGlobal("AudioContext", FakeAudioContext as unknown as typeof AudioContext);
+    expect(playFlagFeedbackSound("INCORRECT")).toBe(false);
+    expect(playFlagFeedbackSound("CORRECT")).toBe(false);
+    expect(playFlagFeedbackSound("FIRST_BLOOD")).toBe(false);
+    unlockNotificationAudio();
+    await Promise.resolve();
+    expect(playFlagFeedbackSound("INCORRECT")).toBe(true);
+    expect(playFlagFeedbackSound("CORRECT")).toBe(true);
+    expect(playFlagFeedbackSound("FIRST_BLOOD")).toBe(true);
   });
 });

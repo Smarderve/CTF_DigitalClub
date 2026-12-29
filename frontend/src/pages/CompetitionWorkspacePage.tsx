@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import type {
@@ -6,11 +6,11 @@ import type {
   CompetitionWorkspace,
   DashboardLeaderboardEntry,
   SubmissionHistoryItem,
-  SubmissionResult,
 } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import AppShell from "../components/AppShell";
 import ChallengeResults from "../components/ChallengeResults";
+import FlagSubmissionForm from "../components/FlagSubmissionForm";
 import ParticipantAvatar from "../components/ParticipantAvatar";
 import {
   announcementAudienceLabels,
@@ -138,10 +138,7 @@ export default function CompetitionWorkspacePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<ChallengeItem | null>(null);
-  const [flag, setFlag] = useState("");
-  const [result, setResult] = useState<SubmissionResult | null>(null);
   const [challengeError, setChallengeError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
   const [unlockingHint, setUnlockingHint] = useState<number | null>(null);
   const [category, setCategory] = useState("ALL");
   const [difficulty, setDifficulty] = useState("ALL");
@@ -166,7 +163,6 @@ export default function CompetitionWorkspacePage() {
     setLoading(true);
     setWorkspace(null);
     setSelected(null);
-    setResult(null);
     setChallengeError("");
     void load();
   }, [load, session]);
@@ -199,8 +195,6 @@ export default function CompetitionWorkspacePage() {
   }
 
   async function openChallenge(id: number) {
-    setResult(null);
-    setFlag("");
     setChallengeError("");
     try {
       setSelected(await api.getChallenge(id));
@@ -219,24 +213,6 @@ export default function CompetitionWorkspacePage() {
       setChallengeError(errorMessage(err, "Hint could not be unlocked."));
     } finally {
       setUnlockingHint(null);
-    }
-  }
-
-  async function submitFlag(event: FormEvent) {
-    event.preventDefault();
-    if (!selected) return;
-    setSubmitting(true);
-    setChallengeError("");
-    try {
-      const response = await api.submitFlag(selected.id, flag);
-      setResult(response);
-      setFlag("");
-      await load();
-      setSelected(await api.getChallenge(selected.id));
-    } catch (err) {
-      setChallengeError(errorMessage(err, "Flag could not be submitted."));
-    } finally {
-      setSubmitting(false);
     }
   }
 
@@ -669,37 +645,14 @@ export default function CompetitionWorkspacePage() {
                                 </div>
                               )}
 
-                              {selected.solved ? (
-                                <p className="submission-feedback correct">You already solved this challenge.</p>
-                              ) : (
-                                <form className="flag-form" onSubmit={submitFlag}>
-                                  <div className="field">
-                                    <label htmlFor="workspace-flag">Submit flag</label>
-                                    <input
-                                      id="workspace-flag"
-                                      value={flag}
-                                      onChange={(e) => setFlag(e.target.value)}
-                                      autoComplete="off"
-                                      placeholder="flag{...}"
-                                      required
-                                    />
-                                  </div>
-                                  <button className="button" type="submit" disabled={submitting}>
-                                    {submitting ? "Checking…" : "Submit flag"}
-                                  </button>
-                                </form>
-                              )}
-
-                              {result && (
-                                <div
-                                  className={`submission-feedback ${result.correct ? "correct" : "incorrect"}`}
-                                  role="status"
-                                >
-                                  <strong>{result.correct ? "Correct" : "Incorrect"}.</strong> {result.message}{" "}
-                                  {result.correct ? `+${result.points_awarded} points.` : ""}{" "}
-                                  {result.first_blood ? "First blood!" : ""}
-                                </div>
-                              )}
+                              <FlagSubmissionForm
+                                challenge={selected}
+                                inputId="workspace-flag"
+                                onSolved={async () => {
+                                  await load();
+                                  setSelected(await api.getChallenge(selected.id));
+                                }}
+                              />
 
                               <ChallengeResults challengeId={selected.id} />
                             </div>

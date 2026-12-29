@@ -176,9 +176,14 @@ describe("ChallengeDetailPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Submit flag" }));
 
     await waitFor(() => expect(mocks.submitFlag).toHaveBeenCalledWith(7, "FLAG{TEST_VALUE}"));
-    expect(await screen.findByText("Correct flag.", { exact: false })).toBeInTheDocument();
+    expect(await screen.findByText("Correct flag! Challenge conquered.")).toBeInTheDocument();
     expect(screen.getByText("+125 points.", { exact: false })).toBeInTheDocument();
     expect(screen.getByText("First Blood! +25 bonus.", { exact: false })).toBeInTheDocument();
-    expect(await screen.findByText("You already solved this challenge.")).toBeInTheDocument();
+    expect(screen.getByTestId("flag-success-icon")).toBeInTheDocument();
+    const firstBloodDialog = await screen.findByRole("dialog", { name: "FIRST BLOOD" });
+    expect(firstBloodDialog).toHaveTextContent("YOU GOT THERE FIRST!");
+    expect(firstBloodDialog).toHaveTextContent("Layered Welcome");
+    await waitFor(() => expect(mocks.getChallenge).toHaveBeenCalledTimes(2));
+    expect(screen.getByLabelText("Flag")).toBeDisabled();
   });
 });

@@ -90,6 +90,33 @@ export function playLiveAnnouncementSound(tone: LiveAnnouncementTone = "SOLVE"):
   }
 }
 
+export type FlagFeedbackTone = "INCORRECT" | "CORRECT" | "FIRST_BLOOD";
+
+export function playFlagFeedbackSound(tone: FlagFeedbackTone): boolean {
+  if (!audioContext || audioContext.state !== "running") return false;
+  try {
+    if (tone === "FIRST_BLOOD") {
+      playTone(audioContext, { frequency: 659.25, offset: 0, duration: 0.12, peakGain: 0.06, type: "triangle" });
+      playTone(audioContext, { frequency: 880, offset: 0.1, duration: 0.13, peakGain: 0.065, type: "triangle" });
+      playTone(audioContext, { frequency: 1108.73, offset: 0.22, duration: 0.14, peakGain: 0.06, type: "triangle" });
+      playTone(audioContext, { frequency: 1318.51, offset: 0.35, duration: 0.24, peakGain: 0.06, type: "triangle" });
+      return true;
+    }
+    if (tone === "CORRECT") {
+      playTone(audioContext, { frequency: 783.99, offset: 0, duration: 0.11, peakGain: 0.05 });
+      playTone(audioContext, { frequency: 987.77, offset: 0.08, duration: 0.13, peakGain: 0.05 });
+      playTone(audioContext, { frequency: 1174.66, offset: 0.17, duration: 0.2, peakGain: 0.045 });
+      return true;
+    }
+    // Very soft, short descending interval for a confirmed incorrect flag.
+    playTone(audioContext, { frequency: 293.66, offset: 0, duration: 0.1, peakGain: 0.028, type: "sine" });
+    playTone(audioContext, { frequency: 220, offset: 0.08, duration: 0.16, peakGain: 0.025, type: "sine" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function resetNotificationAudioForTests(): void {
   audioContext = null;
 }

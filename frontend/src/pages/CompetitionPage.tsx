@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
-import type { ChallengeItem, DashboardData, SubmissionHistoryItem, SubmissionResult } from "../api/types";
+import type { ChallengeItem, DashboardData, SubmissionHistoryItem } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import AppShell from "../components/AppShell";
 import ChallengeResults from "../components/ChallengeResults";
+import FlagSubmissionForm from "../components/FlagSubmissionForm";
 import {
   difficultyLabels,
   formatBytes,
@@ -24,15 +25,12 @@ export default function CompetitionPage() {
   const [message, setMessage] = useState("");
   const [selected, setSelected] = useState<ChallengeItem | null>(null);
   const [history, setHistory] = useState<SubmissionHistoryItem[]>([]);
-  const [flag, setFlag] = useState("");
-  const [result, setResult] = useState<SubmissionResult | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState("ALL");
   const [difficulty, setDifficulty] = useState("ALL");
   const [search, setSearch] = useState("");
   const [unlockingHint, setUnlockingHint] = useState<number | null>(null);
-  const [submitting, setSubmitting] = useState(false);
   const failures = useRef(0);
   const timer = useRef<number | null>(null);
 
@@ -122,8 +120,6 @@ export default function CompetitionPage() {
   );
 
   const openChallenge = async (id: number) => {
-    setResult(null);
-    setFlag("");
     setError("");
     try {
       const detail = await api.getChallenge(id);
@@ -144,25 +140,6 @@ export default function CompetitionPage() {
       setError(err instanceof ApiError ? err.message : "Hint could not be unlocked.");
     } finally {
       setUnlockingHint(null);
-    }
-  };
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!selected) return;
-    setSubmitting(true);
-    setError("");
-    try {
-      const response = await api.submitFlag(selected.id, flag);
-      setResult(response);
-      setFlag("");
-      await load();
-      const fresh = await api.getChallenge(selected.id);
-      setSelected(fresh);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Flag could not be submitted.");
-    } finally {
-      setSubmitting(false);
     }
   };
 
@@ -376,37 +353,14 @@ export default function CompetitionPage() {
                           </div>
                         )}
 
-                        {selected.solved ? (
-                          <p className="submission-feedback correct">You already solved this challenge.</p>
-                        ) : (
-                          <form className="flag-form" onSubmit={submit}>
-                            <div className="field">
-                              <label htmlFor="flag-input">Submit flag</label>
-                              <input
-                                id="flag-input"
-                                value={flag}
-                                onChange={(e) => setFlag(e.target.value)}
-                                autoComplete="off"
-                                placeholder="flag{...}"
-                                required
-                              />
-                            </div>
-                            <button className="button" type="submit" disabled={submitting}>
-                              {submitting ? "Checking…" : "Submit flag"}
-                            </button>
-                          </form>
-                        )}
-
-                        {result && (
-                          <div
-                            className={`submission-feedback ${result.correct ? "correct" : "incorrect"}`}
-                            role="status"
-                          >
-                            <strong>{result.correct ? "Correct" : "Incorrect"}.</strong> {result.message}{" "}
-                            {result.correct ? `+${result.points_awarded} points.` : ""}{" "}
-                            {result.first_blood ? "First blood!" : ""}
-                          </div>
-                        )}
+                        <FlagSubmissionForm
+                          challenge={selected}
+                          inputId="flag-input"
+                          onSolved={async () => {
+                            await load();
+                            setSelected(await api.getChallenge(selected.id));
+                          }}
+                        />
 
                         <ChallengeResults challengeId={selected.id} />
                       </div>

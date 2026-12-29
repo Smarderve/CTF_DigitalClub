@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import arrowLeftIcon from "@iconify-icons/lucide/arrow-left";
 import downloadIcon from "@iconify-icons/lucide/download";
 import flagIcon from "@iconify-icons/lucide/flag";
 import { api, ApiError } from "../api/client";
-import type { ChallengeItem, SubmissionResult } from "../api/types";
+import type { ChallengeItem } from "../api/types";
 import AppShell from "../components/AppShell";
 import ChallengeResults from "../components/ChallengeResults";
+import FlagSubmissionForm from "../components/FlagSubmissionForm";
 import ParticipantAvatar from "../components/ParticipantAvatar";
 import ChallengeTimer from "../components/ChallengeTimer";
 import { CategoryGlyph, DifficultyGlyph } from "../components/DashboardArt";
@@ -61,9 +62,6 @@ export default function ChallengeDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
-  const [flag, setFlag] = useState("");
-  const [result, setResult] = useState<SubmissionResult | null>(null);
-  const [submitting, setSubmitting] = useState(false);
   const [unlockingHint, setUnlockingHint] = useState<number | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -121,26 +119,6 @@ export default function ChallengeDetailPage() {
       setActionError(err instanceof ApiError ? err.message : "Hint could not be unlocked.");
     } finally {
       setUnlockingHint(null);
-    }
-  }
-
-  async function submitFlag(event: FormEvent) {
-    event.preventDefault();
-    if (!challenge) return;
-    setSubmitting(true);
-    setActionError("");
-    try {
-      const response = await api.submitFlag(challenge.id, flag);
-      setResult(response);
-      setFlag("");
-      if (response.correct) {
-        const refreshed = await api.getChallenge(challenge.id);
-        setChallenge(refreshed);
-      }
-    } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "Flag could not be submitted.");
-    } finally {
-      setSubmitting(false);
     }
   }
 
@@ -348,29 +326,17 @@ export default function ChallengeDetailPage() {
               </div>
               <div className="ctf-card-body">
                 <ChallengeTimer challengeId={challenge.id} solved={Boolean(challenge.solved)} />
-                {challenge.solved ? (
-                  <p className="submission-feedback correct">You already solved this challenge.</p>
-                ) : challenge.timer_status === "PAUSED" ? (
+                {!challenge.solved && challenge.timer_status === "PAUSED" ? (
                   <p className="ctf-muted">Resume the challenge timer before submitting a flag.</p>
                 ) : (
-                  <form className="flag-form" onSubmit={submitFlag}>
-                    <div className="field">
-                      <label htmlFor="flag-input">Flag</label>
-                      <input
-                        id="flag-input"
-                        value={flag}
-                        onChange={(event) => setFlag(event.target.value)}
-                        autoComplete="off"
-                        spellCheck={false}
-                        placeholder="flag{...}"
-                        required
-                      />
-                    </div>
-                    <button className="button button-full" type="submit" disabled={submitting || !flag.trim()}>
-                      <Icon icon={flagIcon as never} width={16} height={16} aria-hidden="true" />
-                      {submitting ? "Checking…" : "Submit flag"}
-                    </button>
-                  </form>
+                  <FlagSubmissionForm
+                    challenge={challenge}
+                    inputId="flag-input"
+                    onSolved={async () => {
+                      const refreshed = await api.getChallenge(challenge.id);
+                      setChallenge(refreshed);
+                    }}
+                  />
                 )}
 
                 {!challenge.solved && challenge.timer_status !== "RUNNING" && (
@@ -386,18 +352,6 @@ export default function ChallengeDetailPage() {
                     <p className="ctf-challenge-start-note">
                       You must start the challenge before downloading files or submitting a flag.
                     </p>
-                  </div>
-                )}
-
-                {result && (
-                  <div
-                    className={`submission-feedback ${result.correct ? "correct" : "incorrect"}`}
-                    role="status"
-                  >
-                    <strong>{result.correct ? "Correct flag." : result.duplicate ? "Already solved." : "Incorrect flag."}</strong>{" "}
-                    {result.message}{" "}
-                    {result.correct ? `+${result.points_awarded} points.` : ""}{" "}
-                    {result.first_blood ? `First Blood! +${result.first_blood_bonus ?? 0} bonus.` : ""}
                   </div>
                 )}
 
