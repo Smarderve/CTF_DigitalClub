@@ -2368,6 +2368,37 @@
   box-shadow: none;
 }
 
+.ctf-solver-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ctf-workspace-activity {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ctf-workspace-activity-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: rgb(var(--ink-700));
+  font-size: 13px;
+}
+
+.ctf-avatar-silhouette {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .ctf-avatar img {
   position: absolute;
   inset: 0;

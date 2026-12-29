@@ -8,6 +8,7 @@ import { api, ApiError } from "../api/client";
 import type { ChallengeItem, SubmissionResult } from "../api/types";
 import AppShell from "../components/AppShell";
 import ChallengeResults from "../components/ChallengeResults";
+import ParticipantAvatar from "../components/ParticipantAvatar";
 import ChallengeTimer from "../components/ChallengeTimer";
 import { CategoryGlyph, DifficultyGlyph } from "../components/DashboardArt";
 import { triggerDownload } from "../certificateDesign";
@@ -210,6 +211,12 @@ export default function ChallengeDetailPage() {
                 <div className={`ctf-challenge-first-blood${challenge.first_blood_at ? " is-claimed" : ""}`}>
                   {challenge.first_blood_at ? (
                     <>
+                      <ParticipantAvatar
+                        name={challenge.first_blood_username ? `@${challenge.first_blood_username}` : "First Blood"}
+                        src={challenge.first_blood_avatar_url}
+                        variant={challenge.first_blood_avatar_variant}
+                        size="sm"
+                      />
                       <span className="ctf-first-blood-badge">First Blood</span>
                       <span>
                         {challenge.first_blood_username ? `@${challenge.first_blood_username} · ` : ""}

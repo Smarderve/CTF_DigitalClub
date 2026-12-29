@@ -255,6 +255,7 @@ export default function CheckinPage() {
                   <ParticipantAvatar
                     name={ticket.full_name ?? ticket.username ?? "Participant"}
                     src={ticket.avatar_url}
+                    variant={ticket.avatar_variant}
                     size="lg"
                     alt={`${ticket.full_name ?? "Participant"} photo`}
                   />
@@ -394,6 +395,7 @@ export default function CheckinPage() {
                             <ParticipantAvatar
                               name={item.full_name ?? item.username ?? "Participant"}
                               src={item.avatar_url}
+                              variant={item.avatar_variant}
                               size="sm"
                             />
                             <div>

@@ -3,6 +3,7 @@ import { Icon } from "@iconify/react";
 import awardIcon from "@iconify-icons/lucide/award";
 import { api } from "../../api/client";
 import type { AdminCertificatesResponse } from "../../api/types";
+import ParticipantAvatar from "../../components/ParticipantAvatar";
 
 export default function AdminCertificatesPage() {
   const [filter, setFilter] = useState("pending");
@@ -129,8 +130,18 @@ export default function AdminCertificatesPage() {
                     )}
                   </td>
                   <td>
-                    <strong>{row.full_name}</strong><br />
-                    <span style={{ color: "rgb(var(--ink-500))" }}>@{row.username}</span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <ParticipantAvatar
+                        name={row.full_name || row.username}
+                        src={row.avatar_url}
+                        variant={row.avatar_variant}
+                        size="sm"
+                      />
+                      <div>
+                        <strong>{row.full_name}</strong><br />
+                        <span style={{ color: "rgb(var(--ink-500))" }}>@{row.username}</span>
+                      </div>
+                    </div>
                   </td>
                   <td>{row.university?.short_name || "—"}</td>
                   <td>{row.account_type}</td>

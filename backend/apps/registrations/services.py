@@ -1032,6 +1032,18 @@ def participant_payload(registration: Registration) -> dict:
     }
 
 
+def _applicant_avatar_url(user):
+    from apps.accounts.services import avatar_url_for
+
+    return avatar_url_for(user)
+
+
+def _applicant_avatar_variant(user):
+    from apps.accounts.services import avatar_variant_for
+
+    return avatar_variant_for(user)
+
+
 def admin_list_payload(registration: Registration) -> dict:
     return {
         "id": registration.pk,
@@ -1044,6 +1056,8 @@ def admin_list_payload(registration: Registration) -> dict:
             "last_name": registration.user.last_name,
             "email": registration.user.email,
             "phone_number": registration.user.phone_number,
+            "avatar_url": _applicant_avatar_url(registration.user),
+            "avatar_variant": _applicant_avatar_variant(registration.user),
         },
         "university": _university_payload(registration.university),
         "audience": registration.audience,

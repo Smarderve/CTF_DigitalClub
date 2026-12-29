@@ -4,6 +4,7 @@ import { api, ApiError, fieldErrors } from "../../api/client";
 import type { AdminRegistrationDetail } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { AccessDenied, FieldError } from "../../components/Layout";
+import ParticipantAvatar from "../../components/ParticipantAvatar";
 import {
   audienceLabels,
   errorMessage,
@@ -180,8 +181,18 @@ export default function AdminRegistrationDetailPage() {
                 <div>
                   <dt>Applicant</dt>
                   <dd>
-                    {registration.applicant.full_name} · @{registration.applicant.username} · {registration.applicant.email}
-                    {registration.applicant.phone_number ? ` · ${registration.applicant.phone_number}` : ""}
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                      <ParticipantAvatar
+                        name={registration.applicant.full_name || registration.applicant.username}
+                        src={registration.applicant.avatar_url}
+                        variant={registration.applicant.avatar_variant}
+                        size="sm"
+                      />
+                      <span>
+                        {registration.applicant.full_name} · @{registration.applicant.username} · {registration.applicant.email}
+                        {registration.applicant.phone_number ? ` · ${registration.applicant.phone_number}` : ""}
+                      </span>
+                    </span>
                   </dd>
                 </div>
                 <div>

@@ -53,6 +53,8 @@ class RegistrationTests(ApiTestMixin, APITestCase):
         self.assertTrue(user.consent_accepted)
         self.assertEqual(user.account_status, User.AccountStatus.ACTIVE)
         self.assertTrue(user.password.startswith("argon2"))
+        self.assertTrue(user.avatar_variant)
+        self.assertEqual(data["session"]["user"]["avatar_variant"]["id"], user.avatar_variant)
 
         registration = Registration.objects.get(user=user)
         self.assertEqual(registration.status, "APPROVED")

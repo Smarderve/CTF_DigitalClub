@@ -6,6 +6,7 @@ import { api, ApiError } from "../../api/client";
 import type { AdminEvent, AdminRegistrationListResponse, University } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { AccessDenied } from "../../components/Layout";
+import ParticipantAvatar from "../../components/ParticipantAvatar";
 import {
   audienceLabels,
   errorMessage,
@@ -211,11 +212,21 @@ export default function AdminRegistrationsPage() {
                       {data.results.map((item) => (
                         <tr key={item.id}>
                           <td>
-                            {item.applicant.full_name}
-                            <div className="cell-sub">{item.applicant.email}</div>
-                            {item.applicant.phone_number && (
-                              <div className="cell-sub">{item.applicant.phone_number}</div>
-                            )}
+                            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                              <ParticipantAvatar
+                                name={item.applicant.full_name || item.applicant.username}
+                                src={item.applicant.avatar_url}
+                                variant={item.applicant.avatar_variant}
+                                size="sm"
+                              />
+                              <div>
+                                {item.applicant.full_name}
+                                <div className="cell-sub">{item.applicant.email}</div>
+                                {item.applicant.phone_number && (
+                                  <div className="cell-sub">{item.applicant.phone_number}</div>
+                                )}
+                              </div>
+                            </div>
                           </td>
                           <td>{item.event.name}</td>
                           <td>

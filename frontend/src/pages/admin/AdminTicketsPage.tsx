@@ -599,6 +599,7 @@ export default function AdminTicketsPage() {
                     <ParticipantAvatar
                       name={item.full_name ?? item.username ?? "Participant"}
                       src={item.avatar_url}
+                      variant={item.avatar_variant}
                       size="sm"
                     />
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -681,6 +682,7 @@ export default function AdminTicketsPage() {
                       <ParticipantAvatar
                         name={ticket.full_name ?? ticket.username ?? "Participant"}
                         src={ticket.avatar_url}
+                        variant={ticket.avatar_variant}
                         size="lg"
                         alt={`${ticket.full_name ?? "Participant"} photo`}
                       />
@@ -879,7 +881,7 @@ export default function AdminTicketsPage() {
                     <tr key={item.id}>
                       <td>
                         <div className="ticket-result-person" style={{ padding: 0, border: 0, background: "none" }}>
-                          <ParticipantAvatar name={item.full_name || item.username} src={item.avatar_url} size="sm" />
+                          <ParticipantAvatar name={item.full_name || item.username} src={item.avatar_url} variant={item.avatar_variant} size="sm" />
                           <div>
                             <strong>{item.full_name}</strong>
                             <span>
@@ -1115,7 +1117,7 @@ export default function AdminTicketsPage() {
               </div>
             </div>
             <div className="ticket-result-person">
-              <ParticipantAvatar name={record.full_name || record.username} src={record.avatar_url} size="lg" />
+              <ParticipantAvatar name={record.full_name || record.username} src={record.avatar_url} variant={record.avatar_variant} size="lg" />
               <div>
                 <strong>{record.full_name}</strong>
                 <span>

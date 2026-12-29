@@ -1,5 +1,5 @@
 from django.contrib.auth.base_user import AbstractBaseUser
-from django.db import models
+from django.db import IntegrityError, models, transaction
 from django.db.models import Q
 from django.db.models.functions import Lower
 from django.utils import timezone
@@ -42,6 +42,9 @@ class User(AbstractBaseUser):
     profile_photo = models.FileField(
         upload_to="private/profile_photos/%Y/%m/", blank=True, default=""
     )
+    # Stable catalog identifier for the account's default silhouette avatar.
+    # Assigned once and kept as the fallback while a profile photo is present.
+    avatar_variant = models.CharField(max_length=96, null=True, blank=True, editable=False)
     account_category = models.CharField(
         max_length=16, choices=AccountCategory.choices, default=AccountCategory.COMPETITOR
     )
@@ -108,6 +111,11 @@ class User(AbstractBaseUser):
                 Lower("username"),
                 name="uniq_username_case_insensitive",
             ),
+            models.UniqueConstraint(
+                fields=["avatar_variant"],
+                condition=Q(avatar_variant__isnull=False),
+                name="uniq_avatar_variant",
+            ),
         ]
 
     def __str__(self):
@@ -118,7 +126,39 @@ class User(AbstractBaseUser):
         if self.username:
             self.username = normalize_username(self.username)
         self.registration_number_normalized = normalize_registration_number(self.registration_number)
-        super().save(*args, **kwargs)
+        if self.avatar_variant:
+            super().save(*args, **kwargs)
+            return
+
+        from apps.accounts import avatars
+
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None:
+            update_fields = list(update_fields)
+            if "avatar_variant" not in update_fields:
+                update_fields.append("avatar_variant")
+            kwargs["update_fields"] = update_fields
+
+        original_pk = self.pk
+        failed_candidates: set[str] = set()
+        attempts = min(64, max(1, avatars.variant_count()))
+        for _ in range(attempts):
+            candidate = avatars.pick_available_variant(exclude=failed_candidates, user_model=type(self))
+            self.avatar_variant = candidate
+            try:
+                with transaction.atomic():
+                    super().save(*args, **kwargs)
+                return
+            except IntegrityError as exc:
+                self.pk = original_pk
+                self.avatar_variant = None
+                if avatars.is_variant_collision(exc, candidate, user_model=type(self)):
+                    failed_candidates.add(candidate)
+                    continue
+                raise
+        raise avatars.AvatarVariantExhausted(
+            "No unused default avatar variants remain in the catalog. Extend the catalog before creating more accounts."
+        )
 
     def _active_role_names(self) -> set[str]:
         cache = getattr(self, "_role_names_cache", None)

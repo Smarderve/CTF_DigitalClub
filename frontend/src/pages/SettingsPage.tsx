@@ -591,6 +591,7 @@ export default function SettingsPage() {
                       <ParticipantAvatar
                         name={profile.full_name || profile.username}
                         src={avatarPreview}
+                        variant={profile.avatar_variant}
                         size="lg"
                         alt="Profile photo"
                       />

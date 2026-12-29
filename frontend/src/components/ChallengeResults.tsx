@@ -1,6 +1,7 @@
 import { api } from "../api/client";
 import { errorMessage, formatDateTime, formatDuration } from "../format";
 import { usePolling } from "../hooks/usePolling";
+import ParticipantAvatar from "./ParticipantAvatar";
 
 export default function ChallengeResults({ challengeId }: { challengeId: number }) {
   const { data, loading, error, refresh } = usePolling(
@@ -46,6 +47,12 @@ export default function ChallengeResults({ challengeId }: { challengeId: number 
 
       {data && !data.frozen && firstBlood && (
         <div className="ctf-first-blood-card">
+          <ParticipantAvatar
+            name={`@${firstBlood.username}`}
+            src={firstBlood.avatar_url}
+            variant={firstBlood.avatar_variant}
+            size="sm"
+          />
           <span className="ctf-first-blood-badge">First Blood</span>
           <strong>@{firstBlood.username}</strong>
           <span className="ctf-first-blood-meta">
@@ -66,7 +73,13 @@ export default function ChallengeResults({ challengeId }: { challengeId: number 
           </div>
           {otherSolvers.map((row, index) => (
             <div key={`${row.username}-${row.solved_at}-${index}`} className="ctf-solve-history-row" role="row">
-              <span role="cell">
+              <span role="cell" className="ctf-solver-person">
+                <ParticipantAvatar
+                  name={`@${row.username}`}
+                  src={row.avatar_url}
+                  variant={row.avatar_variant}
+                  size="sm"
+                />
                 <strong>@{row.username}</strong>
                 {row.university?.short_name ? <small> · {row.university.short_name}</small> : null}
               </span>

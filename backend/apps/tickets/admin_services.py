@@ -26,6 +26,7 @@ def checkin_payload(checkin: CheckIn, *, include_qr: bool = False) -> dict:
         "email": payload["email"],
         "phone_number": payload["phone_number"],
         "avatar_url": payload["avatar_url"],
+        "avatar_variant": payload.get("avatar_variant"),
         "university": payload["university"],
         "university_name": payload["university_name"],
         "audience": payload["audience"],

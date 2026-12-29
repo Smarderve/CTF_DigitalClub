@@ -118,6 +118,7 @@ export default function TicketPage() {
               <ParticipantAvatar
                 name={active.full_name || active.username || "Participant"}
                 src={active.avatar_url}
+                variant={active.avatar_variant}
                 size="lg"
                 alt={`${active.full_name ?? "Participant"} photo`}
               />

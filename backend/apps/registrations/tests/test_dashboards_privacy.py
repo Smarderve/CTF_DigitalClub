@@ -172,7 +172,7 @@ class DashboardAndPrivacyTests(Phase2TestMixin, APITestCase):
             self.assertNotIn(secret, dumped)
         self.assertEqual(
             set(data["results"][0].keys()),
-            {"rank", "username", "full_name", "avatar_url", "university", "points", "solves", "first_bloods"},
+            {"rank", "username", "full_name", "avatar_url", "avatar_variant", "university", "points", "solves", "first_bloods"},
         )
 
         # A participant can opt out; they disappear from public standings.

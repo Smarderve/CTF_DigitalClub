@@ -1,4 +1,5 @@
 import type { TicketItem } from "./api/types";
+import { drawAvatarVariantOnCanvas } from "./avatar";
 import { triggerDownload } from "./certificateDesign";
 
 const W = 760;
@@ -29,15 +30,6 @@ function wrapText(text: string, maxChars: number): string[] {
   }
   if (line) lines.push(line);
   return lines.length > 0 ? lines : [""];
-}
-
-function initials(name: string): string {
-  const parts = (name || "").trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "A";
-  return parts
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
 }
 
 function roundedRect(
@@ -169,17 +161,17 @@ export async function renderTicketCanvas(
   context.lineTo(W / 2 + 52, afterEvent);
   context.stroke();
 
-  // Participant photo or default initials avatar.
+  // Participant photo or the account's assigned human silhouette avatar.
   const avatarY = afterEvent + 112;
   const avatarRadius = 56;
-  context.save();
-  context.beginPath();
-  context.arc(W / 2, avatarY, avatarRadius, 0, Math.PI * 2);
-  context.closePath();
-  context.fillStyle = COLOR.pale;
-  context.fill();
-  context.clip();
   if (avatarImage) {
+    context.save();
+    context.beginPath();
+    context.arc(W / 2, avatarY, avatarRadius, 0, Math.PI * 2);
+    context.closePath();
+    context.fillStyle = COLOR.pale;
+    context.fill();
+    context.clip();
     const size = Math.min(avatarImage.width, avatarImage.height);
     const sx = (avatarImage.width - size) / 2;
     const sy = (avatarImage.height - size) / 2;
@@ -194,13 +186,10 @@ export async function renderTicketCanvas(
       avatarRadius * 2,
       avatarRadius * 2,
     );
+    context.restore();
   } else {
-    context.fillStyle = COLOR.green;
-    context.font = "700 38px Arial, Helvetica, sans-serif";
-    context.textAlign = "center";
-    context.fillText(initials(ticket.full_name || ticket.username || "Participant"), W / 2, avatarY + 13);
+    drawAvatarVariantOnCanvas(context, ticket.avatar_variant, W / 2, avatarY, avatarRadius);
   }
-  context.restore();
   context.strokeStyle = COLOR.green;
   context.lineWidth = 3;
   context.beginPath();

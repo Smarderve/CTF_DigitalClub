@@ -19,7 +19,7 @@ from django.utils import timezone
 
 from apps.accounts.models import PermissionGrant, RoleAssignment, User
 from apps.accounts.roles import PermissionCode
-from apps.accounts.services import avatar_url_for
+from apps.accounts.services import avatar_url_for, avatar_variant_for
 from apps.announcements.models import Announcement
 from apps.audit import services as audit
 from apps.audit.models import AuditLog
@@ -343,6 +343,7 @@ def _user_row(user: User) -> dict:
     return {
         "id": user.pk,
         "avatar_url": avatar_url_for(user),
+        "avatar_variant": avatar_variant_for(user),
         "full_name": user.full_name,
         "username": user.username,
         "email": user.email,
@@ -894,6 +895,7 @@ def admin_certificates_payload(actor, params) -> dict:
             "username": reg.user.username,
             "email": reg.user.email,
             "avatar_url": avatar_url_for(reg.user),
+            "avatar_variant": avatar_variant_for(reg.user),
             "university": _university_payload(reg.university),
             "account_type": reg.audience,
             "is_winner": any(spec["certificate_type"] == Certificate.CertificateType.WINNER for spec in expected_specs),

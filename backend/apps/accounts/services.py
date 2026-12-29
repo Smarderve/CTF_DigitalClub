@@ -255,6 +255,16 @@ def register_user(
             400,
             {"fields": {"registration_number": ["This registration number is already registered at this university."]}},
         )
+    except Exception as exc:
+        from apps.accounts import avatars
+
+        if isinstance(exc, avatars.AvatarVariantExhausted):
+            raise ApiError(
+                "AVATAR_VARIANTS_EXHAUSTED",
+                "No unique default avatar variants are available. Contact the organisers.",
+                503,
+            ) from exc
+        raise
 
     audit.record(
         actor=user,
@@ -632,6 +642,24 @@ def avatar_url_for(user) -> str | None:
     return f"/api/v1/auth/avatar/{user.pk}/?v={version}"
 
 
+def avatar_variant_for(user) -> dict | None:
+    """Return the persisted visual variant assigned to an account.
+
+    Existing assignments are never regenerated. A legacy account with no
+    assignment is repaired once and saved before its payload is returned.
+    """
+    if user is None:
+        return None
+    from apps.accounts import avatars
+
+    variant_id = getattr(user, "avatar_variant", None)
+    if not variant_id and getattr(user, "pk", None):
+        user.avatar_variant = avatars.pick_available_variant(user_model=type(user))
+        user.save(update_fields=["avatar_variant", "updated_at"])
+        variant_id = user.avatar_variant
+    return avatars.variant_payload(variant_id)
+
+
 def university_for_display(user, registration=None) -> University | None:
     """Current account university, falling back to the registration record."""
     university = getattr(user, "university", None)
@@ -660,6 +688,7 @@ def account_profile_payload(user: User) -> dict:
         "gender": user.gender,
         "gender_label": user.get_gender_display(),
         "avatar_url": avatar_url_for(user),
+        "avatar_variant": avatar_variant_for(user),
         "public_listing_opt_out": user.public_listing_opt_out,
         "account_category": user.effective_category,
         "account_status": user.account_status,
@@ -869,6 +898,7 @@ def _participant_search_row(user: User, registration, standings_by_username: dic
         "username": user.username,
         "full_name": _public_display_name(user),
         "avatar_url": avatar_url_for(user),
+        "avatar_variant": avatar_variant_for(user),
         "university": university_display_payload(user, registration),
         "participation_category": _public_participation_label(user),
         "rank": standing["rank"] if standing else None,
@@ -1047,6 +1077,7 @@ def public_participant_profile(username: str) -> dict:
         "username": user.username,
         "full_name": _public_display_name(user),
         "avatar_url": avatar_url_for(user),
+        "avatar_variant": avatar_variant_for(user),
         "university": university_display_payload(user, reg),
         "participation_category": _public_participation_label(user),
         "event": {"name": event.name, "slug": event.slug},
@@ -1085,6 +1116,7 @@ def session_payload(user: User, request=None) -> dict:
             "phone_number": user.phone_number,
             "gender": user.gender,
             "avatar_url": avatar_url_for(user),
+            "avatar_variant": avatar_variant_for(user),
             "display_name": user.username or user.full_name,
             "account_category": user.effective_category,
             "account_status": user.account_status,

@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import userRoundIcon from "@iconify-icons/lucide/user-round";
 import { api } from "../../api/client";
+import ParticipantAvatar from "../../components/ParticipantAvatar";
 
 export default function AdminUserDetailPage() {
   const { id } = useParams();
@@ -52,7 +53,15 @@ export default function AdminUserDetailPage() {
         </div>
       </div>
       <div className="admin-card">
-        <h2>{user.full_name}</h2>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 14 }}>
+          <ParticipantAvatar
+            name={user.full_name || user.username}
+            src={user.avatar_url}
+            variant={user.avatar_variant}
+            size="md"
+          />
+          <h2>{user.full_name}</h2>
+        </div>
         <div className="admin-grid cols-3">
           <div><strong>Username</strong><br />@{user.username}</div>
           <div><strong>Email</strong><br />{user.email}</div>

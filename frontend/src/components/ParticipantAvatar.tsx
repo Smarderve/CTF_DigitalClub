@@ -1,23 +1,18 @@
 import { useEffect, useState } from "react";
-
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "A";
-  return parts
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
+import type { AvatarVariant } from "../api/types";
+import { avatarBackground, resolveAvatarVariant } from "../avatar";
 
 export default function ParticipantAvatar({
   name,
   src,
+  variant,
   size = "md",
   className = "",
   alt,
 }: {
-  name: string;
+  name?: string;
   src?: string | null;
+  variant?: AvatarVariant | null;
   size?: "sm" | "md" | "lg";
   className?: string;
   alt?: string;
@@ -28,10 +23,11 @@ export default function ParticipantAvatar({
     setFailed(false);
   }, [src]);
 
+  const resolved = resolveAvatarVariant(variant);
   const classes = `ctf-avatar ctf-avatar-${size}${className ? ` ${className}` : ""}`;
   if (src && !failed) {
     return (
-      <span className={classes}>
+      <span className={classes} data-avatar-variant={resolved.id}>
         <img src={src} alt={alt ?? ""} decoding="async" onError={() => setFailed(true)} />
       </span>
     );
@@ -39,11 +35,19 @@ export default function ParticipantAvatar({
   return (
     <span
       className={classes}
-      role={alt ? "img" : undefined}
-      aria-label={alt || undefined}
-      aria-hidden={alt ? undefined : true}
+      style={{ background: avatarBackground(resolved) }}
+      data-avatar-variant={resolved.id}
+      role={alt || name ? "img" : undefined}
+      aria-label={alt || name || "Profile avatar"}
+      aria-hidden={alt || name ? undefined : true}
     >
-      {initials(name || "Account")}
+      <svg className="ctf-avatar-silhouette" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+        <circle cx="32" cy="21" r="11.2" fill={resolved.silhouette_color} />
+        <path
+          d="M11 58c0-12 9.4-23 21-23s21 11 21 23H11z"
+          fill={resolved.silhouette_color}
+        />
+      </svg>
     </span>
   );
 }

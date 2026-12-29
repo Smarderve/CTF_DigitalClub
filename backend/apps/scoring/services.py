@@ -130,7 +130,7 @@ def leaderboard(event: Event, *, public: bool = True, limit: int | None = None) 
     mode lists every active competitor account immediately, even without an
     approved registration or email verification.
     """
-    from apps.accounts.services import avatar_url_for, university_display_payload
+    from apps.accounts.services import avatar_url_for, avatar_variant_for, university_display_payload
 
     regs_by_user: dict[int, Registration] = {}
     users: list[User] = []
@@ -211,6 +211,7 @@ def leaderboard(event: Event, *, public: bool = True, limit: int | None = None) 
             "username": user.username,
             "full_name": full_name,
             "avatar_url": avatar_url_for(user),
+            "avatar_variant": avatar_variant_for(user),
             "university": university_display_payload(user, reg),
             "points": totals.get(user.pk, 0),
             "solves": solve_counts.get(user.pk, 0),
@@ -234,6 +235,8 @@ def leaderboard(event: Event, *, public: bool = True, limit: int | None = None) 
 def public_feed(event: Event, *, limit: int = 30) -> dict:
     if event.scoreboard_freeze_enabled and event.results_published_at is None:
         return {"frozen": True, "activity": [], "first_bloods": []}
+    from apps.accounts.services import avatar_url_for, avatar_variant_for
+
     solves = (
         Solve.objects.filter(
             event=event,
@@ -247,6 +250,8 @@ def public_feed(event: Event, *, limit: int = 30) -> dict:
         {
             "challenge": {"id": solve.challenge_id, "title": solve.challenge.title, "category": solve.challenge.category},
             "username": solve.user.username,
+            "avatar_url": avatar_url_for(solve.user),
+            "avatar_variant": avatar_variant_for(solve.user),
             "university": {
                 "name": solve.registration.university.name,
                 "short_name": solve.registration.university.short_name,

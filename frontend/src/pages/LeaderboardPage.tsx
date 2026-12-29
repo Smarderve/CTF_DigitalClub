@@ -154,6 +154,7 @@ export default function LeaderboardPage() {
                               <ParticipantAvatar
                                 name={row.full_name || row.username}
                                 src={row.avatar_url}
+                                variant={row.avatar_variant}
                                 size="sm"
                               />
                             </Link>

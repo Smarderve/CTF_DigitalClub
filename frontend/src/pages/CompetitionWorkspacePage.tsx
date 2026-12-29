@@ -11,6 +11,7 @@ import type {
 import { useAuth } from "../auth/AuthContext";
 import AppShell from "../components/AppShell";
 import ChallengeResults from "../components/ChallengeResults";
+import ParticipantAvatar from "../components/ParticipantAvatar";
 import {
   announcementAudienceLabels,
   difficultyLabels,
@@ -757,6 +758,32 @@ export default function CompetitionWorkspacePage() {
                   ? "No public solve activity yet."
                   : `${workspace.activity.length} recent public activity item${workspace.activity.length === 1 ? "" : "s"} recorded.`}
               </p>
+              {workspace.activity.length > 0 && (
+                <ul className="ctf-workspace-activity">
+                  {(workspace.activity as Array<{
+                    username: string;
+                    avatar_url?: string | null;
+                    avatar_variant?: import("../api/types").AvatarVariant | null;
+                    challenge?: { id: number; title: string };
+                    is_first_blood?: boolean;
+                    solved_at?: string;
+                  }>).slice(0, 5).map((item, index) => (
+                    <li key={`${item.username}-${item.solved_at ?? index}`} className="ctf-workspace-activity-row">
+                      <ParticipantAvatar
+                        name={`@${item.username}`}
+                        src={item.avatar_url}
+                        variant={item.avatar_variant}
+                        size="sm"
+                      />
+                      <span>
+                        <strong>@{item.username}</strong>
+                        {item.challenge?.title ? ` solved ${item.challenge.title}` : " solved a challenge"}
+                        {item.is_first_blood ? " · First Blood" : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           </div>
         )}

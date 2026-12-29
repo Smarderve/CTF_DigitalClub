@@ -165,7 +165,7 @@ export default function GlobalSearch({
                   className="ctf-search-row ctf-search-person"
                   onClick={() => go(`/participants/${item.username}`)}
                 >
-                  <ParticipantAvatar name={item.full_name || item.username} src={item.avatar_url} size="sm" />
+                  <ParticipantAvatar name={item.full_name || item.username} src={item.avatar_url} variant={item.avatar_variant} size="sm" />
                   <span>
                     <strong>{item.full_name || item.username}</strong>
                     <small>

@@ -128,6 +128,9 @@ def effective_first_blood_bonus(challenge: Challenge) -> int:
 
 
 def competitor_challenge_payload(challenge: Challenge, user) -> dict:
+    from apps.accounts.services import avatar_url_for, avatar_variant_for
+
+    first_blood_user = challenge.first_blood_user if challenge.first_blood_user_id else None
     accessed = set(HintAccess.objects.filter(user=user, hint__challenge=challenge).values_list("hint_id", flat=True))
     hints = [hint_payload(hint, unlocked=hint.pk in accessed) for hint in challenge.hints.filter(released=True)]
     payload = {
@@ -150,11 +153,16 @@ def competitor_challenge_payload(challenge: Challenge, user) -> dict:
         "release_at": challenge.release_at.isoformat() if challenge.release_at else None,
         "first_blood_at": challenge.first_blood_at.isoformat() if challenge.first_blood_at else None,
         "first_blood_username": challenge.first_blood_user.username if challenge.first_blood_user_id else None,
+        "first_blood_avatar_url": avatar_url_for(first_blood_user),
+        "first_blood_avatar_variant": avatar_variant_for(first_blood_user),
     }
     return payload
 
 
 def admin_challenge_payload(challenge: Challenge) -> dict:
+    from apps.accounts.services import avatar_url_for, avatar_variant_for
+
+    first_blood_user = challenge.first_blood_user if challenge.first_blood_user_id else None
     hints = [
         {
             "id": hint.pk,
@@ -197,6 +205,8 @@ def admin_challenge_payload(challenge: Challenge) -> dict:
         "solve_count": challenge.solve_count,
         "first_blood_at": challenge.first_blood_at.isoformat() if challenge.first_blood_at else None,
         "first_blood_username": challenge.first_blood_user.username if challenge.first_blood_user_id else None,
+        "first_blood_avatar_url": avatar_url_for(first_blood_user),
+        "first_blood_avatar_variant": avatar_variant_for(first_blood_user),
         "attachments": [attachment_metadata(a) for a in challenge.attachments.filter(removed_at__isnull=True)],
         "hints": hints,
         "created_at": challenge.created_at.isoformat(),

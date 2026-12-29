@@ -6,6 +6,7 @@ import externalLinkIcon from "@iconify-icons/lucide/external-link";
 import { Link, useSearchParams } from "react-router-dom";
 import type { NotificationItem } from "../api/types";
 import AppShell from "../components/AppShell";
+import ParticipantAvatar from "../components/ParticipantAvatar";
 import { errorMessage, formatDateTime, formatMessageTimestamps, labelFor, notificationCategoryLabels } from "../format";
 import { notificationCategoryIcon, useNotifications } from "../notifications/NotificationContext";
 
@@ -263,7 +264,17 @@ export default function NotificationsPage() {
                 {selected.sender?.name && (
                   <div>
                     <dt>Sender</dt>
-                    <dd>{selected.sender.name}</dd>
+                    <dd>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                        <ParticipantAvatar
+                          name={selected.sender.name}
+                          src={selected.sender.avatar_url}
+                          variant={selected.sender.avatar_variant}
+                          size="sm"
+                        />
+                        {selected.sender.name}
+                      </span>
+                    </dd>
                   </div>
                 )}
                 <div>

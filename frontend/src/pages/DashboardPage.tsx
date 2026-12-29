@@ -415,7 +415,7 @@ export default function DashboardPage() {
             <div className="ctf-home-identity">
               <div className="ctf-home-avatar-wrap">
                 <span className="ctf-home-avatar-halo" aria-hidden="true" />
-                <ParticipantAvatar name={displayName} src={data.avatar_url} size="lg" alt={displayName} className="ctf-home-avatar" />
+                <ParticipantAvatar name={displayName} src={data.avatar_url} variant={data.avatar_variant} size="lg" alt={displayName} className="ctf-home-avatar" />
                 <span className="ctf-home-avatar-status" title="Active account" />
               </div>
               <div className="ctf-home-identity-copy">
@@ -536,7 +536,7 @@ export default function DashboardPage() {
                     {data.leaderboard.results.slice(0, 6).map((row) => (
                       <li key={row.username}>
                         <span className="ctf-home-mini-rank">#{String(row.rank).padStart(2, "0")}</span>
-                        <ParticipantAvatar name={row.full_name || row.username} src={row.avatar_url} size="sm" />
+                        <ParticipantAvatar name={row.full_name || row.username} src={row.avatar_url} variant={row.avatar_variant} size="sm" />
                         <div>
                           <strong>{row.full_name || row.username}</strong>
                           <small>@{row.username}{row.university?.short_name ? ` · ${row.university.short_name}` : ""}</small>

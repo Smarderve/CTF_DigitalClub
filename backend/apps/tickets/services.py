@@ -160,7 +160,7 @@ def _ticket_university(user, registration):
 
 
 def ticket_payload(ticket: Ticket, *, reveal_token: bool = False) -> dict:
-    from apps.accounts.services import avatar_url_for
+    from apps.accounts.services import avatar_url_for, avatar_variant_for
 
     user = ticket.user
     registration = ticket.registration
@@ -183,6 +183,7 @@ def ticket_payload(ticket: Ticket, *, reveal_token: bool = False) -> dict:
         "audience": registration.audience,
         "participation_category": "Competitor" if registration.audience == Registration.Audience.COMPETITOR else "Guest / Attendee",
         "avatar_url": avatar_url_for(user),
+        "avatar_variant": avatar_variant_for(user),
     }
     if reveal_token:
         token = _token_for(ticket)
@@ -245,7 +246,7 @@ def ensure_user_ticket(user) -> Ticket | None:
 
 
 def staff_ticket_payload(ticket: Ticket, *, include_qr: bool = False) -> dict:
-    from apps.accounts.services import avatar_url_for
+    from apps.accounts.services import avatar_url_for, avatar_variant_for
 
     registration = ticket.registration
     user = ticket.user
@@ -276,6 +277,7 @@ def staff_ticket_payload(ticket: Ticket, *, include_qr: bool = False) -> dict:
         "email": user.email,
         "phone_number": user.phone_number,
         "avatar_url": avatar_url_for(user),
+        "avatar_variant": avatar_variant_for(user),
         "university": university.short_name if university else "",
         "university_name": university.name if university else "",
         "audience": registration.audience,

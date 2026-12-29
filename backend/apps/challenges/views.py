@@ -234,6 +234,7 @@ class AdminChallengeActivityView(SecureAPIView):
     def get(self, request, pk: int):
         from django.db.models import Count
 
+        from apps.accounts.services import avatar_url_for, avatar_variant_for
         from apps.submissions.models import Solve, Submission
 
         challenge = Challenge.objects.select_related("event", "first_blood_user").filter(pk=pk).first()
@@ -260,6 +261,8 @@ class AdminChallengeActivityView(SecureAPIView):
                 "first_blood": (
                     {
                         "username": challenge.first_blood_user.username if challenge.first_blood_user_id else None,
+                        "avatar_url": avatar_url_for(challenge.first_blood_user) if challenge.first_blood_user_id else None,
+                        "avatar_variant": avatar_variant_for(challenge.first_blood_user) if challenge.first_blood_user_id else None,
                         "at": challenge.first_blood_at.isoformat() if challenge.first_blood_at else None,
                     }
                 ),
@@ -272,6 +275,8 @@ class AdminChallengeActivityView(SecureAPIView):
                 "solvers": [
                     {
                         "username": solve.user.username,
+                        "avatar_url": avatar_url_for(solve.user),
+                        "avatar_variant": avatar_variant_for(solve.user),
                         "university": (
                             solve.user.university.short_name
                             if solve.user.university_id and solve.user.university
@@ -288,6 +293,8 @@ class AdminChallengeActivityView(SecureAPIView):
                     {
                         "id": item.pk,
                         "username": item.user.username,
+                        "avatar_url": avatar_url_for(item.user),
+                        "avatar_variant": avatar_variant_for(item.user),
                         "result": item.result,
                         "points_awarded": item.points_awarded,
                         "created_at": item.created_at.isoformat(),

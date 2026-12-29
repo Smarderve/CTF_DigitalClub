@@ -75,13 +75,26 @@ def notify(
     )
 
 
+def _sender_avatar_fields(user) -> dict:
+    if user is None:
+        return {}
+    from apps.accounts.services import avatar_url_for, avatar_variant_for
+
+    return {
+        "avatar_url": avatar_url_for(user),
+        "avatar_variant": avatar_variant_for(user),
+    }
+
+
 def _announcement_payload_fields(announcement) -> dict:
     sender = None
     if announcement.author_id and announcement.source == "ADMIN":
+        author = announcement.author
         sender = {
             "id": announcement.author_id,
-            "name": announcement.author.full_name or announcement.author.username,
-            "username": announcement.author.username,
+            "name": author.full_name or author.username,
+            "username": author.username,
+            **_sender_avatar_fields(author),
         }
     return {
         "title": announcement.title,
@@ -126,6 +139,12 @@ def notification_payload(notification: Notification) -> dict:
         category = notification.category if notification.category in Notification.Category.values else category_for_kind(notification.kind)
         action_url = (notification.data or {}).get("action_url") or (notification.data or {}).get("destination") or ""
         sender = (notification.data or {}).get("sender")
+        if isinstance(sender, dict) and sender.get("id") and "avatar_variant" not in sender:
+            from apps.accounts.models import User
+
+            sender_user = User.objects.filter(pk=sender["id"]).first()
+            if sender_user is not None:
+                sender = {**sender, **_sender_avatar_fields(sender_user)}
         published_at = notification.created_at.isoformat()
         data = dict(notification.data or {})
         announcement_id = None

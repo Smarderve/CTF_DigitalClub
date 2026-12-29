@@ -546,7 +546,7 @@ export default function AdminLayout() {
                 aria-expanded={accountOpen}
                 onClick={() => setAccountOpen((open) => !open)}
               >
-                <ParticipantAvatar name={fullName} src={session?.user.avatar_url} size="sm" />
+                <ParticipantAvatar name={fullName} src={session?.user.avatar_url} variant={session?.user.avatar_variant} size="sm" />
               </button>
               {accountOpen && (
                 <div className="ctf-account-menu" role="menu">

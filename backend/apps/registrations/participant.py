@@ -417,10 +417,14 @@ def challenge_results_payload(user: User, challenge_id: int) -> dict:
                 if solve.registration_id and solve.registration
                 else None
             )
+            from apps.accounts.services import avatar_url_for, avatar_variant_for
+
             results.append(
                 {
                     "rank": index,
                     "username": solve.user.username,
+                    "avatar_url": avatar_url_for(solve.user),
+                    "avatar_variant": avatar_variant_for(solve.user),
                     "university": (
                         {"name": university.name, "short_name": university.short_name}
                         if university is not None
@@ -503,7 +507,7 @@ def dashboard_payload(user: User) -> dict:
             for item in announcement_services.visible_announcements(event, user)[:5]
         ]
 
-    from apps.accounts.services import avatar_url_for
+    from apps.accounts.services import avatar_url_for, avatar_variant_for
 
     base = {
         "role": role,
@@ -515,6 +519,7 @@ def dashboard_payload(user: User) -> dict:
         "phone_number": user.phone_number,
         "gender": user.gender,
         "avatar_url": avatar_url_for(user),
+        "avatar_variant": avatar_variant_for(user),
         "account_status": user.account_status,
         "public_listing_opt_out": user.public_listing_opt_out,
         "university": (

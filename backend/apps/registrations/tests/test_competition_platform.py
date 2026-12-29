@@ -443,6 +443,8 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
             {
                 "rank",
                 "username",
+                "avatar_url",
+                "avatar_variant",
                 "university",
                 "points",
                 "solved_at",

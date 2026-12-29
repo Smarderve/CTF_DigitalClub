@@ -4,6 +4,7 @@ import { Icon } from "@iconify/react";
 import usersIcon from "@iconify-icons/lucide/users";
 import { api } from "../../api/client";
 import type { AdminUserSummary, AdminUsersResponse } from "../../api/types";
+import ParticipantAvatar from "../../components/ParticipantAvatar";
 
 export default function AdminUsersPage() {
   const [params, setParams] = useSearchParams();
@@ -147,8 +148,18 @@ export default function AdminUsersPage() {
                 {data.results.map((user: AdminUserSummary) => (
                   <tr key={user.id}>
                     <td>
-                      <strong>{user.full_name}</strong>
-                      <div className="cell-sub">@{user.username}</div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        <ParticipantAvatar
+                          name={user.full_name || user.username}
+                          src={user.avatar_url}
+                          variant={user.avatar_variant}
+                          size="sm"
+                        />
+                        <div>
+                          <strong>{user.full_name}</strong>
+                          <div className="cell-sub">@{user.username}</div>
+                        </div>
+                      </div>
                     </td>
                     <td>{user.email}</td>
                     <td>{user.university?.short_name || "—"}</td>

@@ -294,7 +294,17 @@ def _reserve_registration_rows(
             409,
             details,
         )
-    except IntegrityError:
+    except Exception as exc:
+        from apps.accounts import avatars
+
+        if isinstance(exc, avatars.AvatarVariantExhausted):
+            raise ApiError(
+                "AVATAR_VARIANTS_EXHAUSTED",
+                "No unique default avatar variants are available. Contact the organisers.",
+                503,
+            ) from exc
+        if not isinstance(exc, IntegrityError):
+            raise
         if User.objects.filter(username__iexact=username).exists():
             raise ApiError(
                 "USERNAME_TAKEN",

@@ -86,6 +86,7 @@ export default function ParticipantProfilePage() {
             <ParticipantAvatar
               name={profile.full_name || profile.username}
               src={profile.avatar_url}
+              variant={profile.avatar_variant}
               size="lg"
               alt={`${profile.full_name || profile.username} photo`}
             />

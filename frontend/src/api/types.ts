@@ -1,5 +1,17 @@
 export type AccountCategory = "COMPETITOR" | "GUEST" | "ADMINISTRATOR";
 
+export interface AvatarVariant {
+  id: string;
+  background_type: "solid" | "gradient";
+  background_color: string | null;
+  gradient_from: string | null;
+  gradient_to: string | null;
+  gradient_direction: string | null;
+  gradient_angle: number | null;
+  silhouette_color: string;
+  silhouette_design: string;
+}
+
 export interface University {
   id: number;
   name: string;
@@ -27,6 +39,7 @@ export interface SessionUser {
   phone_number?: string;
   gender?: Gender;
   avatar_url?: string | null;
+  avatar_variant?: AvatarVariant | null;
   display_name: string;
   account_category: AccountCategory;
   account_status: string;
@@ -44,6 +57,7 @@ export interface ProfileData {
   gender: Gender;
   gender_label: string;
   avatar_url: string | null;
+  avatar_variant?: AvatarVariant | null;
   public_listing_opt_out: boolean;
   account_category: AccountCategory;
   account_status: string;
@@ -65,6 +79,7 @@ export interface ParticipantSearchResult {
   username: string;
   full_name: string;
   avatar_url: string | null;
+  avatar_variant?: AvatarVariant | null;
   university: { name: string; short_name: string } | null;
   participation_category: string;
   rank: number | null;
@@ -93,6 +108,7 @@ export interface PublicParticipantProfile {
   username: string;
   full_name: string;
   avatar_url: string | null;
+  avatar_variant?: AvatarVariant | null;
   university: { name: string; short_name: string } | null;
   participation_category: string;
   event: { name: string; slug: string };
@@ -371,6 +387,8 @@ export interface AdminRegistrationSummary {
     last_name?: string;
     email: string;
     phone_number?: string;
+    avatar_url?: string | null;
+    avatar_variant?: AvatarVariant | null;
   };
   university: University;
   audience: "COMPETITOR" | "GUEST";
@@ -508,6 +526,7 @@ export interface DashboardLeaderboardEntry {
   username: string;
   full_name?: string;
   avatar_url?: string | null;
+  avatar_variant?: AvatarVariant | null;
   university: { name: string; short_name: string } | null;
   points: number;
   solves: number;
@@ -529,6 +548,8 @@ export interface LeaderboardData {
 export interface ChallengeResultRow {
   rank: number;
   username: string;
+  avatar_url?: string | null;
+  avatar_variant?: AvatarVariant | null;
   university: { name: string; short_name: string } | null;
   points: number;
   solved_at: string;
@@ -699,7 +720,7 @@ export interface DashboardNotificationItem {
   title: string;
   message: string;
   action_url?: string;
-  sender?: { id: number; name: string; username?: string } | null;
+  sender?: { id: number; name: string; username?: string; avatar_url?: string | null; avatar_variant?: AvatarVariant | null } | null;
   published_at?: string | null;
   announcement_id?: number | null;
   read: boolean;
@@ -716,6 +737,7 @@ export interface DashboardData {
   phone_number?: string;
   gender?: Gender;
   avatar_url?: string | null;
+  avatar_variant?: AvatarVariant | null;
   account_status: string;
   public_listing_opt_out: boolean;
   university: { id: number; name: string; short_name: string; is_unlisted?: boolean } | null;
@@ -804,7 +826,7 @@ export interface NotificationItem {
   message: string;
   action_url?: string;
   destination?: string;
-  sender?: { id: number; name: string; username?: string } | null;
+  sender?: { id: number; name: string; username?: string; avatar_url?: string | null; avatar_variant?: AvatarVariant | null } | null;
   published_at?: string | null;
   announcement_id?: number | null;
   data: Record<string, unknown>;
@@ -860,6 +882,8 @@ export interface ChallengeItem {
   first_blood_bonus_points?: number;
   effective_first_blood_bonus_points?: number;
   first_blood_username?: string | null;
+  first_blood_avatar_url?: string | null;
+  first_blood_avatar_variant?: AvatarVariant | null;
   attempt_count?: number;
   solve_count?: number;
   hint_limit?: number | null;
@@ -926,7 +950,7 @@ export interface AnnouncementItem {
   target_users?: Array<{ id: number; username: string; full_name: string }>;
   action_url?: string;
   source?: string;
-  sender?: { id: number; name: string; username?: string } | null;
+  sender?: { id: number; name: string; username?: string; avatar_url?: string | null; avatar_variant?: AvatarVariant | null } | null;
   published_at: string | null;
   status?: string;
   stats?: {
@@ -992,6 +1016,7 @@ export interface TicketItem {
   email?: string;
   phone_number?: string;
   avatar_url?: string | null;
+  avatar_variant?: AvatarVariant | null;
   university?: string;
   university_name?: string;
   audience?: string;
@@ -1026,6 +1051,7 @@ export interface CheckInRecord {
   email: string;
   phone_number: string;
   avatar_url?: string | null;
+  avatar_variant?: AvatarVariant | null;
   university?: string;
   university_name?: string;
   audience?: string;
@@ -1245,6 +1271,7 @@ export interface AdminDashboard {
 export interface AdminUserSummary {
   id: number;
   avatar_url: string;
+  avatar_variant?: AvatarVariant | null;
   full_name: string;
   username: string;
   email: string;
@@ -1291,6 +1318,7 @@ export interface AdminCertificateRecipient {
   username: string;
   email: string;
   avatar_url: string;
+  avatar_variant?: AvatarVariant | null;
   university: { id: number; name: string; short_name: string } | null;
   account_type: string;
   is_winner: boolean;
