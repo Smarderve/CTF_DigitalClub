@@ -39,6 +39,7 @@ import {
 import LogoReveal from "./LogoReveal";
 import ParticipantAvatar from "./ParticipantAvatar";
 import { logoutExitDelay, markLogoutReturn } from "./transitionTiming";
+import { DIGITAL_CLUB_URL } from "../siteLinks";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { useOptionalNotifications } from "../notifications/NotificationContext";
@@ -46,8 +47,6 @@ import { useGuidedTour } from "../tour/GuidedTourContext";
 import { TOUR_ACCOUNT_MENU_EVENT, TOUR_ADMIN_SETTINGS_EVENT, TOUR_MOBILE_NAV_EVENT } from "../tour/types";
 
 const STORAGE_KEY = "kiut-admin-sidebar-collapsed";
-const DIGITAL_CLUB_URL =
-  (import.meta.env.VITE_DIGITAL_CLUB_URL as string | undefined) ?? "https://digitalclubwebmcp.vercel.app/";
 
 type NavItem = { to: string; label: string; icon: unknown; end?: boolean; match?: string[] };
 

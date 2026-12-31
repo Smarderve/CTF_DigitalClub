@@ -40,9 +40,7 @@ import {
 import { useOptionalNotifications } from "../notifications/NotificationContext";
 import GlobalSearch from "./GlobalSearch";
 import ParticipantAvatar from "./ParticipantAvatar";
-
-const DIGITAL_CLUB_URL =
-  (import.meta.env.VITE_DIGITAL_CLUB_URL as string | undefined) ?? "https://digitalclubwebmcp.vercel.app/";
+import { DIGITAL_CLUB_URL } from "../siteLinks";
 const SIDEBAR_STORAGE_KEY = "kiut-ctf-sidebar-collapsed";
 
 type IconProps = { className?: string };

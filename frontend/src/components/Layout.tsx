@@ -7,8 +7,9 @@ import { logoutExitDelay, markLogoutReturn } from "./transitionTiming";
 import { api } from "../api/client";
 import { DIGITAL_CLUB_GIRAFFE_HEIGHT, DIGITAL_CLUB_GIRAFFE_MARK, DIGITAL_CLUB_GIRAFFE_WIDTH, DIGITAL_CLUB_LOGO_HEIGHT, DIGITAL_CLUB_LOGO_TRANSPARENT, DIGITAL_CLUB_LOGO_WIDTH } from "../brand";
 
-export const DIGITAL_CLUB_URL =
-  (import.meta.env.VITE_DIGITAL_CLUB_URL as string | undefined) ?? "https://digitalclubwebmcp.vercel.app/";
+import { DIGITAL_CLUB_URL } from "../siteLinks";
+
+export { DIGITAL_CLUB_URL };
 
 export function BrandMark() {
   return (

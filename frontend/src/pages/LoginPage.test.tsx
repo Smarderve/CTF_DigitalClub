@@ -10,6 +10,7 @@ vi.mock("../auth/AuthContext", () => ({
 }));
 
 import LoginPage from "./LoginPage";
+import { AuthLayout } from "../components/Layout";
 
 afterEach(() => {
   cleanup();
@@ -30,6 +31,23 @@ function fill(identifier: string, password: string) {
 }
 
 describe("LoginPage validation and errors", () => {
+  it("points the Back to Website link to the official Digital Club website", () => {
+    render(
+      <MemoryRouter>
+        <AuthLayout title="Login">
+          <LoginPage />
+        </AuthLayout>
+      </MemoryRouter>,
+    );
+    const link = screen.getByRole("link", { name: "Digital Club website" });
+    expect(link).toHaveAttribute("href", "https://digitalclub.kiut.ac.tz/");
+    expect(link.getAttribute("href")).not.toContain("vercel");
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    link.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(false);
+    expect(link).toHaveAttribute("href", "https://digitalclub.kiut.ac.tz/");
+  });
+
   it("shows field-level required errors for empty inputs without calling the API", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Login" }));
