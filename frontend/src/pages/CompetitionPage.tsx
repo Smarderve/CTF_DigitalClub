@@ -4,6 +4,7 @@ import { api, ApiError } from "../api/client";
 import type { ChallengeItem, DashboardData, SubmissionHistoryItem } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import AppShell from "../components/AppShell";
+import { OFFICIAL_CATEGORY_NAMES } from "../challengeCategories";
 import ChallengeResults from "../components/ChallengeResults";
 import FlagSubmissionForm from "../components/FlagSubmissionForm";
 import {
@@ -100,10 +101,7 @@ export default function CompetitionPage() {
     };
   }, [load, dashboard?.role, session?.is_administrator]);
 
-  const categories = useMemo(
-    () => Array.from(new Set(challenges.map((item) => item.category).filter(Boolean))).sort(),
-    [challenges],
-  );
+  const categories = OFFICIAL_CATEGORY_NAMES;
   const difficulties = useMemo(
     () => Array.from(new Set(challenges.map((item) => item.difficulty).filter(Boolean))),
     [challenges],

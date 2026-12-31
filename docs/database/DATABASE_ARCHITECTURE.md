@@ -90,8 +90,8 @@ Allocation change history is recorded in `audit_logs` (action `allocation.update
 
 | Table | Purpose |
 |---|---|
-| `challenge_categories` | Event categories: name, slug, order, active flag |
-| `challenges` | Challenge definition: category, name, slug, description, difficulty, delivery type, scoring mode, points configuration, publication and availability |
+| `challenge_categories` | Event categories: official slug/name/description/order and active flag; unique `(event_id, slug)` and `(event_id, name)` |
+| `challenges` | Challenge definition: `PROTECT` FK category, name, slug, description, difficulty, delivery type, scoring mode, points configuration, publication and availability |
 | `challenge_attachments` | Private files linked to a challenge: storage key, metadata, checksum |
 | `challenge_hints` | Hint text; free access in the first release (`unlock_rule = FREE`; paid modes disabled, D-06) |
 | `hint_unlocks` | Per competitor per hint access record with timestamp; no ledger entry in the first release (D-06) |

@@ -5,7 +5,7 @@ from django.test import override_settings
 from rest_framework.test import APIClient, APITestCase
 
 from apps.accounts.models import User
-from apps.challenges.categories import CATEGORY_NAMES
+from apps.challenges.categories import CATEGORY_DEFINITIONS, CATEGORY_NAMES, category_reference_for_event
 from apps.challenges import services as challenge_services
 from apps.challenges.management.commands.seed_challenges import CHALLENGES
 from apps.challenges.models import Challenge
@@ -44,25 +44,27 @@ class SeededChallengeFlowTests(Phase2TestMixin, APITestCase):
         self.assertEqual(Challenge.objects.filter(event=self.event).count(), 50)
         self.assertEqual(len(CHALLENGES), 50)
         expected_counts = {
-            "Web Exploitation": 8,
-            "Cryptography": 6,
-            "Digital Forensics": 5,
+            "Web": 9,
+            "Crypto": 7,
+            "Pwn": 4,
+            "Forensic": 18,
             "OSINT": 5,
-            "Reverse Engineering": 4,
-            "Binary Exploitation (Pwn)": 4,
-            "Steganography": 3,
-            "Miscellaneous": 3,
-            "Mobile Security": 2,
-            "Hardware and IoT": 2,
-            "Network Security": 2,
-            "Cloud Security": 2,
-            "Malware Analysis": 1,
-            "Incident Response / DFIR": 2,
-            "Blockchain Security": 1,
+            "Reversing": 6,
+            "Blockchain": 1,
         }
-        stored_challenges = list(Challenge.objects.filter(event=self.event))
-        self.assertEqual(set(Counter(item.category for item in stored_challenges).items()), set(expected_counts.items()))
-        self.assertEqual(set(item.category for item in stored_challenges), set(CATEGORY_NAMES))
+        stored_challenges = list(Challenge.objects.filter(event=self.event).select_related("category"))
+        self.assertEqual(
+            Counter(item.category.name for item in stored_challenges),
+            Counter(expected_counts),
+        )
+        self.assertEqual(set(item.category.name for item in stored_challenges), set(CATEGORY_NAMES) - {"Quantum"})
+        categories = self.client.get("/api/v1/competition/challenge-categories/")
+        self.assertEqual(categories.status_code, 200, categories.content)
+        rows = categories.json()["results"]
+        self.assertEqual([row["name"] for row in rows], CATEGORY_NAMES)
+        self.assertEqual([row["slug"] for row in rows], [item["slug"] for item in CATEGORY_DEFINITIONS])
+        quantum = next(row for row in rows if row["slug"] == "quantum")
+        self.assertEqual(quantum["challenge_count"], 0)
         self.assertEqual(len({item.title for item in stored_challenges}), 50)
         self.assertEqual(len({item.slug for item in stored_challenges}), 50)
         ranges = {"EASY": (100, 200), "MEDIUM": (200, 350), "HARD": (350, 500), "INSANE": (500, 750)}
@@ -110,7 +112,7 @@ class SeededChallengeFlowTests(Phase2TestMixin, APITestCase):
             event=self.event,
             slug="organizer-custom-challenge",
             title="Organizer custom challenge",
-            category="Miscellaneous",
+            category=category_reference_for_event(self.event, "Web", create=True),
             difficulty=Challenge.Difficulty.EASY,
             state=Challenge.State.PUBLISHED,
             flag_hash=challenge_services.hash_flag("flag{custom}"),

@@ -17,6 +17,7 @@ from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.challenges import services as challenge_services
+from apps.challenges.categories import ensure_official_categories, normalize_category_reference
 from apps.challenges.management.commands._seed_content import CHALLENGES
 from apps.challenges.models import Challenge, ChallengeAttachment, Hint
 from apps.events.models import Event
@@ -61,6 +62,7 @@ class Command(BaseCommand):
             event.first_blood_bonus_points = bonus
             event.save(update_fields=["first_blood_bonus_points", "updated_at"])
         create_only = bool(options.get("create_only"))
+        categories_by_slug = {category.slug: category for category in ensure_official_categories(event)}
         created = 0
         updated = 0
         skipped = 0
@@ -69,10 +71,13 @@ class Command(BaseCommand):
             if create_only and Challenge.objects.filter(event=event, slug=item["slug"]).exists():
                 skipped += 1
                 continue
+            category_reference = normalize_category_reference(item["category"])
+            if category_reference is None:
+                raise CommandError(f"Seed challenge '{item['slug']}' uses an unknown category: {item['category']}")
             flag_hash = challenge_services.hash_flag(challenge_services.normalize_flag(item["flag"]))
             defaults = {
                 "title": item["title"],
-                "category": item["category"],
+                "category": categories_by_slug[category_reference["slug"]],
                 "difficulty": item["difficulty"],
                 "points_mode": Challenge.PointsMode.FIXED,
                 "fixed_points": item["points"],

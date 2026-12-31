@@ -15,8 +15,12 @@ from django.utils.text import slugify
 from apps.accounts.models import User
 from apps.accounts.roles import PermissionCode
 from apps.audit import services as audit
-from apps.challenges.categories import CATEGORY_DEFINITIONS
-from apps.challenges.models import Challenge, ChallengeAttachment, Hint, HintAccess
+from apps.challenges.categories import (
+    CATEGORY_DEFINITIONS,
+    category_reference_for_event,
+    normalize_category_reference,
+)
+from apps.challenges.models import Challenge, ChallengeAttachment, ChallengeCategory, Hint, HintAccess
 from apps.events.models import Event
 from apps.scoring import services as scoring
 from common.exceptions import ApiError
@@ -87,7 +91,8 @@ def challenge_public_metadata(challenge: Challenge) -> dict:
     return {
         "id": challenge.pk,
         "title": challenge.title,
-        "category": challenge.category,
+        "category": challenge.category.name,
+        "category_slug": challenge.category.slug,
         "difficulty": challenge.difficulty,
     }
 
@@ -135,7 +140,8 @@ def competitor_challenge_payload(challenge: Challenge, user) -> dict:
         "title": challenge.title,
         "slug": challenge.slug,
         "description": challenge.description,
-        "category": challenge.category,
+        "category": challenge.category.name,
+        "category_slug": challenge.category.slug,
         "difficulty": challenge.difficulty,
         "points_mode": challenge.points_mode,
         "current_points": scoring.current_points(challenge),
@@ -179,7 +185,8 @@ def admin_challenge_payload(challenge: Challenge) -> dict:
         "description": challenge.description,
         "public_writeup": challenge.public_writeup,
         "solution_guide": challenge.solution_guide,
-        "category": challenge.category,
+        "category": challenge.category.name,
+        "category_slug": challenge.category.slug,
         "difficulty": challenge.difficulty,
         "points_mode": challenge.points_mode,
         "fixed_points": challenge.fixed_points,
@@ -237,7 +244,14 @@ def create_challenge(actor, data: dict, *, request=None) -> Challenge:
     title = " ".join((data.get("title") or "").split())
     if not title:
         errors.setdefault("title", []).append("Enter a challenge title.")
-    category = (data.get("category") or "General").strip()[:60] or "General"
+    category_reference = data.get("category")
+    category = None
+    if category_reference in (None, ""):
+        errors.setdefault("category", []).append("Select an official challenge category.")
+    else:
+        category = normalize_category_reference(category_reference)
+        if category is None:
+            errors.setdefault("category", []).append("Unknown challenge category.")
     difficulty = data.get("difficulty") or Challenge.Difficulty.EASY
     if difficulty not in Challenge.Difficulty.values:
         errors.setdefault("difficulty", []).append("Unknown difficulty.")
@@ -267,6 +281,7 @@ def create_challenge(actor, data: dict, *, request=None) -> Challenge:
             errors.setdefault("lock_at", []).append("Enter a valid date and time.")
     if errors:
         raise _validation_error(errors)
+    category_record = category_reference_for_event(event, category["slug"], create=True)
     challenge = Challenge.objects.create(
         event=event,
         title=title,
@@ -274,7 +289,7 @@ def create_challenge(actor, data: dict, *, request=None) -> Challenge:
         description=data.get("description", "") or "",
         public_writeup=data.get("public_writeup", "") or "",
         solution_guide=data.get("solution_guide", "") or "",
-        category=category,
+        category=category_record,
         difficulty=difficulty,
         points_mode=points_mode,
         fixed_points=int(fixed_points),
@@ -297,7 +312,7 @@ def create_challenge(actor, data: dict, *, request=None) -> Challenge:
         target_id=challenge.pk,
         event_id=event.pk,
         request=request,
-        after={"title": challenge.title, "points_mode": challenge.points_mode, "state": challenge.state},
+        after={"title": challenge.title, "category": challenge.category.name, "points_mode": challenge.points_mode, "state": challenge.state},
     )
     return challenge
 
@@ -305,14 +320,14 @@ def create_challenge(actor, data: dict, *, request=None) -> Challenge:
 @transaction.atomic
 def update_challenge(actor, challenge_id: int, data: dict, *, request=None) -> Challenge:
     _require_permission(actor, PermissionCode.CHALLENGE_MANAGE)
-    challenge = Challenge.objects.select_for_update().select_related("event").filter(pk=challenge_id).first()
+    challenge = Challenge.objects.select_for_update().select_related("event", "category").filter(pk=challenge_id).first()
     if challenge is None:
         raise ApiError("NOT_FOUND", "Challenge not found.", 404)
     if challenge.event.state == Event.State.ARCHIVED:
         raise ApiError("EVENT_ARCHIVED", "Archived event challenges cannot be changed.", 409)
     before = admin_challenge_payload(challenge)
     errors = {}
-    for field in ("title", "description", "public_writeup", "solution_guide", "category"):
+    for field in ("title", "description", "public_writeup", "solution_guide"):
         if field in data and data[field] is not None:
             value = str(data[field])
             if field == "title":
@@ -320,6 +335,16 @@ def update_challenge(actor, challenge_id: int, data: dict, *, request=None) -> C
                 if not value:
                     errors.setdefault("title", []).append("Enter a challenge title.")
             setattr(challenge, field, value)
+    if "category" in data and data["category"] is not None:
+        category_item = normalize_category_reference(data["category"])
+        if category_item is None:
+            errors.setdefault("category", []).append("Unknown challenge category.")
+        else:
+            category_record = category_reference_for_event(challenge.event, category_item["slug"], create=True)
+            if category_record is None:
+                errors.setdefault("category", []).append("Unknown challenge category.")
+            else:
+                challenge.category = category_record
     if "slug" in data and data["slug"]:
         challenge.slug = _unique_slug(challenge.event_id, data["slug"], exclude_pk=challenge.pk)
     if "difficulty" in data and data["difficulty"] is not None:
@@ -390,8 +415,8 @@ def update_challenge(actor, challenge_id: int, data: dict, *, request=None) -> C
         target_id=challenge.pk,
         event_id=challenge.event_id,
         request=request,
-        before={"state": before["state"], "title": before["title"], "points_mode": before["points_mode"]},
-        after={"state": challenge.state, "title": challenge.title, "points_mode": challenge.points_mode, "lock_at": challenge.lock_at.isoformat() if challenge.lock_at else None},
+        before={"state": before["state"], "title": before["title"], "category": before["category"], "points_mode": before["points_mode"]},
+        after={"state": challenge.state, "title": challenge.title, "category": challenge.category.name, "points_mode": challenge.points_mode, "lock_at": challenge.lock_at.isoformat() if challenge.lock_at else None},
     )
     _emit_challenge_update_notifications(challenge, before, previous_lock_at)
     return challenge
@@ -460,16 +485,16 @@ def start_challenge_attempt(user, challenge: Challenge, *, request=None) -> dict
     return timer_services.start_challenge_attempt(user, challenge, request=request)
 
 
-def _category_slug(value: str) -> str:
-    return slugify(value or "general")[:60] or "general"
-
-
 def _notify_new_category(challenge: Challenge) -> None:
     from apps.notifications import services as notifications
 
     event = challenge.event
     already_exists = (
-        Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED, category__iexact=challenge.category)
+        Challenge.objects.filter(
+            event=event,
+            state=Challenge.State.PUBLISHED,
+            category_id=challenge.category_id,
+        )
         .exclude(pk=challenge.pk)
         .exists()
     )
@@ -480,13 +505,13 @@ def _notify_new_category(challenge: Challenge) -> None:
         category="CHALLENGES",
         title="New Challenge Category",
         message=(
-            f"A new category, {challenge.category}, has been introduced in {event.name}. "
+            f"A new category, {challenge.category.name}, has been introduced in {event.name}. "
             "Visit the Challenges section to explore the new exercises."
         ),
         target_type="COMPETITORS",
         audience="COMPETITORS",
         action_url="/challenges",
-        dedupe_key=f"challenge-category:{event.pk}:{_category_slug(challenge.category)}",
+        dedupe_key=f"challenge-category:{event.pk}:{challenge.category.slug}",
     )
 
 
@@ -502,7 +527,7 @@ def _emit_challenge_update_notifications(challenge: Challenge, before: dict, pre
             category="CHALLENGES",
             title="New Challenge Available",
             message=(
-                f"A new {challenge.category} challenge, {challenge.title}, has been added to the competition. "
+                f"A new {challenge.category.name} challenge, {challenge.title}, has been added to the competition. "
                 "Visit the Challenges section to explore the new exercise and earn additional points."
             ),
             target_type="COMPETITORS",
@@ -522,12 +547,16 @@ def _emit_challenge_update_notifications(challenge: Challenge, before: dict, pre
             "minimum_points",
             "decay_span",
             "first_blood_bonus_points",
-            "category",
         )
         changed = [field for field in material_fields if before.get(field) != getattr(challenge, field)]
+        if before.get("category") != challenge.category.name:
+            changed.append("category")
         if changed:
             digest = hashlib.sha1(
-                "|".join(f"{field}={getattr(challenge, field)}" for field in material_fields).encode()
+                (
+                    "|".join(f"{field}={getattr(challenge, field)}" for field in material_fields)
+                    + f"|category={challenge.category.name}"
+                ).encode()
             ).hexdigest()[:16]
             notifications.create_group_notification(
                 event=event,
@@ -614,7 +643,7 @@ def bulk_publish_challenges(actor, data: dict, *, request=None) -> list[Challeng
     except (TypeError, ValueError):
         raise _validation_error({"challenge_ids": ["Challenge ids must be numbers."]})
     challenges = list(
-        Challenge.objects.select_for_update().select_related("event").filter(pk__in=ids).order_by("id")
+        Challenge.objects.select_for_update().select_related("event", "category").filter(pk__in=ids).order_by("id")
     )
     if len(challenges) != len(ids):
         raise ApiError("NOT_FOUND", "One or more challenges were not found.", 404)
@@ -625,7 +654,7 @@ def bulk_publish_challenges(actor, data: dict, *, request=None) -> list[Challeng
     if event.state == Event.State.ARCHIVED:
         raise ApiError("EVENT_ARCHIVED", "Archived event challenges cannot be changed.", 409)
     before_categories = set(
-        Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED).values_list("category", flat=True)
+        Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED).values_list("category__name", flat=True)
     )
     newly_published: list[Challenge] = []
     errors = {}
@@ -654,7 +683,7 @@ def bulk_publish_challenges(actor, data: dict, *, request=None) -> list[Challeng
             event_id=challenge.event_id,
             request=request,
             before={"state": before_state},
-            after={"state": challenge.state, "title": challenge.title, "category": challenge.category},
+            after={"state": challenge.state, "title": challenge.title, "category": challenge.category.name},
         )
     digest = hashlib.sha1(",".join(str(item.pk) for item in newly_published).encode()).hexdigest()[:16]
     titles = ", ".join(item.title for item in newly_published[:8])
@@ -673,20 +702,24 @@ def bulk_publish_challenges(actor, data: dict, *, request=None) -> list[Challeng
         action_url="/challenges",
         dedupe_key=f"challenges-bulk-published:{event.pk}:{digest}",
     )
-    new_categories = sorted({item.category for item in newly_published} - before_categories)
-    for category in new_categories:
+    new_categories = {}
+    for item in newly_published:
+        if item.category.name not in before_categories:
+            new_categories[item.category.name] = item.category
+    for name in sorted(new_categories):
+        category = new_categories[name]
         notifications.create_group_notification(
             event=event,
             category="CHALLENGES",
             title="New Challenge Category",
             message=(
-                f"A new category, {category}, has been introduced in {event.name}. "
+                f"A new category, {name}, has been introduced in {event.name}. "
                 "Visit the Challenges section to explore the new exercises."
             ),
             target_type="COMPETITORS",
             audience="COMPETITORS",
             action_url="/challenges",
-            dedupe_key=f"challenge-category:{event.pk}:{_category_slug(category)}",
+            dedupe_key=f"challenge-category:{event.pk}:{category.slug}",
         )
     return challenges
 
@@ -937,26 +970,116 @@ def _approved_challenger(user, event: Event | None = None):
     return registration
 
 
-def released_challenges_for_user(user, event: Event | None = None):
-    registration = _approved_challenger(user, event=event)
-    event = registration.event
-    if not challenges_available(event):
-        raise ApiError("COMPETITION_NOT_ACTIVE", "Challenges are not available for this event.", 409)
-    now = timezone.now()
+def released_challenge_queryset(event: Event, *, now=None):
     from django.db.models import Count
 
-    qs = (
+    now = now or timezone.now()
+    return (
         Challenge.objects.filter(
             event=event,
             state=Challenge.State.PUBLISHED,
         )
         .filter(models_q_release(now))
-        .select_related("event", "first_blood_user")
+        .select_related("event", "first_blood_user", "category")
         .annotate(submission_count=Count("submissions", distinct=True))
         .prefetch_related("hints", "attachments")
-        .order_by("order", "id")
+        .order_by("category__order", "order", "id")
     )
-    return registration, list(qs)
+
+
+def released_challenges_for_user(user, event: Event | None = None):
+    registration = _approved_challenger(user, event=event)
+    event = registration.event
+    if not challenges_available(event):
+        raise ApiError("COMPETITION_NOT_ACTIVE", "Challenges are not available for this event.", 409)
+    return registration, list(released_challenge_queryset(event))
+
+
+def challenge_list_summary(challenges, *, user) -> dict:
+    solved = 0
+    if challenges and user is not None and getattr(user, "is_authenticated", False):
+        from apps.submissions.models import Solve
+
+        solved = Solve.objects.filter(
+            user=user,
+            challenge_id__in=[item.pk for item in challenges],
+        ).count()
+    total = len(challenges)
+    return {"total": total, "solved": solved, "unsolved": max(0, total - solved)}
+
+
+POINTS_RANGES = {
+    "0-150": (0, 150),
+    "151-250": (151, 250),
+    "251-350": (251, 350),
+    "351-450": (351, 450),
+    "451+": (451, None),
+}
+DIFFICULTY_SORT_ORDER = {"EASY": 1, "MEDIUM": 2, "HARD": 3, "INSANE": 4, "EXPERT": 5}
+
+
+def filtered_released_challenges(challenges, *, user, params):
+    """Apply server-side category, search, status, points and sort filters."""
+    from django.db.models import Q
+
+    category_ref = params.get("category")
+    if category_ref not in (None, "", "ALL", "all"):
+        category_item = normalize_category_reference(category_ref)
+        if category_item is None:
+            raise _validation_error({"category": ["Unknown challenge category."]})
+        challenges = challenges.filter(category__slug=category_item["slug"])
+
+    difficulty = params.get("difficulty")
+    if difficulty not in (None, "", "ALL", "all"):
+        if difficulty not in Challenge.Difficulty.values:
+            raise _validation_error({"difficulty": ["Unknown difficulty filter."]})
+        challenges = challenges.filter(difficulty=difficulty)
+
+    status = (params.get("status") or params.get("solved") or "").strip().upper()
+    if status in ("SOLVED", "TRUE", "1"):
+        challenges = challenges.filter(solves__user=user).distinct()
+    elif status in ("UNSOLVED", "FALSE", "0", "INCOMPLETE"):
+        challenges = challenges.exclude(solves__user=user)
+    elif status not in ("", "ALL"):
+        raise _validation_error({"status": ["Unknown challenge status filter."]})
+
+    search = (params.get("search") or params.get("q") or "").strip()
+    if search:
+        challenges = challenges.filter(
+            Q(title__icontains=search)
+            | Q(description__icontains=search)
+            | Q(category__name__icontains=search)
+            | Q(category__slug__icontains=search)
+        )
+
+    items = list(challenges)
+    points = (params.get("points") or "ALL").strip()
+    if points not in ("ALL", ""):
+        if points not in POINTS_RANGES:
+            raise _validation_error({"points": ["Unknown points range."]})
+        low, high = POINTS_RANGES[points]
+        items = [
+            item
+            for item in items
+            if scoring.current_points(item) >= low and (high is None or scoring.current_points(item) <= high)
+        ]
+
+    sort = (params.get("sort") or "DEFAULT").strip().upper()
+    if sort == "POINTS_DESC":
+        items.sort(key=lambda item: (-scoring.current_points(item), item.title))
+    elif sort == "POINTS_ASC":
+        items.sort(key=lambda item: (scoring.current_points(item), item.title))
+    elif sort == "DIFFICULTY":
+        items.sort(key=lambda item: (DIFFICULTY_SORT_ORDER.get(item.difficulty, 99), scoring.current_points(item), item.title))
+    elif sort == "POPULARITY":
+        items.sort(key=lambda item: (-(item.submission_count or 0), -item.solve_count, item.title))
+    elif sort == "SOLVES":
+        items.sort(key=lambda item: (-item.solve_count, item.title))
+    elif sort == "TITLE":
+        items.sort(key=lambda item: item.title)
+    elif sort not in ("", "DEFAULT"):
+        raise _validation_error({"sort": ["Unknown challenge sort order."]})
+    return items
 
 
 def models_q_release(now):
@@ -972,7 +1095,7 @@ def models_q_release(now):
 def get_released_challenge(user, challenge_id: int):
     # Check the base role/approval state first so unauthorised users cannot probe challenge ids.
     base_registration = _approved_challenger(user)
-    candidate = Challenge.objects.select_related("event").filter(pk=challenge_id).first()
+    candidate = Challenge.objects.select_related("event", "category").filter(pk=challenge_id).first()
     if candidate is None:
         raise ApiError("NOT_FOUND", "Challenge not found.", 404)
     if candidate.event_id == base_registration.event_id:
@@ -989,7 +1112,7 @@ def get_released_challenge(user, challenge_id: int):
         raise ApiError("NOT_FOUND", "Challenge not found.", 404)
     if not hasattr(candidate, "submission_count"):
         candidate.submission_count = candidate.submissions.count()
-    candidate = Challenge.objects.select_related("event", "first_blood_user").prefetch_related("hints", "attachments").get(pk=candidate.pk)
+    candidate = Challenge.objects.select_related("event", "first_blood_user", "category").prefetch_related("hints", "attachments").get(pk=candidate.pk)
     candidate.submission_count = candidate.submissions.count()
     return registration, candidate
 
@@ -1034,10 +1157,11 @@ def challenge_categories_payload(challenges: list[Challenge], user) -> list[dict
     solved_counts: dict[str, int] = {}
     points: dict[str, int] = {}
     for challenge in challenges:
-        counts[challenge.category] = counts.get(challenge.category, 0) + 1
-        points[challenge.category] = points.get(challenge.category, 0) + scoring.current_points(challenge)
+        category_name = challenge.category.name
+        counts[category_name] = counts.get(category_name, 0) + 1
+        points[category_name] = points.get(category_name, 0) + scoring.current_points(challenge)
         if challenge.pk in solved_ids:
-            solved_counts[challenge.category] = solved_counts.get(challenge.category, 0) + 1
+            solved_counts[category_name] = solved_counts.get(category_name, 0) + 1
     payload = []
     for index, item in enumerate(CATEGORY_DEFINITIONS):
         name = item["name"]
@@ -1046,6 +1170,7 @@ def challenge_categories_payload(challenges: list[Challenge], user) -> list[dict
         payload.append(
             {
                 "order": index,
+                "slug": item["slug"],
                 "name": name,
                 "description": item["description"],
                 "challenge_count": count,
@@ -1054,20 +1179,6 @@ def challenge_categories_payload(challenges: list[Challenge], user) -> list[dict
                 "points_total": points.get(name, 0),
             }
         )
-    known = {item["name"] for item in CATEGORY_DEFINITIONS}
-    for category, count in counts.items():
-        if category not in known:
-            payload.append(
-                {
-                    "order": len(payload),
-                    "name": category,
-                    "description": "",
-                    "challenge_count": count,
-                    "solved_count": solved_counts.get(category, 0),
-                    "completion_percent": round((solved_counts.get(category, 0) / count) * 100) if count else 0,
-                    "points_total": points.get(category, 0),
-                }
-            )
     return payload
 
 
@@ -1076,7 +1187,8 @@ def public_metadata_for_event(event: Event) -> list[dict]:
     challenges = (
         Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED)
         .filter(models_q_release(now))
-        .order_by("category", "order", "id")
+        .select_related("category")
+        .order_by("category__order", "category__name", "order", "id")
     )
     return [challenge_public_metadata(challenge) for challenge in challenges]
 

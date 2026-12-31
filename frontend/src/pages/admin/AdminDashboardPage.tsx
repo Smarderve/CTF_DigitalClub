@@ -85,6 +85,26 @@ export default function AdminDashboardPage() {
         </div>
       </section>
 
+      <section className="admin-card" aria-labelledby="category-statistics-heading">
+        <h2 id="category-statistics-heading">Challenges by category</h2>
+        <div className="admin-grid cols-4">
+          {(data.challenges.by_category ?? []).map((item) => (
+            <Link
+              key={item.slug}
+              to={`/admin/challenges?category=${item.slug}`}
+              className="admin-card"
+              style={{ textDecoration: "none" }}
+            >
+              <strong>{item.name}</strong>
+              <div className="admin-stat">
+                <span className="value">{item.count}</span>
+                <span className="label">{item.published} published</span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </section>
+
       {data.attention.length > 0 && (
         <section className="admin-card" aria-labelledby="attention-heading">
           <h2 id="attention-heading">Requires attention</h2>

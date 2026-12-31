@@ -214,20 +214,23 @@ def workspace_payload(user: User, slug: str) -> dict:
     challenge_metadata: list[dict] = []
     released_total = 0
     if challenges_available(event):
-        released_total = sum(
-            1
-            for challenge in Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED)
+        released_rows = [
+            challenge
+            for challenge in Challenge.objects.filter(
+                event=event, state=Challenge.State.PUBLISHED
+            ).select_related("category")
             if challenge.is_released
-        )
+        ]
+        released_total = len(released_rows)
         challenge_metadata = [
             {
                 "id": challenge.pk,
                 "title": challenge.title,
-                "category": challenge.category,
+                "category": challenge.category.name,
+                "category_slug": challenge.category.slug,
                 "difficulty": challenge.difficulty,
             }
-            for challenge in Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED)
-            if challenge.is_released
+            for challenge in released_rows
         ]
 
     if role == "GUEST":
@@ -398,7 +401,7 @@ def challenge_results_payload(user: User, challenge_id: int) -> dict:
     from apps.submissions.models import Solve
     from common.exceptions import ApiError
 
-    challenge = Challenge.objects.select_related("event").filter(pk=challenge_id).first()
+    challenge = Challenge.objects.select_related("event", "category").filter(pk=challenge_id).first()
     if challenge is None:
         raise ApiError("NOT_FOUND", "Challenge not found.", 404)
     event = challenge.event
@@ -463,7 +466,8 @@ def challenge_results_payload(user: User, challenge_id: int) -> dict:
         "challenge": {
             "id": challenge.pk,
             "title": challenge.title,
-            "category": challenge.category,
+            "category": challenge.category.name,
+            "category_slug": challenge.category.slug,
             "difficulty": challenge.difficulty,
         },
         "frozen": frozen,
@@ -642,11 +646,13 @@ def dashboard_payload(user: User) -> dict:
         from apps.submissions.models import Solve, Submission
 
         solve_records = list(
-            Solve.objects.filter(event=event, user=user).select_related("challenge").order_by("solved_at", "id")
+            Solve.objects.filter(event=event, user=user)
+            .select_related("challenge__category")
+            .order_by("solved_at", "id")
         )
         submission_records = list(
             Submission.objects.filter(event=event, user=user)
-            .select_related("challenge")
+            .select_related("challenge__category")
             .order_by("-created_at", "-id")
         )
         solve_history = [
@@ -733,13 +739,13 @@ def dashboard_payload(user: User) -> dict:
                     recent_points=recent_points,
                 ),
             }
-            solved_categories = {solve.challenge.category for solve in solve_records}
+            solved_categories = {solve.challenge.category.name for solve in solve_records}
             attempted_ids = {
                 item.challenge_id
                 for item in submission_records
                 if item.result in (Submission.Result.INCORRECT, Submission.Result.NOT_ACCEPTED)
             }
-            attempted_categories = {item.challenge.category for item in submission_records}
+            attempted_categories = {item.challenge.category.name for item in submission_records}
             picks = dashboard_insights.recommend_challenges(
                 released=released,
                 solved_ids=solved_ids,

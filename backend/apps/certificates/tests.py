@@ -8,6 +8,7 @@ from rest_framework.test import APIClient, APITestCase
 from apps.accounts.roles import RoleName
 from apps.audit.models import AuditLog
 from apps.certificates.models import Certificate
+from apps.challenges.categories import category_reference_for_event
 from apps.challenges.models import Challenge
 from apps.challenges.services import hash_flag, normalize_flag
 from apps.events.models import Event
@@ -37,7 +38,7 @@ class CertificateTests(Phase2TestMixin, APITestCase):
             title="Certificate Challenge",
             slug="certificate-challenge",
             description="Solve the sample challenge.",
-            category="Web",
+            category=category_reference_for_event(self.event, "Web", create=True),
             difficulty="EASY",
             points_mode="FIXED",
             fixed_points=100,

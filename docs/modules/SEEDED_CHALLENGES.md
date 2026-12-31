@@ -21,14 +21,25 @@ Flags live only in this server-side command and in the database as HMAC hashes. 
 
 | Title | Slug | Category | Difficulty | Points |
 |---|---|---|---|---|
-| Layers of Welcome | `layers-of-welcome` | Miscellaneous | Easy | 50 |
-| Base64 Warm-up | `base64-warm-up` | Cryptography | Easy | 100 |
-| Caesar's Gate | `caesars-gate` | Cryptography | Easy | 100 |
-| Source Review | `source-review` | Web Exploitation | Easy | 100 |
-| Tiny Check | `tiny-check` | Reverse Engineering | Medium | 150 |
-| Log Signal | `log-signal` | Digital Forensics | Easy | 100 |
+| Layers of Welcome | `layers-of-welcome` | Crypto | Easy | 100 |
+| Base64 Warm-up | `base64-warm-up` | Crypto | Easy | 100 |
+| Caesar's Gate | `caesars-gate` | Crypto | Easy | 120 |
+| Source Review | `source-review` | Web | Easy | 120 |
+| Tiny Check | `tiny-check` | Reversing | Medium | 260 |
+| Log Signal | `log-signal` | Forensic | Easy | 130 |
 
-All categories are in the approved set: Web Exploitation, Cryptography, Digital Forensics, Reverse Engineering, Binary Exploitation, OSINT, Miscellaneous.
+All 50 seeded challenges use the eight official categories. Quantum exists in the official category list with zero seeded challenges; no fake Quantum challenge is published.
+
+| Official category | Slug | Seeded challenges |
+|---|---|---|
+| Crypto | `crypto` | 7 |
+| Web | `web` | 9 |
+| Pwn | `pwn` | 4 |
+| Forensic | `forensic` | 18 |
+| OSINT | `osint` | 5 |
+| Reversing | `reversing` | 6 |
+| Quantum | `quantum` | 0 |
+| Blockchain | `blockchain` | 1 |
 
 ## Solutions
 

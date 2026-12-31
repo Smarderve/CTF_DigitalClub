@@ -1,4 +1,4 @@
-"""Combined original 50-challenge seed pack with the 15-category taxonomy."""
+"""Combined original 50-challenge seed pack with the eight official categories."""
 
 from apps.challenges.categories import CATEGORY_NAMES
 
@@ -6,56 +6,56 @@ from ._seed_content_a import CHALLENGES as _PART_A
 from ._seed_content_b import CHALLENGES as _PART_B
 from ._seed_content_new import CHALLENGES as _PART_NEW
 
-# Existing original challenges kept and assigned to the 15-category taxonomy.
+# Existing original challenges kept and assigned to the eight official categories.
 # slug -> (category, difficulty, points)
 SELECTED_EXISTING = {
-    # Web Exploitation (8)
-    "source-review": ("Web Exploitation", "EASY", 120),
-    "header-archaeologist": ("Web Exploitation", "EASY", 110),
-    "quiet-login-form": ("Web Exploitation", "EASY", 130),
-    "path-traversal-preview": ("Web Exploitation", "MEDIUM", 240),
-    "jwt-none-algorithm": ("Web Exploitation", "MEDIUM", 280),
-    "ssrf-metadata-guard": ("Web Exploitation", "MEDIUM", 260),
-    "sql-blind-riddle": ("Web Exploitation", "HARD", 440),
-    "deserialization-vault": ("Web Exploitation", "HARD", 460),
-    # Cryptography (6)
-    "base64-warm-up": ("Cryptography", "EASY", 100),
-    "caesars-gate": ("Cryptography", "EASY", 120),
-    "affine-lockbox": ("Cryptography", "EASY", 130),
-    "vigenere-ledger": ("Cryptography", "MEDIUM", 240),
-    "xor-signal": ("Cryptography", "MEDIUM", 260),
-    "small-rsa-recovery": ("Cryptography", "HARD", 460),
-    # Digital Forensics (5)
-    "log-signal": ("Digital Forensics", "EASY", 130),
-    "browser-history-ghost": ("Digital Forensics", "EASY", 120),
-    "image-exif-card": ("Digital Forensics", "EASY", 140),
-    "deleted-invoice-filecarve": ("Digital Forensics", "MEDIUM", 260),
-    "disk-journal-carver": ("Digital Forensics", "HARD", 470),
+    # Web (8)
+    "source-review": ("Web", "EASY", 120),
+    "header-archaeologist": ("Web", "EASY", 110),
+    "quiet-login-form": ("Web", "EASY", 130),
+    "path-traversal-preview": ("Web", "MEDIUM", 240),
+    "jwt-none-algorithm": ("Web", "MEDIUM", 280),
+    "ssrf-metadata-guard": ("Web", "MEDIUM", 260),
+    "sql-blind-riddle": ("Web", "HARD", 440),
+    "deserialization-vault": ("Web", "HARD", 460),
+    # Crypto (6)
+    "base64-warm-up": ("Crypto", "EASY", 100),
+    "caesars-gate": ("Crypto", "EASY", 120),
+    "affine-lockbox": ("Crypto", "EASY", 130),
+    "vigenere-ledger": ("Crypto", "MEDIUM", 240),
+    "xor-signal": ("Crypto", "MEDIUM", 260),
+    "small-rsa-recovery": ("Crypto", "HARD", 460),
+    # Forensic (5)
+    "log-signal": ("Forensic", "EASY", 130),
+    "browser-history-ghost": ("Forensic", "EASY", 120),
+    "image-exif-card": ("Forensic", "EASY", 140),
+    "deleted-invoice-filecarve": ("Forensic", "MEDIUM", 260),
+    "disk-journal-carver": ("Forensic", "HARD", 470),
     # OSINT (5)
     "fictional-directory": ("OSINT", "EASY", 130),
     "registrar-riddle": ("OSINT", "EASY", 120),
     "coordination-hub": ("OSINT", "MEDIUM", 250),
     "popup-geolocation": ("OSINT", "MEDIUM", 260),
     "username-pivot": ("OSINT", "MEDIUM", 270),
-    # Reverse Engineering (4)
-    "math-check": ("Reverse Engineering", "EASY", 120),
-    "bytecode-basics": ("Reverse Engineering", "EASY", 130),
-    "tiny-check": ("Reverse Engineering", "MEDIUM", 260),
-    "license-key-labyrinth": ("Reverse Engineering", "HARD", 420),
-    # Steganography (3)
-    "metadata-whisper": ("Steganography", "EASY", 120),
-    "low-bit-lantern": ("Steganography", "MEDIUM", 250),
-    "audio-static-hard": ("Steganography", "HARD", 430),
-    # Miscellaneous (3)
-    "layers-of-welcome": ("Miscellaneous", "EASY", 100),
-    "qr-recovery": ("Miscellaneous", "EASY", 140),
-    "impossible-ledger": ("Miscellaneous", "HARD", 400),
-    # Network Security (2)
-    "dns-exfil-capture": ("Network Security", "MEDIUM", 260),
-    "tcp-credential-replay": ("Network Security", "HARD", 450),
-    # Incident Response / DFIR (2)
-    "mail-header-trail": ("Incident Response / DFIR", "MEDIUM", 300),
-    "timeline-of-access": ("Incident Response / DFIR", "MEDIUM", 320),
+    # Reversing (4)
+    "math-check": ("Reversing", "EASY", 120),
+    "bytecode-basics": ("Reversing", "EASY", 130),
+    "tiny-check": ("Reversing", "MEDIUM", 260),
+    "license-key-labyrinth": ("Reversing", "HARD", 420),
+    # Forensics - steganography (3)
+    "metadata-whisper": ("Forensic", "EASY", 120),
+    "low-bit-lantern": ("Forensic", "MEDIUM", 250),
+    "audio-static-hard": ("Forensic", "HARD", 430),
+    # Miscellaneous mapped to official categories where unambiguous (3)
+    "layers-of-welcome": ("Crypto", "EASY", 100),
+    "qr-recovery": ("Forensic", "EASY", 140),
+    "impossible-ledger": ("Forensic", "HARD", 400),
+    # Network security - forensic packet analysis (2)
+    "dns-exfil-capture": ("Forensic", "MEDIUM", 260),
+    "tcp-credential-replay": ("Forensic", "HARD", 450),
+    # Incident response / DFIR - forensic (2)
+    "mail-header-trail": ("Forensic", "MEDIUM", 300),
+    "timeline-of-access": ("Forensic", "MEDIUM", 320),
 }
 
 DIFFICULTY_RANGES = {

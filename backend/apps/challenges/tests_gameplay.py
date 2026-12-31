@@ -83,16 +83,19 @@ class ChallengeGameplayTests(Phase2TestMixin, APITestCase):
         self.assertEqual(len({item["id"] for item in body["challenges"]}), 50)
         self.assertEqual(
             set(item["category"] for item in body["challenges"]),
-            set(CATEGORY_NAMES),
+            set(CATEGORY_NAMES) - {"Quantum"},
         )
+        self.assertTrue(all(item["category_slug"] for item in body["challenges"]))
 
         categories = self.alpha_client.get(f"/api/v1/competition/challenge-categories/?event={self.event.slug}")
         self.assertEqual(categories.status_code, 200, categories.content)
         category_rows = categories.json()["results"]
         self.assertEqual([row["name"] for row in category_rows], CATEGORY_NAMES)
-        self.assertEqual(len(category_rows), 15)
+        self.assertEqual(len(category_rows), 8)
         self.assertTrue(all(row["description"] for row in category_rows))
-        self.assertTrue(all(row["challenge_count"] > 0 for row in category_rows))
+        self.assertTrue(all(row["slug"] for row in category_rows))
+        self.assertEqual(next(row for row in category_rows if row["slug"] == "quantum")["challenge_count"], 0)
+        self.assertTrue(all(row["challenge_count"] > 0 for row in category_rows if row["slug"] != "quantum"))
         self.assertEqual(sum(row["challenge_count"] for row in category_rows), 50)
         self.assertEqual(
             sum(row["points_total"] for row in category_rows),
@@ -295,7 +298,8 @@ class ChallengeGameplayTests(Phase2TestMixin, APITestCase):
     def test_admin_can_manage_challenges_and_participants_are_denied(self):
         categories = self.admin.get("/api/v1/admin/challenge-categories/")
         self.assertEqual(categories.status_code, 200)
-        self.assertEqual(len(categories.json()["results"]), 15)
+        self.assertEqual(len(categories.json()["results"]), 8)
+        self.assertEqual([row["slug"] for row in categories.json()["results"]], ["crypto", "web", "pwn", "forensic", "osint", "reversing", "quantum", "blockchain"])
 
         created = self.api_post(
             self.admin,
@@ -304,7 +308,7 @@ class ChallengeGameplayTests(Phase2TestMixin, APITestCase):
                 "event_id": self.event.pk,
                 "title": "Admin Added Challenge",
                 "description": "A newly created admin challenge.",
-                "category": "Miscellaneous",
+                "category": "web",
                 "difficulty": "EASY",
                 "points_mode": "FIXED",
                 "fixed_points": 175,
@@ -317,7 +321,8 @@ class ChallengeGameplayTests(Phase2TestMixin, APITestCase):
         self.assertEqual(created.status_code, 201, created.content)
         created_id = created.json()["id"]
         self.assertEqual(created.json()["first_blood_bonus_points"], 45)
-        self.assertEqual(created.json()["category"], "Miscellaneous")
+        self.assertEqual(created.json()["category"], "Web")
+        self.assertEqual(created.json()["category_slug"], "web")
         flag_response = self.api_post(
             self.admin,
             f"/api/v1/admin/challenges/{created_id}/flag/",
@@ -333,7 +338,7 @@ class ChallengeGameplayTests(Phase2TestMixin, APITestCase):
                 "fixed_points": 190,
                 "first_blood_bonus_points": 70,
                 "difficulty": "MEDIUM",
-                "category": "Cryptography",
+                "category": "crypto",
             },
         )
         self.assertEqual(edited.status_code, 200, edited.content)
@@ -342,7 +347,8 @@ class ChallengeGameplayTests(Phase2TestMixin, APITestCase):
         self.assertEqual(edited_body["fixed_points"], 190)
         self.assertEqual(edited_body["first_blood_bonus_points"], 70)
         self.assertEqual(edited_body["difficulty"], "MEDIUM")
-        self.assertEqual(edited_body["category"], "Cryptography")
+        self.assertEqual(edited_body["category"], "Crypto")
+        self.assertEqual(edited_body["category_slug"], "crypto")
         self.assertNotIn("flag_hash", edited_body)
         self.assertNotIn(FLAG_ROT13, edited.content.decode())
 

@@ -149,9 +149,9 @@ flowchart TB
 ### 3.3 Competition
 
 **ChallengeCategory**
-- Key fields: event, name, slug, display order, active flag.
-- Constraints: unique (event, slug).
-- Notes: categories belong to an event unless a shared catalogue is later approved.
+- Key fields: event, name, slug, description, display order, `is_active` flag, created_at, updated_at.
+- Constraints: unique `(event, slug)` and unique `(event, name)`.
+- Notes: categories belong to an event. The eight official categories (`crypto`, `web`, `pwn`, `forensic`, `osint`, `reversing`, `quantum`, `blockchain`) are created per event by `ensure_official_categories`. `Challenge.category` is a `PROTECT` foreign key so deleting a referenced category is refused and inactive legacy categories keep their challenge links. Migration `0007` maps unambiguous legacy names/slugs and preserves uncertain legacy values on inactive categories for manual review.
 
 **Challenge**
 - Key fields: event, category, name, slug, description, difficulty (`EASY`/`MEDIUM`/`HARD`/`INSANE` or an event-defined scale), delivery type (`STATIC` only in the first release, D-09), scoring mode (`FIXED`/`DYNAMIC`; `fixed` and `logarithmic_decay` enabled, D-03), initial/base points, minimum points and decay span (dynamic), hint access limit (optional, D-06), solve count cache, availability flag, available_from, available_until, publication status, created by, created at, updated at.

@@ -202,11 +202,12 @@ def sanitized_event_export(event: Event) -> dict:
     from apps.challenges.models import Challenge
 
     challenges = []
-    for challenge in Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED).prefetch_related("hints").order_by("category", "order", "id"):
+    for challenge in Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED).select_related("category").prefetch_related("hints").order_by("category__order", "category__name", "order", "id"):
         challenges.append(
             {
                 "title": challenge.title,
-                "category": challenge.category,
+                "category": challenge.category.name,
+                "category_slug": challenge.category.slug,
                 "difficulty": challenge.difficulty,
                 "writeup": challenge.public_writeup,
             }

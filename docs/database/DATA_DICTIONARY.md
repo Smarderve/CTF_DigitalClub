@@ -249,11 +249,14 @@ Constants `5`, `10` and "unlimited" exist only in the event creation template an
 | Field | Type | Null | Key / constraint | Validation | Sensitivity | Editable |
 |---|---|---|---|---|---|---|
 | `id` | bigint | N | PK | — | Internal | System |
-| `event_id` | bigint | N | FK events, UK `(event_id, slug)` | — | Internal | System |
-| `name` | text | N | — | 1–80 chars | Public | Admin (`challenge.manage`) |
-| `slug` | text | N | Part of unique | Stable slug | Public | Admin |
-| `display_order` | integer | N | CHECK ≥ 0 | Default 0 | Public | Admin |
-| `active` | boolean | N | — | Inactive hides category, keeps history | Public | Admin |
+| `event_id` | bigint | N | FK events, UK `(event_id, slug)`, UK `(event_id, name)` | — | Internal | System |
+| `name` | text | N | — | 1–80 chars; exact official display name | Public | Admin (`challenge.manage`) |
+| `slug` | text | N | Part of unique | Stable official slug (`crypto`, `web`, `pwn`, `forensic`, `osint`, `reversing`, `quantum`, `blockchain`) | Public | Admin |
+| `order` | integer | N | CHECK ≥ 0 | Default 0; official display order | Public | Admin |
+| `description` | text | N | `""` | Official category scope shown in discovery cards | Public | Admin |
+| `order` | smallint | N | `0` | Display order among the eight official categories | Public | Admin |
+| `is_active` | boolean | N | `true` | Inactive legacy categories keep challenge history and are not offered to new challenges | Public | Admin |
+| `created_at` / `updated_at` | timestamp | N | now | Audit timestamps | Internal | System |
 
 ### 5.2 `challenges` (challenges)
 
@@ -261,7 +264,7 @@ Constants `5`, `10` and "unlimited" exist only in the event creation template an
 |---|---|---|---|---|---|---|
 | `id` | bigint | N | PK | — | Internal | System |
 | `event_id` | bigint | N | FK events, UK `(event_id, slug)` | — | Internal | System |
-| `category_id` | bigint | N | FK challenge_categories | Same event as the challenge | Public | Admin |
+| `category_id` | bigint | N | FK challenge_categories (`PROTECT`) | Same event as the challenge; API returns display `category` name and `category_slug` | Public | Admin |
 | `name` | text | N | — | 1–120 chars | Public | Admin |
 | `slug` | text | N | Part of unique | Lower-case slug | Public | Admin before first solve |
 | `description` | text | N | — | Length cap; rendered safely | **Competitor-only** (not in guest serialiser) | Admin (audited) |

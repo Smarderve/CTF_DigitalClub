@@ -140,7 +140,7 @@ def submission_payload(submission: Submission) -> dict:
         "challenge": {
             "id": submission.challenge_id,
             "title": submission.challenge.title,
-            "category": submission.challenge.category,
+            "category": submission.challenge.category.name,
         },
         "result": submission.result,
         "points_awarded": submission.points_awarded,

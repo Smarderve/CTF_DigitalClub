@@ -14,6 +14,29 @@ def attachment_upload_to(instance, filename):
     return f"private/challenge_attachments/{instance.challenge_id}/{uuid.uuid4().hex}{ext}"
 
 
+class ChallengeCategory(models.Model):
+    """Event-owned challenge category with a stable slug and display name."""
+
+    event = models.ForeignKey("events.Event", on_delete=models.PROTECT, related_name="challenge_categories")
+    name = models.CharField(max_length=60)
+    slug = models.SlugField(max_length=60)
+    description = models.TextField(blank=True, default="")
+    order = models.PositiveSmallIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["event", "slug"], name="uniq_challenge_category_slug_per_event"),
+            models.UniqueConstraint(fields=["event", "name"], name="uniq_challenge_category_name_per_event"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
 class Challenge(models.Model):
     class State(models.TextChoices):
         DRAFT = "DRAFT", "Draft"
@@ -37,7 +60,7 @@ class Challenge(models.Model):
     description = models.TextField(blank=True, default="")
     public_writeup = models.TextField(blank=True, default="")
     solution_guide = models.TextField(blank=True, default="")
-    category = models.CharField(max_length=60, default="General")
+    category = models.ForeignKey(ChallengeCategory, on_delete=models.PROTECT, related_name="challenges")
     difficulty = models.CharField(max_length=12, choices=Difficulty.choices, default=Difficulty.EASY)
     points_mode = models.CharField(max_length=12, choices=PointsMode.choices, default=PointsMode.FIXED)
     fixed_points = models.PositiveIntegerField(default=100)

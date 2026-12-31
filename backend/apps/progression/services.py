@@ -429,7 +429,7 @@ def first_blood_achievements(*, event_id: int, user_id: int) -> list[dict]:
             "challenge": {
                 "id": solve.challenge_id,
                 "title": solve.challenge.title,
-                "category": solve.challenge.category,
+                "category": solve.challenge.category.name,
                 "difficulty": solve.challenge.difficulty,
             },
             "solved_at": solve.solved_at.isoformat(),
@@ -471,7 +471,7 @@ def achievement_history(*, event_id: int, user_id: int, limit: int = 40) -> list
                         "challenge": {
                             "id": solve.challenge_id,
                             "title": solve.challenge.title,
-                            "category": solve.challenge.category,
+                            "category": solve.challenge.category.name,
                             "difficulty": solve.challenge.difficulty,
                         },
                         "xp": award.xp_awarded,
@@ -489,7 +489,7 @@ def achievement_history(*, event_id: int, user_id: int, limit: int = 40) -> list
                         "challenge": {
                             "id": solve.challenge_id,
                             "title": solve.challenge.title,
-                            "category": solve.challenge.category,
+                            "category": solve.challenge.category.name,
                             "difficulty": solve.challenge.difficulty,
                         },
                         "xp": award.xp_awarded,

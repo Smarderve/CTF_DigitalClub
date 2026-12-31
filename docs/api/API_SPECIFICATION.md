@@ -385,7 +385,7 @@ Creates the pending account (when the email is new) and the application in one t
 {
   "slug": "web-01",
   "name": "Broken Login",
-  "category": { "slug": "web", "name": "Web Exploitation" },
+  "category": { "slug": "web", "name": "Web" },
   "difficulty": "EASY",
   "points": 300,
   "scoring_mode": "FIXED",
@@ -402,7 +402,7 @@ Creates the pending account (when the email is new) and the application in one t
 {
   "slug": "web-01",
   "name": "Broken Login",
-  "category": { "slug": "web", "name": "Web Exploitation" },
+  "category": { "slug": "web", "name": "Web" },
   "difficulty": "EASY",
   "points": 300,
   "solve_count": 12,
@@ -413,13 +413,23 @@ Creates the pending account (when the email is new) and the application in one t
 
 The guest object has no `description`, `attachments`, `hints` or `solved` key. A guest request to `/challenges/{slug}` never returns those keys.
 
+### Official categories and server-side challenge filters
+
+The canonical challenge categories are `Crypto` (`crypto`), `Web` (`web`), `Pwn` (`pwn`), `Forensic` (`forensic`), `OSINT` (`osint`), `Reversing` (`reversing`), `Quantum` (`quantum`) and `Blockchain` (`blockchain`).
+
+- `GET /competition/challenge-categories/` and `GET /admin/challenge-categories/` return `{ "results": [{ "order", "slug", "name", "description" }] }` for the official eight. The competitor endpoint also includes `challenge_count`, `solved_count`, `completion_percent` and `points_total` from released challenge records.
+- Challenge payloads include `category` (exact display name) and `category_slug` (stable identifier). Admin challenge create/update accepts either an official slug or exact display name; invalid values return `400 VALIDATION_ERROR` with a `category` field error.
+- `GET /competition/challenges/` accepts `category` (slug), `difficulty`, `status` (`SOLVED`/`UNSOLVED`), `search` (or `q`), `points` range, `sort` (`DEFAULT`, `POINTS_DESC`, `POINTS_ASC`, `DIFFICULTY`, `POPULARITY`, `SOLVES`, `TITLE`), `page` and `page_size` (maximum 100). Responses keep `available`, `message`, `total` and `challenges` and add `count`, `page`, `page_size`, `pages` and `summary` (`total`, `solved`, `unsolved`). Filters combine on the server and pagination preserves them.
+- `GET /admin/challenges/` accepts `event`, `category` (slug), `state` and `search`/`q`; results are grouped by official category order in the admin UI.
+- Guest event metadata (`GET /events/{slug}/challenges/`) returns only `id`, `title`, `category`, `category_slug` and `difficulty`.
+
 ### GET `/challenges/{slug}` — competitor detail
 
 ```json
 {
   "slug": "web-01",
   "name": "Broken Login",
-  "category": { "slug": "web", "name": "Web Exploitation" },
+  "category": { "slug": "web", "name": "Web" },
   "difficulty": "EASY",
   "points": 300,
   "scoring_mode": "FIXED",
@@ -595,7 +605,7 @@ Any other field (`user_id`, `points`, `score`, `rank`, `solved`, `first_blood`, 
   "results": [
     {
       "display_name": "solver_a",
-      "challenge": { "slug": "web-01", "name": "Broken Login", "category": "Web Exploitation" },
+      "challenge": { "slug": "web-01", "name": "Broken Login", "category": "Web" },
       "solved_at": "2026-12-15T10:02:11Z",
       "first_blood": true
     }

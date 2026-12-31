@@ -3,23 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AchievementBadge, CategoryGlyph, FirstBloodSigil, RankEmblem, type AchievementVariant } from "./DashboardArt";
 
 const RANKS = ["initiate", "analyst", "operator", "specialist", "expert", "elite", "master", "grandmaster"];
-const CATEGORIES = [
-  "Web Exploitation",
-  "Cryptography",
-  "Digital Forensics",
-  "OSINT",
-  "Reverse Engineering",
-  "Binary Exploitation (Pwn)",
-  "Steganography",
-  "Miscellaneous",
-  "Mobile Security",
-  "Hardware and IoT",
-  "Network Security",
-  "Cloud Security",
-  "Malware Analysis",
-  "Incident Response / DFIR",
-  "Blockchain Security",
-];
+const CATEGORIES = ["Crypto", "Web", "Pwn", "Forensic", "OSINT", "Reversing", "Quantum", "Blockchain"];
 const ACHIEVEMENTS: AchievementVariant[] = ["first-blood", "trophy", "medal", "star", "shield", "crown", "flag", "target"];
 
 afterEach(cleanup);

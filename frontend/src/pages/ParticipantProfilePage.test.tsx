@@ -67,7 +67,7 @@ function profile(overrides: Partial<PublicParticipantProfile> = {}): PublicParti
         id: 9,
         achievement: "FIRST_BLOOD",
         title: "First Blood",
-        challenge: { id: 9, title: "First Light", category: "Web Exploitation", difficulty: "EASY" },
+        challenge: { id: 9, title: "First Light", category: "Web", difficulty: "EASY" },
         solved_at: "2026-12-28T10:00:00Z",
         competition_points: 100,
       },

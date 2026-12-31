@@ -6,70 +6,24 @@ import { api, ApiError } from "../api/client";
 import type { ChallengeCategoryItem, ChallengeItem, DashboardData } from "../api/types";
 import AppShell from "../components/AppShell";
 import { CategoryGlyph, DifficultyGlyph } from "../components/DashboardArt";
+import { OFFICIAL_CHALLENGE_CATEGORIES } from "../challengeCategories";
 import { difficultyLabels, errorMessage, labelFor } from "../format";
 
+const PAGE_SIZE = 12;
 const DIFFICULTY_ORDER: Record<string, number> = { EASY: 1, MEDIUM: 2, HARD: 3, INSANE: 4, EXPERT: 4 };
-
-const POINTS_RANGES: Record<string, [number, number] | null> = {
-  ALL: null,
-  "0-150": [0, 150],
-  "151-250": [151, 250],
-  "251-350": [251, 350],
-  "351-450": [351, 450],
-  "451+": [451, Number.POSITIVE_INFINITY],
-};
 
 type SortKey = "DEFAULT" | "POINTS_DESC" | "POINTS_ASC" | "DIFFICULTY" | "POPULARITY" | "SOLVES" | "TITLE";
 type StatusFilter = "ALL" | "UNSOLVED" | "SOLVED";
 
-function matchesFilters(
-  item: ChallengeItem,
-  search: string,
-  category: string,
-  difficulty: string,
-  points: string,
-) {
+function matchesGuestFilters(item: ChallengeItem, search: string, category: string, categoryName: string, difficulty: string) {
   const term = search.trim().toLowerCase();
   if (term) {
     const haystack = `${item.title} ${item.category} ${item.description ?? ""}`.toLowerCase();
     if (!haystack.includes(term)) return false;
   }
-  if (category !== "ALL" && item.category !== category) return false;
+  if (category !== "ALL" && item.category !== categoryName && item.category_slug !== category) return false;
   if (difficulty !== "ALL" && item.difficulty !== difficulty) return false;
-  const range = POINTS_RANGES[points];
-  if (range) {
-    const value = item.current_points ?? 0;
-    if (value < range[0] || value > range[1]) return false;
-  }
   return true;
-}
-
-function sortChallenges(items: ChallengeItem[], sort: SortKey) {
-  const copy = [...items];
-  copy.sort((a, b) => {
-    if (sort === "POINTS_DESC") return (b.current_points ?? 0) - (a.current_points ?? 0) || a.title.localeCompare(b.title);
-    if (sort === "POINTS_ASC") return (a.current_points ?? 0) - (b.current_points ?? 0) || a.title.localeCompare(b.title);
-    if (sort === "DIFFICULTY") {
-      return (
-        (DIFFICULTY_ORDER[a.difficulty] ?? 9) - (DIFFICULTY_ORDER[b.difficulty] ?? 9) ||
-        (a.current_points ?? 0) - (b.current_points ?? 0) ||
-        a.title.localeCompare(b.title)
-      );
-    }
-    if (sort === "POPULARITY") {
-      return (
-        (b.attempt_count ?? 0) - (a.attempt_count ?? 0) ||
-        (b.solve_count ?? 0) - (a.solve_count ?? 0) ||
-        a.title.localeCompare(b.title)
-      );
-    }
-    if (sort === "SOLVES") {
-      return (b.solve_count ?? 0) - (a.solve_count ?? 0) || a.title.localeCompare(b.title);
-    }
-    if (sort === "TITLE") return a.title.localeCompare(b.title);
-    return (a.order ?? 0) - (b.order ?? 0) || a.id - b.id;
-  });
-  return copy;
 }
 
 export default function ChallengesPage() {
@@ -81,6 +35,9 @@ export default function ChallengesPage() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [summary, setSummary] = useState({ total: 0, solved: 0, unsolved: 0 });
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("ALL");
@@ -89,84 +46,125 @@ export default function ChallengesPage() {
   const [status, setStatus] = useState<StatusFilter>("ALL");
   const [sort, setSort] = useState<SortKey>("DEFAULT");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const dash = await api.getDashboard();
-      setDashboard(dash);
-      if (dash.role === "GUEST") {
-        if (dash.event) {
-          const data = await api.getEventChallengeMetadata(dash.event.slug);
-          setMetadata(data.results);
-        } else {
-          setMetadata([]);
-        }
-        setChallenges([]);
-        setCategoryStats([]);
-      } else {
-        try {
-          const [data, stats] = await Promise.all([
-            api.getChallenges(),
-            api.getChallengeCategories().catch(() => ({ results: [] })),
-          ]);
-          setAvailable(data.available);
-          setMessage(data.message);
-          setChallenges(data.challenges);
-          setCategoryStats(stats.results);
-        } catch (err) {
-          if (err instanceof ApiError && (err.status === 403 || err.status === 409)) {
-            setAvailable(false);
-            setMessage(err.message);
-            setChallenges([]);
+  useEffect(() => {
+    let cancelled = false;
+    const init = async () => {
+      setLoading(true);
+      try {
+        const dash = await api.getDashboard();
+        if (cancelled) return;
+        setDashboard(dash);
+        if (dash.role === "GUEST") {
+          if (dash.event) {
+            const data = await api.getEventChallengeMetadata(dash.event.slug);
+            if (cancelled) return;
+            setMetadata(data.results);
           } else {
-            throw err;
+            setMetadata([]);
           }
+          setChallenges([]);
+          setCategoryStats([]);
+          setLoading(false);
+        } else {
+          const stats = await api.getChallengeCategories().catch(() => ({ results: [] }));
+          if (cancelled) return;
+          setCategoryStats(stats.results);
+        }
+        setError("");
+      } catch (err) {
+        if (!cancelled) {
+          setError(errorMessage(err, "Challenges could not be loaded."));
+          setLoading(false);
         }
       }
-      setError("");
-    } catch (err) {
-      setError(errorMessage(err, "Challenges could not be loaded."));
-    } finally {
-      setLoading(false);
-    }
+    };
+    void init();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!dashboard || dashboard.role === "GUEST") return;
+    let cancelled = false;
+    const run = async () => {
+      setLoading(true);
+      try {
+        const data = await api.getChallenges({
+          page,
+          page_size: PAGE_SIZE,
+          ...(category !== "ALL" ? { category } : {}),
+          ...(difficulty !== "ALL" ? { difficulty } : {}),
+          ...(status !== "ALL" ? { status } : {}),
+          ...(search.trim() ? { search: search.trim() } : {}),
+          ...(points !== "ALL" ? { points } : {}),
+          ...(sort !== "DEFAULT" ? { sort } : {}),
+        });
+        if (cancelled) return;
+        setAvailable(data.available);
+        setMessage(data.message);
+        setChallenges(data.challenges);
+        setPages(data.pages ?? 1);
+        setSummary(
+          data.summary ?? {
+            total: data.total ?? data.challenges.length,
+            solved: data.challenges.filter((item) => item.solved).length,
+            unsolved: data.challenges.filter((item) => !item.solved).length,
+          },
+        );
+        setError("");
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof ApiError && (err.status === 403 || err.status === 409)) {
+          setAvailable(false);
+          setMessage(err.message);
+          setChallenges([]);
+          setSummary({ total: 0, solved: 0, unsolved: 0 });
+        } else {
+          setError(errorMessage(err, "Challenges could not be loaded."));
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [dashboard, search, category, difficulty, points, status, sort, page]);
+
+  const resetPage = useCallback(() => setPage(1), []);
 
   const isGuest = dashboard?.role === "GUEST";
+  const categoryOptions: ChallengeCategoryItem[] =
+    categoryStats.length > 0
+      ? categoryStats
+      : OFFICIAL_CHALLENGE_CATEGORIES.map((item) => ({
+          ...item,
+          challenge_count: 0,
+          solved_count: 0,
+          completion_percent: 0,
+          points_total: 0,
+        }));
+  const activeCategoryName = categoryOptions.find((item) => item.slug === category)?.name ?? "";
 
-  const categories = useMemo(
+  const guestDifficulties = useMemo(
     () =>
-      Array.from(new Set((isGuest ? metadata : challenges).map((item) => item.category).filter(Boolean))).sort(),
-    [challenges, metadata, isGuest],
-  );
-  const difficulties = useMemo(
-    () =>
-      Array.from(new Set((isGuest ? metadata : challenges).map((item) => item.difficulty).filter(Boolean))).sort(
+      Array.from(new Set(metadata.map((item) => item.difficulty).filter(Boolean))).sort(
         (a, b) => (DIFFICULTY_ORDER[a] ?? 9) - (DIFFICULTY_ORDER[b] ?? 9),
       ),
-    [challenges, metadata, isGuest],
+    [metadata],
   );
 
   const visibleMetadata = useMemo(
-    () => metadata.filter((item) => matchesFilters(item, search, category, difficulty, points)),
-    [metadata, search, category, difficulty, points],
+    () => metadata.filter((item) => matchesGuestFilters(item, search, category, activeCategoryName, difficulty)),
+    [metadata, search, category, activeCategoryName, difficulty],
   );
 
-  const visibleChallenges = useMemo(() => {
-    const filtered = challenges.filter((item) => {
-      if (!matchesFilters(item, search, category, difficulty, points)) return false;
-      if (status === "SOLVED" && !item.solved) return false;
-      if (status === "UNSOLVED" && item.solved) return false;
-      return true;
-    });
-    return sortChallenges(filtered, sort);
-  }, [challenges, search, category, difficulty, points, status, sort]);
-
-  const solvedCount = challenges.filter((item) => item.solved).length;
-  const activeCategoryStat = categoryStats.find((item) => item.name === category) ?? null;
+  const activeCategoryStat = categoryStats.find(
+    (item) => item.slug === category || item.name === category,
+  ) ?? null;
+  const hasFilters = search.trim() !== "" || category !== "ALL" || difficulty !== "ALL" || points !== "ALL" || status !== "ALL";
 
   return (
     <AppShell>
@@ -177,9 +175,9 @@ export default function ChallengesPage() {
             {isGuest ? "Challenge metadata" : "Challenges"}
           </h1>
         </div>
-        {!isGuest && dashboard && available && challenges.length > 0 && (
+        {!isGuest && dashboard && available && summary.total > 0 && (
           <p className="ctf-challenge-summary">
-            {solvedCount} of {challenges.length} solved · {challenges.length} challenges available
+            {summary.solved} of {summary.total} solved · {summary.total} challenges available
           </p>
         )}
       </header>
@@ -214,9 +212,9 @@ export default function ChallengesPage() {
                 />
                 <select aria-label="Category" value={category} onChange={(event) => setCategory(event.target.value)}>
                   <option value="ALL">All categories</option>
-                  {categories.map((value) => (
-                    <option key={value} value={value}>
-                      {value}
+                  {OFFICIAL_CHALLENGE_CATEGORIES.map((item) => (
+                    <option key={item.slug} value={item.slug}>
+                      {item.name}
                     </option>
                   ))}
                 </select>
@@ -226,7 +224,7 @@ export default function ChallengesPage() {
                   onChange={(event) => setDifficulty(event.target.value)}
                 >
                   <option value="ALL">All difficulties</option>
-                  {difficulties.map((value) => (
+                  {guestDifficulties.map((value) => (
                     <option key={value} value={value}>
                       {labelFor(difficultyLabels, value)}
                     </option>
@@ -283,31 +281,20 @@ export default function ChallengesPage() {
             </div>
           )}
 
-          {available && challenges.length === 0 && !loading && (
-            <div className="empty-state">No challenges are published yet.</div>
-          )}
-
-          {available && challenges.length > 0 && (
+          {available && (
             <>
               <div className="ctf-category-grid" aria-label="Challenge categories">
-                {(categoryStats.length > 0
-                  ? categoryStats
-                  : categories.map((name, index) => ({
-                      order: index,
-                      name,
-                      description: "",
-                      challenge_count: challenges.filter((item) => item.category === name).length,
-                      solved_count: challenges.filter((item) => item.category === name && item.solved).length,
-                      completion_percent: 0,
-                      points_total: 0,
-                    }))
-                ).map((stat) => (
+                {categoryOptions.map((stat) => (
                   <button
-                    key={stat.name}
+                    key={stat.slug}
                     type="button"
-                    className={`ctf-category-card${category === stat.name ? " is-active" : ""}`}
-                    aria-pressed={category === stat.name}
-                    onClick={() => setCategory(category === stat.name ? "ALL" : stat.name)}
+                    className={`ctf-category-card${activeCategoryStat && activeCategoryStat.slug === stat.slug ? " is-active" : ""}`}
+                    aria-pressed={Boolean(activeCategoryStat && activeCategoryStat.slug === stat.slug && category !== "ALL")}
+                    onClick={() => {
+                      const value = stat.slug;
+                      setCategory(category === value ? "ALL" : value);
+                      resetPage();
+                    }}
                   >
                     <span className="ctf-category-card-head">
                       <span className="ctf-category-card-icon" aria-hidden="true">
@@ -332,31 +319,51 @@ export default function ChallengesPage() {
                   aria-label="Search challenges"
                   placeholder="Search challenges"
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    resetPage();
+                  }}
                 />
-                <select aria-label="Category" value={category} onChange={(event) => setCategory(event.target.value)}>
+                <select
+                  aria-label="Category"
+                  value={category}
+                  onChange={(event) => {
+                    setCategory(event.target.value);
+                    resetPage();
+                  }}
+                >
                   <option value="ALL">All categories</option>
-                  {categories.map((value) => (
-                    <option key={value} value={value}>
-                      {value}
+                  {categoryOptions.map((item) => (
+                    <option key={item.slug} value={item.slug}>
+                      {item.name}
                     </option>
                   ))}
                 </select>
                 <select
                   aria-label="Difficulty"
                   value={difficulty}
-                  onChange={(event) => setDifficulty(event.target.value)}
+                  onChange={(event) => {
+                    setDifficulty(event.target.value);
+                    resetPage();
+                  }}
                 >
                   <option value="ALL">All difficulties</option>
-                  {difficulties.map((value) => (
+                  {["EASY", "MEDIUM", "HARD", "INSANE", "EXPERT"].map((value) => (
                     <option key={value} value={value}>
                       {labelFor(difficultyLabels, value)}
                     </option>
                   ))}
                 </select>
-                <select aria-label="Points" value={points} onChange={(event) => setPoints(event.target.value)}>
+                <select
+                  aria-label="Points"
+                  value={points}
+                  onChange={(event) => {
+                    setPoints(event.target.value);
+                    resetPage();
+                  }}
+                >
                   <option value="ALL">All points</option>
-                  <option value="0-150">100–150 pts</option>
+                  <option value="0-150">0–150 pts</option>
                   <option value="151-250">151–250 pts</option>
                   <option value="251-350">251–350 pts</option>
                   <option value="351-450">351–450 pts</option>
@@ -365,13 +372,23 @@ export default function ChallengesPage() {
                 <select
                   aria-label="Status"
                   value={status}
-                  onChange={(event) => setStatus(event.target.value as StatusFilter)}
+                  onChange={(event) => {
+                    setStatus(event.target.value as StatusFilter);
+                    resetPage();
+                  }}
                 >
                   <option value="ALL">All statuses</option>
                   <option value="UNSOLVED">Incomplete</option>
                   <option value="SOLVED">Completed</option>
                 </select>
-                <select aria-label="Sort" value={sort} onChange={(event) => setSort(event.target.value as SortKey)}>
+                <select
+                  aria-label="Sort"
+                  value={sort}
+                  onChange={(event) => {
+                    setSort(event.target.value as SortKey);
+                    resetPage();
+                  }}
+                >
                   <option value="DEFAULT">Default order</option>
                   <option value="POINTS_DESC">Points: high to low</option>
                   <option value="POINTS_ASC">Points: low to high</option>
@@ -389,40 +406,67 @@ export default function ChallengesPage() {
                 </p>
               )}
 
-              {visibleChallenges.length === 0 ? (
-                <div className="empty-state">No challenges match these filters.</div>
-              ) : (
-                <div className="ctf-challenge-list" aria-label="Challenge list">
-                  {visibleChallenges.map((item) => (
-                    <Link
-                      key={item.id}
-                      to={`/challenges/${item.id}`}
-                      className={`ctf-challenge-row${item.solved ? " solved" : ""}`}
-                    >
-                      <div className="ctf-challenge-row-main">
-                        <strong>{item.title}</strong>
-                        <span className="ctf-challenge-row-meta">
-                          <span className="ctf-meta-with-icon">
-                            <CategoryGlyph category={item.category} size={15} />
-                            {item.category}
-                          </span>
-                          <span className="ctf-meta-with-icon">
-                            <DifficultyGlyph difficulty={item.difficulty} size={15} />
-                            {labelFor(difficultyLabels, item.difficulty)}
-                          </span>
-                          <span>{item.solve_count ?? 0} solves</span>
-                        </span>
-                      </div>
-                      <div className="ctf-challenge-row-side">
-                        <span className="ctf-challenge-points">{item.current_points ?? 0} pts</span>
-                        {item.first_blood_at ? <span className="ctf-first-blood-mark">First Blood claimed</span> : null}
-                        <span className={`ctf-challenge-state${item.solved ? " solved" : ""}`}>
-                          {item.solved ? "Completed" : "Incomplete"}
-                        </span>
-                      </div>
-                    </Link>
-                  ))}
+              {!loading && challenges.length === 0 ? (
+                <div className="empty-state">
+                  {hasFilters ? "No challenges match these filters." : "No challenges are published yet."}
                 </div>
+              ) : (
+                <>
+                  <div className="ctf-challenge-list" aria-label="Challenge list">
+                    {challenges.map((item) => (
+                      <Link
+                        key={item.id}
+                        to={`/challenges/${item.id}`}
+                        className={`ctf-challenge-row${item.solved ? " solved" : ""}`}
+                      >
+                        <div className="ctf-challenge-row-main">
+                          <strong>{item.title}</strong>
+                          <span className="ctf-challenge-row-meta">
+                            <span className="ctf-meta-with-icon">
+                              <CategoryGlyph category={item.category} size={15} />
+                              {item.category}
+                            </span>
+                            <span className="ctf-meta-with-icon">
+                              <DifficultyGlyph difficulty={item.difficulty} size={15} />
+                              {labelFor(difficultyLabels, item.difficulty)}
+                            </span>
+                            <span>{item.solve_count ?? 0} solves</span>
+                          </span>
+                        </div>
+                        <div className="ctf-challenge-row-side">
+                          <span className="ctf-challenge-points">{item.current_points ?? 0} pts</span>
+                          {item.first_blood_at ? <span className="ctf-first-blood-mark">First Blood claimed</span> : null}
+                          <span className={`ctf-challenge-state${item.solved ? " solved" : ""}`}>
+                            {item.solved ? "Completed" : "Incomplete"}
+                          </span>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                  {pages > 1 && (
+                    <div className="ctf-pagination" aria-label="Challenge pagination">
+                      <button
+                        type="button"
+                        className="button button-secondary button-small"
+                        disabled={page <= 1 || loading}
+                        onClick={() => setPage((value) => Math.max(1, value - 1))}
+                      >
+                        Previous
+                      </button>
+                      <span className="ctf-muted">
+                        Page {page} of {pages}
+                      </span>
+                      <button
+                        type="button"
+                        className="button button-secondary button-small"
+                        disabled={page >= pages || loading}
+                        onClick={() => setPage((value) => Math.min(pages, value + 1))}
+                      >
+                        Next
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </>
           )}

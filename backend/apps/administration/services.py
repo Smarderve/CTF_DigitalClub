@@ -25,6 +25,7 @@ from apps.audit import services as audit
 from apps.audit.models import AuditLog
 from apps.certificates import services as cert_services
 from apps.certificates.models import Certificate
+from apps.challenges.categories import CATEGORY_DEFINITIONS
 from apps.challenges.models import Challenge
 from apps.events.models import Event
 from apps.progression import services as progression_services
@@ -137,6 +138,22 @@ def dashboard_payload() -> dict:
         "draft": challenges_qs.filter(state=Challenge.State.DRAFT).count(),
         "archived": challenges_qs.filter(state=Challenge.State.DISABLED).count(),
     }
+    category_rows = {
+        row["category__slug"]: row
+        for row in challenges_qs.values("category__slug").annotate(
+            count=Count("id"),
+            published_count=Count("id", filter=Q(state=Challenge.State.PUBLISHED)),
+        )
+    }
+    challenge_counts["by_category"] = [
+        {
+            "slug": item["slug"],
+            "name": item["name"],
+            "count": category_rows.get(item["slug"], {}).get("count", 0),
+            "published": category_rows.get(item["slug"], {}).get("published_count", 0),
+        }
+        for item in CATEGORY_DEFINITIONS
+    ]
 
     tickets_qs = Ticket.objects.filter(**scope)
     tickets = {
@@ -276,12 +293,12 @@ def dashboard_payload() -> dict:
 
     challenge_chart = [
         {
-            "id": item.pk, "title": item.title, "category": item.category,
+            "id": item.pk, "title": item.title, "category": item.category.name, "category_slug": item.category.slug,
             "solve_count": item.solve_count,
             "attempts": Submission.objects.filter(challenge=item).count(),
             "first_blood": item.first_blood_user.username if item.first_blood_user_id and item.first_blood_user else None,
         }
-        for item in challenges_qs.select_related("first_blood_user").order_by("-solve_count", "order")[:10]
+        for item in challenges_qs.select_related("first_blood_user", "category").order_by("-solve_count", "order")[:10]
     ]
 
     event_status = None
@@ -512,7 +529,7 @@ def admin_user_detail(actor, user_id: int) -> dict:
         row = next((item for item in standings if item.get("user_id") == user.pk), None)
         solves = list(
             Solve.objects.filter(event=event, user=user)
-            .select_related("challenge")
+            .select_related("challenge__category")
             .order_by("-solved_at")
         )
         submissions_qs = Submission.objects.filter(event=event, user=user)
@@ -528,7 +545,7 @@ def admin_user_detail(actor, user_id: int) -> dict:
             "recent_solves": [
                 {
                     "challenge_id": solve.challenge_id, "challenge_title": solve.challenge.title,
-                    "category": solve.challenge.category, "points": solve.awarded_points,
+                    "category": solve.challenge.category.name, "category_slug": solve.challenge.category.slug, "points": solve.awarded_points,
                     "is_first_blood": solve.is_first_blood, "solved_at": _iso(solve.solved_at),
                     "time_spent_seconds": solve.time_spent_seconds,
                 }
@@ -779,12 +796,13 @@ def admin_search(actor, query: str) -> dict:
 
     if _has_any(actor, PermissionCode.CHALLENGE_MANAGE, PermissionCode.SUBMISSION_MONITOR):
         challenge_qs = Challenge.objects.filter(
-            Q(title__icontains=query) | Q(slug__icontains=query) | Q(category__icontains=query)
-        ).order_by("order", "id")[:6]
+            Q(title__icontains=query) | Q(slug__icontains=query)
+            | Q(category__name__icontains=query) | Q(category__slug__icontains=query)
+        ).select_related("category").order_by("category__order", "order", "id")[:6]
         results = [
             {
                 "id": item.pk, "title": item.title,
-                "subtitle": f"{item.category} · {item.get_difficulty_display()} · {item.get_state_display()}",
+                "subtitle": f"{item.category.name} · {item.get_difficulty_display()} · {item.get_state_display()}",
                 "meta": "challenge", "url": f"/admin/challenges/{item.pk}",
             }
             for item in challenge_qs

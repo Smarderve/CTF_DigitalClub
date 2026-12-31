@@ -42,21 +42,14 @@ Each tier has a unique shape first, not only a colour change. Rank progression t
 
 `CategoryGlyph` provides original line glyphs on one 24px grid for all categories used by the competition:
 
-- Web Exploitation
-- Cryptography
-- Digital Forensics
+- Crypto
+- Web
+- Pwn
+- Forensic
 - OSINT
-- Reverse Engineering
-- Binary Exploitation (Pwn)
-- Steganography
-- Miscellaneous
-- Mobile Security
-- Hardware and IoT
-- Network Security
-- Cloud Security
-- Malware Analysis
-- Incident Response / DFIR
-- Blockchain Security
+- Reversing
+- Quantum
+- Blockchain
 
 ## Visual rules
 

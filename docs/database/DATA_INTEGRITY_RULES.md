@@ -74,8 +74,8 @@ A rule with more than one enforcement layer is listed with all layers. **DB is t
 | ID | Rule | Enforced by | Where | Test |
 |---|---|---|---|---|
 | INT-27 | Challenge slug is unique per event | DB unique `(event_id, slug)` | `challenges` | Duplicate slug in same event rejected; same slug in another event allowed |
-| INT-28 | Category slug is unique per event | DB unique `(event_id, slug)` | `challenge_categories` | Duplicate rejected |
-| INT-29 | A challenge references a category of the same event | SVC (FK cannot express "same event") | `challenges` | Cross-event category rejected |
+| INT-28 | Category slug and display name are unique per event | DB unique `(event_id, slug)` and `(event_id, name)` | `challenge_categories` | Duplicate rejected |
+| INT-29 | A challenge references a category of the same event | SVC validates official slug/name on event; FK `PROTECT` prevents deleting referenced categories | `challenges` | Cross-event or invalid category rejected; referenced category delete refused |
 | INT-30 | `base_points > 0`; `minimum_points` is nullable, `≥ 0` and `≤ base_points` | DB CHECK | `challenges` | Invalid points rejected |
 | INT-31 | A category with challenges cannot be deleted | SVC | `challenges.delete_category` | Refusal names the count |
 | INT-32 | An available challenge has at least one flag with a non-empty value | SVC guard in `set_availability` / `publish_challenge` + reconciliation check | `challenges` | Publish without flag refused |

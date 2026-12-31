@@ -7,6 +7,8 @@ comes only from the independent ``apps.progression`` ledger.
 
 from collections import Counter
 
+from apps.challenges.categories import CATEGORY_DEFINITIONS
+
 DIFFICULTY_ORDER = ["EASY", "MEDIUM", "HARD", "INSANE", "EXPERT"]
 
 
@@ -38,10 +40,10 @@ def recommend_challenges(*, released, solved_ids: set[int], attempted_ids: set[i
             score += 2
         elif diff_index < target:
             score += 1
-        category_new = challenge.category not in solved_categories
+        category_new = challenge.category.name not in solved_categories
         if category_new:
             score += 5
-        elif challenge.category in attempted_categories:
+        elif challenge.category.name in attempted_categories:
             score += 3
         if challenge.pk in attempted_ids:
             score += 4
@@ -49,7 +51,7 @@ def recommend_challenges(*, released, solved_ids: set[int], attempted_ids: set[i
             score += 2
         elif challenge.solve_count <= 3:
             score += 1
-        if category_new and challenge.category in attempted_categories:
+        if category_new and challenge.category.name in attempted_categories:
             reason = "Return to an attempted category"
         elif challenge.pk in attempted_ids:
             reason = "Continue an open attempt"
@@ -67,7 +69,7 @@ def recommend_challenges(*, released, solved_ids: set[int], attempted_ids: set[i
     chosen: set[int] = set()
     # First pass: spread recommendations across different categories.
     for _score, _published, _pk, challenge, reason in scored:
-        if challenge.category in {item[0].category for item in selected}:
+        if challenge.category.name in {item[0].category for item in selected}:
             continue
         selected.append((challenge, reason))
         chosen.add(challenge.pk)
@@ -75,28 +77,31 @@ def recommend_challenges(*, released, solved_ids: set[int], attempted_ids: set[i
             break
     # Second pass: fill remaining slots, at most two per category.
     if len(selected) < limit:
-        category_counts: Counter = Counter(challenge.category for challenge, _reason in selected)
+        category_counts: Counter = Counter(challenge.category.name for challenge, _reason in selected)
         for _score, _published, _pk, challenge, reason in scored:
-            if challenge.pk in chosen or category_counts[challenge.category] >= 2:
+            if challenge.pk in chosen or category_counts[challenge.category.name] >= 2:
                 continue
             selected.append((challenge, reason))
             chosen.add(challenge.pk)
-            category_counts[challenge.category] += 1
+            category_counts[challenge.category.name] += 1
             if len(selected) >= limit:
                 break
     return selected
 
 
 def insights_payload(*, released, solves, recent_points) -> dict:
-    released_by_category = Counter(challenge.category for challenge in released)
+    released_by_category = Counter(challenge.category.name for challenge in released)
     released_by_difficulty = Counter(challenge.difficulty for challenge in released)
-    solved_by_category = Counter(solve.challenge.category for solve in solves)
+    solved_by_category = Counter(solve.challenge.category.name for solve in solves)
     solved_by_difficulty = Counter(solve.challenge.difficulty for solve in solves)
     categories = []
-    for name, total in sorted(released_by_category.items(), key=lambda item: (-item[1], item[0])):
+    for item in CATEGORY_DEFINITIONS:
+        name = item["name"]
+        total = released_by_category.get(name, 0)
         solved = min(total, solved_by_category.get(name, 0))
         categories.append(
             {
+                "slug": item["slug"],
                 "category": name,
                 "total": total,
                 "solved": solved,
@@ -121,7 +126,7 @@ def insights_payload(*, released, solves, recent_points) -> dict:
             "challenge": {
                 "id": solve.challenge_id,
                 "title": solve.challenge.title,
-                "category": solve.challenge.category,
+                "category": solve.challenge.category.name,
                 "difficulty": solve.challenge.difficulty,
             },
             "points": solve.awarded_points,
@@ -199,7 +204,7 @@ def activity_payload(*, solves, submissions, awards=None, limit: int = 12) -> li
                 "type": "FIRST_BLOOD" if solve.is_first_blood else "SOLVE",
                 "title": "First Blood claimed" if solve.is_first_blood else "Challenge solved",
                 "description": f"{'First solver on' if solve.is_first_blood else 'Solved'} {challenge.title}",
-                "challenge": {"id": challenge.pk, "title": challenge.title, "category": challenge.category, "difficulty": challenge.difficulty},
+                "challenge": {"id": challenge.pk, "title": challenge.title, "category": challenge.category.name, "difficulty": challenge.difficulty},
                 "points": solve.awarded_points,
                 "progression_xp": xp_by_solve.get(solve.pk, 0),
                 "first_blood": bool(solve.is_first_blood),
@@ -216,7 +221,7 @@ def activity_payload(*, solves, submissions, awards=None, limit: int = 12) -> li
                 "type": "ATTEMPT",
                 "title": "Flag attempt",
                 "description": f"Submitted an incorrect flag for {challenge.title}.",
-                "challenge": {"id": challenge.pk, "title": challenge.title, "category": challenge.category, "difficulty": challenge.difficulty},
+                "challenge": {"id": challenge.pk, "title": challenge.title, "category": challenge.category.name, "difficulty": challenge.difficulty},
                 "points": 0,
                 "created_at": submission.created_at.isoformat(),
             }

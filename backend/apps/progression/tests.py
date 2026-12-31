@@ -10,6 +10,7 @@ from apps.accounts.models import User
 from apps.accounts.roles import RoleName
 from apps.audit.models import AuditLog
 from apps.challenges import services as challenge_services
+from apps.challenges.categories import category_reference_for_event
 from apps.challenges.models import Challenge
 from apps.events.models import Event
 from apps.notifications.models import Notification
@@ -62,13 +63,13 @@ class ProgressionTests(Phase2TestMixin, APITestCase):
         )
         return user
 
-    def make_challenge(self, *, title, difficulty="EASY", points=100, flag, category="Web Exploitation"):
+    def make_challenge(self, *, title, difficulty="EASY", points=100, flag, category="Web"):
         return Challenge.objects.create(
             event=self.event,
             title=title,
             slug=title.lower().replace(" ", "-"),
             description=f"Description for {title}",
-            category=category,
+            category=category_reference_for_event(self.event, category, create=True),
             difficulty=difficulty,
             points_mode=Challenge.PointsMode.FIXED,
             fixed_points=points,
@@ -508,7 +509,7 @@ class ProgressionConcurrencyTests(Phase2TestMixin, TransactionTestCase):
             event=self.event,
             title="Concurrent Solve",
             slug="concurrent-solve",
-            category="Web Exploitation",
+            category=category_reference_for_event(self.event, "Web", create=True),
             difficulty="EASY",
             points_mode=Challenge.PointsMode.FIXED,
             fixed_points=100,

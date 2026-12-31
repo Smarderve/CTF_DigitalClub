@@ -14,6 +14,7 @@ from apps.accounts.models import PermissionGrant, User
 from apps.accounts.roles import RoleName
 from apps.announcements.models import Announcement
 from apps.challenges import services as challenge_services
+from apps.challenges.categories import category_reference_for_event
 from apps.challenges.models import Challenge
 from apps.challenges.services import start_challenge_attempt
 from apps.events.models import Event
@@ -261,7 +262,7 @@ class NotificationSystemTests(Phase2TestMixin, APITestCase):
         self.assertTrue(NotificationPreference.objects.filter(user=self.competitor).exists())
         self.assertFalse(NotificationPreference.objects.filter(user=self.competitor2).exists())
 
-    def _create_challenge(self, title, category="Web Exploitation", flag="flag{notification_test}"):
+    def _create_challenge(self, title, category="Web", flag="flag{notification_test}"):
         response = self.api_post(
             self.admin_client,
             "/api/v1/admin/challenges/",
@@ -317,7 +318,7 @@ class NotificationSystemTests(Phase2TestMixin, APITestCase):
         self.assertEqual(len([item for item in alpha_items if item["category"] == "CHALLENGES"]), 2)
 
         # Single publish triggers a new challenge notification.
-        third_id = self._create_challenge("Crypto One", category="Cryptography", flag="flag{crypto_one}")
+        third_id = self._create_challenge("Crypto One", category="Crypto", flag="flag{crypto_one}")
         published = self.admin_client.patch(
             f"/api/v1/admin/challenges/{third_id}/",
             {"state": "PUBLISHED"},
@@ -705,7 +706,7 @@ class LiveChallengeAnnouncementTests(Phase2TestMixin, APITestCase):
             title="Live Warmup",
             slug="live-warmup",
             description="Live announcement test challenge.",
-            category="Web",
+            category=category_reference_for_event(self.event, "Web", create=True),
             difficulty="EASY",
             points_mode="FIXED",
             fixed_points=100,
@@ -899,7 +900,7 @@ class LiveChallengeAnnouncementTests(Phase2TestMixin, APITestCase):
             event=self.event,
             title="Draft Secret",
             slug="draft-secret",
-            category="Web",
+            category=category_reference_for_event(self.event, "Web", create=True),
             difficulty="EASY",
             points_mode="FIXED",
             fixed_points=100,

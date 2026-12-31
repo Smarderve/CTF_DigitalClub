@@ -13,21 +13,60 @@ Owns: categories, challenge definitions, content access, attachments, hints, fla
 | Points | `scoring` application | The challenge stores configuration; awarding belongs to scoring |
 | Solve record | `submissions` / `scoring` | The challenge only displays a derived count |
 
-## 2. Categories
+## 2. Official categories
 
-Administrators with `challenge.manage` create, rename, reorder and remove categories.
+The challenge system uses eight official categories. Their canonical definitions live in `apps/challenges/categories.py` (`OFFICIAL_CATEGORY_DEFINITIONS`). The exact display names and slugs are:
 
-Example categories (a starting point, not a fixed list): Web Exploitation, Cryptography, Digital Forensics, Reverse Engineering, Binary Exploitation, OSINT, Miscellaneous.
+| Order | Display name | Slug | Purpose |
+|---|---|---|---|
+| 0 | Crypto | `crypto` | Cryptography, encodings, ciphers, hashes and cryptographic analysis. |
+| 1 | Web | `web` | Web application security, HTTP, authentication, input validation and API security. |
+| 2 | Pwn | `pwn` | Binary exploitation, memory corruption, buffer overflows and program behaviour. |
+| 3 | Forensic | `forensic` | File and metadata analysis, disk and memory evidence, network traffic and packet analysis. |
+| 4 | OSINT | `osint` | Public information discovery, image and metadata investigation, website and social analysis. |
+| 5 | Reversing | `reversing` | Executable and binary analysis, decompilation, disassembly and program behaviour. |
+| 6 | Quantum | `quantum` | Quantum computing, algorithms, circuits, cryptography and information concepts. |
+| 7 | Blockchain | `blockchain` | Smart contracts, blockchain transactions, Web3 security, Solidity and protocol concepts. |
 
-Rules:
+### 2.1 Database representation
+
+- Each event owns `ChallengeCategory` rows (`event`, `name`, `slug`, `description`, `order`, `is_active`, timestamps).
+- Unique constraints prevent duplicate `(event, slug)` and `(event, name)` rows.
+- `Challenge.category` is a `PROTECT` foreign key to `ChallengeCategory`. Deleting a referenced category is refused; setting `is_active=False` keeps existing challenge history intact without offering the category to new challenges.
+- The eight categories are created on demand per event by `ensure_official_categories(event)` in the seed command and challenge creation service.
+- Migration `0007_challengecategory_and_category_fk` maps unambiguous legacy names/slugs to official categories, preserves uncertain legacy categories as inactive rows (for manual reassignment), and supports a reverse data path back to string names.
+
+### 2.2 Backend validation and API representation
+
+- Challenge create/update accepts an official category slug or exact display name; anything else returns `400 VALIDATION_ERROR` with a `category` field error.
+- Category lists (`/api/v1/competition/challenge-categories/` and `/api/v1/admin/challenge-categories/`) always return all eight official definitions with `slug`, `name`, `description`, `order` and competitor challenge counts.
+- Challenge payloads return `category` as the display name and `category_slug` as the stable identifier. Public guest metadata keeps only `id`, `title`, `category`, `category_slug` and `difficulty`.
+- Challenge lists support server-side `category` (slug), `difficulty`, `status`/`solved`, `search`/`q`, `points`, `sort`, `page` and `page_size`. Responses include `total`, `count`, `page`, `page_size`, `pages` and `summary` (`total`, `solved`, `unsolved`) in addition to `challenges`.
+- Admin challenge lists support server-side `category` (slug), `state`, `search`/`q` and `event` filters.
+
+### 2.3 Frontend and dashboard behaviour
+
+- Competitor discovery (`ChallengesPage`) renders category cards from the backend list, filters through API query parameters, resets pagination on filter changes, shows category labels on challenge cards and preserves loading, empty and error states.
+- Admin challenge management renders only the eight official categories in its create/edit selectors, sends slugs to the backend, groups challenges by category, filters/search on the server side, shows a legacy-category warning when an old category is still attached, and offers an inline participant preview.
+- Competitor dashboard category completion always includes all eight official categories (including zero-count categories). Admin dashboard shows challenge counts and published counts per official category with links to `/admin/challenges?category=<slug>`.
+
+### 2.4 Category operations
 
 | Operation | Rule |
 |---|---|
-| Create | Name and slug unique per event |
-| Rename | Allowed; the slug stays stable if challenges link to it, or is regenerated with redirects |
-| Reorder | Display order is data |
-| Delete | Refused while the category contains challenges. The administrator must move or delete them first. The refusal message must say how many challenges block it. |
-| Deactivate | Allowed; the category is hidden from competitors but retained for history |
+| List | All eight official categories are always available for an event |
+| Create challenge / update category | Server resolves only official slugs or exact names |
+| Rename / reorder | Managed through the canonical definitions and a data migration; existing category slugs stay stable |
+| Delete | Refused while referenced (`PROTECT`); use `is_active=False` to retire a category without breaking existing challenges |
+| Legacy review | Uncertain legacy categories are kept inactive and reported for manual reassignment |
+
+### 2.5 Developer workflow for future category changes
+
+1. Update `OFFICIAL_CATEGORY_DEFINITIONS` (slug, exact name, description, order) in `backend/apps/challenges/categories.py`.
+2. Add a Django data migration that creates/updates the `ChallengeCategory` rows for each event and safely maps any affected challenges; preserve unknown old values on inactive legacy rows.
+3. Update `frontend/src/challengeCategories.ts` fallback list and `CategoryGlyph` keys in `frontend/src/components/DashboardArt.tsx`.
+4. Update seed classification in `backend/apps/challenges/management/commands/_seed_content.py` / `_seed_content_new.py` and documentation.
+5. Add or update backend tests in `backend/apps/challenges/tests_categories.py` and frontend tests before release.
 
 ## 3. Challenge fields
 

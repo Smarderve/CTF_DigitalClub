@@ -248,7 +248,7 @@ def public_feed(event: Event, *, limit: int = 30) -> dict:
     )
     activity = [
         {
-            "challenge": {"id": solve.challenge_id, "title": solve.challenge.title, "category": solve.challenge.category},
+            "challenge": {"id": solve.challenge_id, "title": solve.challenge.title, "category": solve.challenge.category.name},
             "username": solve.user.username,
             "avatar_url": avatar_url_for(solve.user),
             "avatar_variant": avatar_variant_for(solve.user),

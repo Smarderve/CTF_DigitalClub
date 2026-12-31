@@ -1,4 +1,4 @@
-"""New original challenges for the extended 15-category taxonomy."""
+"""New original challenges for the extended official category taxonomy."""
 
 import base64
 
@@ -45,7 +45,7 @@ int main(void) {
    of name in this build. */
 ''' % banner_b64
 CHALLENGES.append(C(
-    "stack-smash-warmup", "Stack Smash Warmup", "Binary Exploitation (Pwn)", E, 160, flag,
+    "stack-smash-warmup", "Stack Smash Warmup", "Pwn", E, 160, flag,
     "A small training program reads a name into a 32-byte buffer with fgets(name, 96, stdin). The saved return address sits after the buffer and can be overwritten. A win() function prints a base64-encoded banner.",
     "Read spill.c, confirm the overflow length that reaches the saved return address, find the win() banner constant and decode it to recover the flag.",
     "Tests: recognising a stack buffer overflow and reading a win() function. Evidence: fgets reads up to 96 bytes into name[32]; the comment notes win() is at offset 44 from name; win() decodes a base64 banner. Approach: base64-decode the encoded constant in win(). Expected flag: " + flag + ".",
@@ -82,7 +82,7 @@ Memory at 0x7ffd41c2a4e0:
 Task: work out which positional argument prints secret and decode the bytes.
 '''
 CHALLENGES.append(C(
-    "format-string-relay", "Format String Relay", "Binary Exploitation (Pwn)", M, 300, flag,
+    "format-string-relay", "Format String Relay", "Pwn", M, 300, flag,
     "A logging relay passes user input directly to printf(). A debug capture shows the format string %6$s and the argument slot table for the call. One slot points to a secret buffer.",
     "Use the slot table to identify which positional argument leaks the secret, then read the memory bytes at that address and decode them as ASCII to recover the flag.",
     "Tests: format string positional arguments and reading memory bytes. Evidence: slot 6 points to the secret buffer; the memory dump contains ASCII bytes. Approach: the bytes decode directly to the flag. Expected flag: " + flag + ".",
@@ -124,7 +124,7 @@ pwn_disasm = '''; rooftop binary (static listing excerpt)
 '''
 rod = "rodata_encoded_banner bytes:\n" + rodata_hex + "\nXOR key: 0x5a\n"
 CHALLENGES.append(C(
-    "ret2win-rooftop", "Ret2Win Rooftop", "Binary Exploitation (Pwn)", H, 420, flag,
+    "ret2win-rooftop", "Ret2Win Rooftop", "Pwn", H, 420, flag,
     "A network service reads an unbounded callsign with gets() and returns. A hidden win() routine decodes and prints a banner using a single-byte XOR key. The static listing and encoded rodata bytes are attached.",
     "Determine the overflow offset to the saved return address, identify the win() address, and decode the encoded banner bytes with the documented XOR key.",
     "Tests: stack frame offsets and ret2win reasoning. Evidence: buffer at rbp-0x40, saved return address at rbp+8 gives offset 72; win() is at 0x4011c6; rodata bytes XOR 0x5a. Approach: XOR each listed byte with 0x5a and decode ASCII. Expected flag: " + flag + ".",
@@ -165,7 +165,7 @@ written into the chunk. Reuse the chunk and decode the masked bytes to
 recover the stale secret.
 ''' % heap_hex
 CHALLENGES.append(C(
-    "heap-whisper", "Heap Whisper", "Binary Exploitation (Pwn)", I, 620, flag,
+    "heap-whisper", "Heap Whisper", "Pwn", I, 620, flag,
     "An allocator training program frees a note but keeps the pointer and later prints its data (use-after-free). A heap dump captured the freed tcache chunk. The stored bytes are XOR-masked with 0x3c.",
     "Read the heap dump, convert the masked hex bytes back to raw bytes, XOR each with 0x3c and decode as text to recover the flag.",
     "Tests: use-after-free reasoning and decoding a masked heap chunk. Evidence: arena.c shows free(slot) followed by a stale read; heap-dump.txt gives masked hex bytes and the XOR key 0x3c. Approach: bytes.fromhex(...), XOR 0x3c, decode UTF-8. Expected flag: " + flag + ".",
@@ -204,7 +204,7 @@ backup_xml = '''<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 </map>
 ''' % token_b64
 CHALLENGES.append(C(
-    "android-backup-leak", "Android Backup Leak", "Mobile Security", M, 280, flag,
+    "android-backup-leak", "Android Backup Leak", "Forensic", M, 280, flag,
     "A notes application was extracted from a training device. Its manifest enables Android backup, and a shared_prefs backup file was recovered. The session token is stored as encoded text.",
     "Inspect the manifest to confirm backup is allowed, open the backup preferences XML and decode the session_token value to recover the flag.",
     "Tests: Android manifest review (allowBackup) and inspecting shared_prefs backups. Evidence: allowBackup=true; backup-session.xml has session_token in base64. Approach: base64-decode the session_token text. Expected flag: " + flag + ".",
@@ -258,7 +258,7 @@ smali = '''.class public Ltz/ac/kiut/digitalclub/vault/VaultActivity;
 .end method
 ''' % (len(flag), codes)
 CHALLENGES.append(C(
-    "smali-pin-vault", "Smali PIN Vault", "Mobile Security", H, 380, flag,
+    "smali-pin-vault", "Smali PIN Vault", "Reversing", H, 380, flag,
     "A decompiled Android activity verifies a 16-character PIN by XORing every character with 0x42 and comparing it with a constant. A second method builds the unlock banner from an encoded byte array using XOR 0x21.",
     "Read the smali methods, note the XOR constants, and recover the banner bytes by XORing each listed byte with 0x21 to obtain the flag.",
     "Tests: reading smali byte arrays and XOR constants. Evidence: banner() array-data has hex byte constants and a comment stating XOR 0x21. Approach: XOR each array byte with 0x21 and decode ASCII. Expected flag: " + flag + ".",
@@ -289,7 +289,7 @@ table. It is stored as base64 so that the serial console can print it safely.
 Extract the value of diag_banner_b64 and decode it.
 '''
 CHALLENGES.append(C(
-    "firmware-forklift", "Firmware Forklift", "Hardware and IoT", E, 180, flag,
+    "firmware-forklift", "Firmware Forklift", "Forensic", E, 180, flag,
     "Strings were extracted from an embedded router firmware image during a hardware review. The diagnostic banner is stored as an encoded string in the firmware.",
     "Inspect the extracted strings, locate the diagnostic banner value and decode it to recover the flag.",
     "Tests: firmware string triage and base64 decoding. Evidence: diag_banner_b64 holds base64 text. Approach: base64-decode the value. Expected flag: " + flag + ".",
@@ -315,7 +315,7 @@ UTF-8 string. Convert both hex payloads to bytes, join them in line order and
 decode the result.
 '''
 CHALLENGES.append(C(
-    "mqtt-roadside", "MQTT Roadside", "Hardware and IoT", M, 320, flag,
+    "mqtt-roadside", "MQTT Roadside", "Forensic", M, 320, flag,
     "An industrial MQTT broker log shows two retained messages with hexadecimal payloads. Each retained payload is one half of an encoded diagnostic string.",
     "Extract both retained hex payloads, convert them from hex to bytes, concatenate the first then the second and decode as UTF-8 to recover the flag.",
     "Tests: MQTT retained message concepts and hex decoding. Evidence: retained sensors/factory/line1/config and line2/calibration hex payloads. Approach: bytes.fromhex(line1_hex + line2_hex).decode(). Expected flag: " + flag + ".",
@@ -362,7 +362,7 @@ grants public read and list. Determine which listed object contains an
 encoded note and decode it.
 '''
 CHALLENGES.append(C(
-    "open-bucket-brief", "Open Bucket Brief", "Cloud Security", M, 330, flag,
+    "open-bucket-brief", "Open Bucket Brief", "Web", M, 330, flag,
     "A cloud storage policy and bucket index were captured during a review. The policy allows any principal to list and read objects, and one object carries encoded metadata.",
     "Read the bucket policy, inspect the object listing, find the object with an encoded metadata note and decode it to recover the flag.",
     "Tests: cloud storage policy review and object metadata inspection. Evidence: policy Principal '*' with s3:GetObject/s3:ListBucket; object private/diag-banner.txt has metadata.note_b64. Approach: base64-decode note_b64. Expected flag: " + flag + ".",
@@ -413,7 +413,7 @@ secret_log = '''{
 }
 ''' % secret_b64
 CHALLENGES.append(C(
-    "cloudtrail-intruder", "CloudTrail Intruder", "Cloud Security", H, 440, flag,
+    "cloudtrail-intruder", "CloudTrail Intruder", "Forensic", H, 440, flag,
     "CloudTrail events show a CI user assuming a backup role from an unusual IP, reading a Secrets Manager value and then trying to stop logging. A separate response capture contains the secret returned for one event ID.",
     "Correlate the CloudTrail event ID with the secret response capture, then decode the secretString to recover the flag.",
     "Tests: cloud audit log correlation and incident reasoning. Evidence: the GetSecretValue record has eventID evt-7b31-4c2a; secret-response.json has the same eventID and secretString base64. Approach: base64-decode secretString. Expected flag: " + flag + ".",
@@ -446,7 +446,7 @@ it. Decode the Base64 stage-2 payload to see what it writes to the console.
 The c2 URL is included for indicator context.
 '''
 CHALLENGES.append(C(
-    "dropper-script-analysis", "Dropper Script Analysis", "Malware Analysis", H, 480, flag,
+    "dropper-script-analysis", "Dropper Script Analysis", "Reversing", H, 480, flag,
     "A quarantined PowerShell dropper decodes a Base64 stage-2 string and executes it with Invoke-Expression. It contacts a command-and-control endpoint after execution.",
     "Statically inspect dropper.ps1, extract the stage-2 Base64 string, decode it and identify the flag printed by Write-Output. Do not execute the script.",
     "Tests: static malware analysis, base64 payload extraction and identifying malicious behaviour. Evidence: $stage2 base64 string passed to FromBase64String and Invoke-Expression. Approach: base64-decode the $stage2 value and read the Write-Output line. Expected flag: " + flag + ".",
@@ -497,7 +497,7 @@ Storage is public even when a Solidity variable is marked private. Convert slot 
 from hex to ASCII to read the banner.
 ''' % storage_hex.replace(" ", "")
 CHALLENGES.append(C(
-    "smart-contract-vault", "Smart Contract Vault", "Blockchain Security", M, 310, flag,
+    "smart-contract-vault", "Smart Contract Vault", "Blockchain", M, 310, flag,
     "A training Solidity contract stores a secretBanner variable marked private. Its withdraw function has no access control, and a storage dump from the deployed contract is provided.",
     "Review the contract, locate the slot assigned to secretBanner, read the slot 3 value from the storage dump and decode the hex bytes as ASCII to recover the flag.",
     "Tests: Solidity storage layout and the fact that private state is still public on-chain. Evidence: secretBanner is the third storage variable; the dump gives slot 3 as hex. Approach: bytes.fromhex(slot3).decode(). Expected flag: " + flag + ".",

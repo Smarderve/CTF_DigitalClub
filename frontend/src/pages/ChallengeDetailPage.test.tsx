@@ -48,7 +48,7 @@ function challenge(overrides: Record<string, unknown> = {}) {
     title: "Layered Welcome",
     slug: "layers-of-welcome",
     description: "Description\nDecode the layers.\nInstructions\nSubmit the flag.",
-    category: "Miscellaneous",
+    category: "Crypto",
     difficulty: "EASY",
     points_mode: "FIXED",
     current_points: 100,
@@ -83,7 +83,7 @@ describe("ChallengeDetailPage", () => {
   it("shows first blood, solve history with durations and controls the server timer", async () => {
     mocks.getChallenge.mockResolvedValue(challenge());
     mocks.getChallengeResults.mockResolvedValue({
-      challenge: { id: 7, title: "Layered Welcome", category: "Miscellaneous", difficulty: "EASY" },
+      challenge: { id: 7, title: "Layered Welcome", category: "Crypto", difficulty: "EASY" },
       frozen: false,
       count: 2,
       message: "",
@@ -142,7 +142,7 @@ describe("ChallengeDetailPage", () => {
   it("submits a flag and displays correct-flag feedback with first blood bonus", async () => {
     mocks.getChallenge.mockResolvedValue(challenge({ first_blood_at: null, first_blood_username: null, solve_count: 0 }));
     mocks.getChallengeResults.mockResolvedValue({
-      challenge: { id: 7, title: "Layered Welcome", category: "Miscellaneous", difficulty: "EASY" },
+      challenge: { id: 7, title: "Layered Welcome", category: "Crypto", difficulty: "EASY" },
       frozen: false,
       count: 0,
       message: "",

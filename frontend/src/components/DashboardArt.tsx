@@ -416,24 +416,17 @@ export function DifficultyGlyph({ difficulty = "EASY", size = 22, className = ""
 
 /* Original category glyphs, drawn on one consistent 24px grid. */
 const CATEGORY_GLYPH: Record<string, ReactNode> = {
-  "Web Exploitation": <path d="M4 6h16v12H4z M4 10h16 M8 10v8 M12 10v8" />,
-  Cryptography: <path d="M8.5 12a3.5 3.5 0 1 0 3.3 4.6L15 13.4h2.3V11H15l-1.2 1.2A3.5 3.5 0 0 0 8.5 12Zm0 1.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z" />,
-  "Digital Forensics": <path d="M10.5 4a6.5 6.5 0 1 0 4 11.6L19.5 20 20 19.5l-4.4-5A6.5 6.5 0 0 0 10.5 4Zm0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm-2 4.5h4M10.5 8v5" />,
+  Web: <path d="M4 6h16v12H4z M4 10h16 M8 10v8 M12 10v8" />,
+  Crypto: <path d="M8.5 12a3.5 3.5 0 1 0 3.3 4.6L15 13.4h2.3V11H15l-1.2 1.2A3.5 3.5 0 0 0 8.5 12Zm0 1.5a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z" />,
+  Forensic: <path d="M10.5 4a6.5 6.5 0 1 0 4 11.6L19.5 20 20 19.5l-4.4-5A6.5 6.5 0 0 0 10.5 4Zm0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm-2 4.5h4M10.5 8v5" />,
   OSINT: <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 2c2 2 3 4.2 3 7s-1 5-3 7c-2-2-3-4.2-3-7s1-5 3-7ZM3.5 12h17M5 7.5h14M5 16.5h14" />,
-  "Reverse Engineering": <path d="M5 7h9a4 4 0 1 1-3.5 6H8 M8 4v6 M5 16l3-3-3-3" />,
-  "Binary Exploitation (Pwn)": <path d="M8 8h8v8H8z M10 4v4M14 4v4M10 16v4M14 16v4M4 10h4M4 14h4M16 10h4M16 14h4 M10 11h4v3h-4z" />,
-  Steganography: <path d="M4 5h12v12H4z M8 5h12v12H8 M6 14l3-4 2 3 2-2 2 3" />,
-  Miscellaneous: <path d="M5 5h6v6H5z M13 5h6v6h-6z M5 13h6v6H5z M13 13h6v6h-6z M14 8h4M8 14v4" />,
-  "Mobile Security": <path d="M8 3h8v18H8z M10 6h4 M11 18h2" />,
-  "Hardware and IoT": <path d="M7 7h10v10H7z M10 10h4v4h-4z M4 10h3M4 14h3M17 10h3M17 14h3M10 4v3M14 4v3M10 17v3M14 17v3" />,
-  "Network Security": <path d="M12 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM6 16a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM18 16a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM11 9l-4 6M13 9l4 6M8 18h8" />,
-  "Cloud Security": <path d="M7 18h10a4 4 0 0 0 .8-7.9A6 6 0 0 0 6.2 9.2 4.5 4.5 0 0 0 7 18Z M9 13h6M12 10v6" />,
-  "Malware Analysis": <path d="M12 4 3 20h18L12 4Zm0 5v5M12 16.5v1" />,
-  "Incident Response / DFIR": <path d="M12 3 5 6v6c0 4 3 6.5 7 9 4-2.5 7-5 7-9V6l-7-3Z M7 12h3l1.5-3 2 6 1.5-3h2" />,
-  "Blockchain Security": <path d="M5 6h6v6H5z M13 6h6v6h-6z M9 13h6v6H9z M11 9h2v4h-2z M13 11h2" />,
+  Reversing: <path d="M5 7h9a4 4 0 1 1-3.5 6H8 M8 4v6 M5 16l3-3-3-3" />,
+  Pwn: <path d="M8 8h8v8H8z M10 4v4M14 4v4M10 16v4M14 16v4M4 10h4M4 14h4M16 10h4M16 14h4 M10 11h4v3h-4z" />,
+  Quantum: <path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm-8 8h16M12 4c2.5 2 3.5 4.7 3.5 8s-1 6-3.5 8c-2.5-2-3.5-4.7-3.5-8s1-6 3.5-8Z" />,
+  Blockchain: <path d="M5 6h6v6H5z M13 6h6v6h-6z M9 13h6v6H9z M11 9h2v4h-2z M13 11h2" />,
 };
 
-export function CategoryGlyph({ category = "Miscellaneous", size = 22, className = "" }: ArtProps & { category?: string }) {
+export function CategoryGlyph({ category = "Web", size = 22, className = "" }: ArtProps & { category?: string }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} className={className} fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {CATEGORY_GLYPH[category] ?? <path d="M12 3 21 12 12 21 3 12 12 3Z M12 8v8M8 12h8" />}

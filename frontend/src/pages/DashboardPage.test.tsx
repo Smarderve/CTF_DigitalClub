@@ -57,8 +57,14 @@ function performance(overrides: Partial<DashboardPerformance> = {}): DashboardPe
     },
     insights: {
       categories: [
-        { category: "Web Exploitation", total: 8, solved: 2, percent: 25 },
-        { category: "Cryptography", total: 6, solved: 1, percent: 17 },
+        { slug: "crypto", category: "Crypto", total: 6, solved: 1, percent: 17 },
+        { slug: "web", category: "Web", total: 8, solved: 2, percent: 25 },
+        { slug: "pwn", category: "Pwn", total: 0, solved: 0, percent: 0 },
+        { slug: "forensic", category: "Forensic", total: 0, solved: 0, percent: 0 },
+        { slug: "osint", category: "OSINT", total: 0, solved: 0, percent: 0 },
+        { slug: "reversing", category: "Reversing", total: 0, solved: 0, percent: 0 },
+        { slug: "quantum", category: "Quantum", total: 0, solved: 0, percent: 0 },
+        { slug: "blockchain", category: "Blockchain", total: 0, solved: 0, percent: 0 },
       ],
       difficulties: [
         { difficulty: "EASY", total: 20, solved: 2, percent: 10 },
@@ -67,7 +73,7 @@ function performance(overrides: Partial<DashboardPerformance> = {}): DashboardPe
       first_blood_history: [
         {
           id: 1,
-          challenge: { id: 9, title: "First Light", category: "Web Exploitation", difficulty: "EASY" },
+          challenge: { id: 9, title: "First Light", category: "Web", difficulty: "EASY" },
           points: 100,
           solved_at: new Date().toISOString(),
         },
@@ -82,7 +88,7 @@ function challenge(id: number, title: string, extra: Record<string, unknown> = {
   return {
     id,
     title,
-    category: "Cryptography",
+    category: "Crypto",
     difficulty: "MEDIUM",
     current_points: 250,
     solve_count: 2,
@@ -156,7 +162,7 @@ function dashboard(overrides: Partial<DashboardData> = {}): DashboardData {
         type: "FIRST_BLOOD",
         title: "First Blood claimed",
         description: "First solver on First Light",
-        challenge: { id: 9, title: "First Light", category: "Web Exploitation", difficulty: "EASY" },
+        challenge: { id: 9, title: "First Light", category: "Web", difficulty: "EASY" },
         points: 100,
         created_at: new Date().toISOString(),
       },
@@ -201,6 +207,8 @@ describe("DashboardPage", () => {
 
     expect(screen.getByText("First Blood claimed")).toBeInTheDocument();
     expect(screen.getByText("Category completion")).toBeInTheDocument();
+    expect(screen.getByText("Quantum")).toBeInTheDocument();
+    expect(screen.getByText("Blockchain")).toBeInTheDocument();
     expect(screen.getByText("First Blood history")).toBeInTheDocument();
   });
 

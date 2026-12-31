@@ -8,6 +8,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from apps.accounts.roles import PermissionCode
 from apps.challenges import services
 from apps.challenges import timers as timer_services
+from apps.challenges.categories import CATEGORY_DEFINITIONS, normalize_category_reference
 from apps.challenges.models import Challenge, ChallengeAttachment, Hint
 from apps.events.models import Event
 from apps.registrations.participant import participant_role
@@ -75,14 +76,49 @@ class ChallengesView(SecureAPIView):
         registration = _eligible(request.user, event=event)
         event = registration.event
         if not challenges_available(event):
-            return Response({"available": False, "message": "Challenges are not available for this event.", "challenges": []})
-        _, challenges = services.released_challenges_for_user(request.user, event=event)
+            return Response(
+                {
+                    "available": False,
+                    "message": "Challenges are not available for this event.",
+                    "total": 0,
+                    "count": 0,
+                    "page": 1,
+                    "page_size": 100,
+                    "pages": 1,
+                    "summary": {"total": 0, "solved": 0, "unsolved": 0},
+                    "challenges": [],
+                }
+            )
+        challenges = services.released_challenge_queryset(event)
+        filtered = services.filtered_released_challenges(
+            challenges, user=request.user, params=request.query_params
+        )
+        summary = services.challenge_list_summary(filtered, user=request.user)
+        try:
+            page_size = int(request.query_params.get("page_size", 100))
+        except (TypeError, ValueError):
+            page_size = 100
+        try:
+            page = int(request.query_params.get("page", 1))
+        except (TypeError, ValueError):
+            page = 1
+        page_size = min(max(page_size, 1), 100)
+        page = max(page, 1)
+        count = len(filtered)
+        pages = max(1, (count + page_size - 1) // page_size)
+        start = (page - 1) * page_size
+        page_items = filtered[start:start + page_size]
         return Response(
             {
                 "available": True,
                 "message": "Challenges are now available.",
-                "total": len(challenges),
-                "challenges": [services.competitor_challenge_payload(challenge, request.user) for challenge in challenges],
+                "total": count,
+                "count": count,
+                "page": page,
+                "page_size": page_size,
+                "pages": pages,
+                "summary": summary,
+                "challenges": [services.competitor_challenge_payload(challenge, request.user) for challenge in page_items],
             }
         )
 
@@ -187,17 +223,41 @@ class AdminChallengeListCreateView(SecureAPIView):
         return [RequiresAnyAdminAccess()]
 
     def get(self, request):
-        qs = Challenge.objects.select_related("event", "first_blood_user").prefetch_related("attachments", "hints")
+        qs = Challenge.objects.select_related("event", "first_blood_user", "category").prefetch_related(
+            "attachments", "hints"
+        )
         event_id = request.query_params.get("event")
         if event_id:
             if not str(event_id).isdigit():
                 raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"event": ["Enter an event id."]}})
             qs = qs.filter(event_id=int(event_id))
+        category_ref = request.query_params.get("category")
+        if category_ref not in (None, "", "ALL", "all"):
+            category_item = normalize_category_reference(category_ref)
+            if category_item is None:
+                raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"category": ["Unknown challenge category."]}})
+            qs = qs.filter(category__slug=category_item["slug"])
+        state = (request.query_params.get("state") or "").strip().upper()
+        if state and state != "ALL":
+            if state not in Challenge.State.values:
+                raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"state": ["Unknown challenge state."]}})
+            qs = qs.filter(state=state)
+        search = (request.query_params.get("search") or request.query_params.get("q") or "").strip()
+        if search:
+            from django.db.models import Q
+
+            qs = qs.filter(
+                Q(title__icontains=search)
+                | Q(slug__icontains=search)
+                | Q(category__name__icontains=search)
+                | Q(category__slug__icontains=search)
+            )
+        qs = qs.order_by("category__order", "category__name", "order", "id")
         return Response({"results": [services.admin_challenge_payload(c) for c in qs]})
 
     def post(self, request):
         challenge = services.create_challenge(request.user, request.data, request=request)
-        challenge = Challenge.objects.prefetch_related("attachments", "hints").get(pk=challenge.pk)
+        challenge = Challenge.objects.select_related("event", "category").prefetch_related("attachments", "hints").get(pk=challenge.pk)
         return Response(services.admin_challenge_payload(challenge), status=status.HTTP_201_CREATED)
 
 
@@ -209,7 +269,7 @@ class AdminChallengeDetailView(SecureAPIView):
 
     def get(self, request, pk: int):
         challenge = (
-            Challenge.objects.select_related("event", "first_blood_user")
+            Challenge.objects.select_related("event", "first_blood_user", "category")
             .prefetch_related("attachments", "hints")
             .filter(pk=pk)
             .first()
@@ -220,7 +280,7 @@ class AdminChallengeDetailView(SecureAPIView):
 
     def patch(self, request, pk: int):
         challenge = services.update_challenge(request.user, pk, request.data, request=request)
-        challenge = Challenge.objects.prefetch_related("attachments", "hints").get(pk=challenge.pk)
+        challenge = Challenge.objects.select_related("event", "category").prefetch_related("attachments", "hints").get(pk=challenge.pk)
         return Response(services.admin_challenge_payload(challenge))
 
 
@@ -229,7 +289,7 @@ class AdminChallengeBulkPublishView(SecureAPIView):
 
     def post(self, request):
         challenges = services.bulk_publish_challenges(request.user, request.data, request=request)
-        refreshed = Challenge.objects.select_related("event", "first_blood_user").prefetch_related("attachments", "hints").filter(
+        refreshed = Challenge.objects.select_related("event", "first_blood_user", "category").prefetch_related("attachments", "hints").filter(
             pk__in=[item.pk for item in challenges]
         )
         return Response({"results": [services.admin_challenge_payload(item) for item in refreshed]})
@@ -240,7 +300,7 @@ class AdminChallengeLockView(SecureAPIView):
 
     def post(self, request, pk: int):
         challenge = services.lock_challenge(request.user, pk, request=request)
-        challenge = Challenge.objects.select_related("event", "first_blood_user").prefetch_related("attachments", "hints").get(pk=challenge.pk)
+        challenge = Challenge.objects.select_related("event", "first_blood_user", "category").prefetch_related("attachments", "hints").get(pk=challenge.pk)
         return Response(services.admin_challenge_payload(challenge))
 
 
@@ -248,8 +308,6 @@ class AdminChallengeCategoriesView(SecureAPIView):
     permission_classes = [RequiresAnyAdminAccess]
 
     def get(self, request):
-        from apps.challenges.categories import CATEGORY_DEFINITIONS
-
         return Response({"results": CATEGORY_DEFINITIONS})
 
 
@@ -262,7 +320,7 @@ class AdminChallengeActivityView(SecureAPIView):
         from apps.accounts.services import avatar_url_for, avatar_variant_for
         from apps.submissions.models import Solve, Submission
 
-        challenge = Challenge.objects.select_related("event", "first_blood_user").filter(pk=pk).first()
+        challenge = Challenge.objects.select_related("event", "first_blood_user", "category").filter(pk=pk).first()
         if challenge is None:
             raise ApiError("NOT_FOUND", "Challenge not found.", 404)
         solves = (
@@ -281,7 +339,12 @@ class AdminChallengeActivityView(SecureAPIView):
         )
         return Response(
             {
-                "challenge": {"id": challenge.pk, "title": challenge.title, "category": challenge.category},
+                "challenge": {
+                    "id": challenge.pk,
+                    "title": challenge.title,
+                    "category": challenge.category.name,
+                    "category_slug": challenge.category.slug,
+                },
                 "solve_count": challenge.solve_count,
                 "first_blood": (
                     {

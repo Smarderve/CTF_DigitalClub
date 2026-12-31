@@ -6,6 +6,7 @@ from rest_framework.test import APITestCase
 
 from apps.announcements.models import Announcement
 from apps.challenges import services as challenge_services
+from apps.challenges.categories import category_reference_for_event
 from apps.challenges.models import Challenge
 from apps.events.models import Event
 from apps.registrations.models import Registration, RegistrationStatus
@@ -53,13 +54,13 @@ class DashboardExperienceTests(Phase2TestMixin, APITestCase):
         )
         return user
 
-    def make_challenge(self, *, title, category="Web Exploitation", difficulty="EASY", flag, points=100, published_at=None):
+    def make_challenge(self, *, title, category="Web", difficulty="EASY", flag, points=100, published_at=None):
         challenge = Challenge.objects.create(
             event=self.event,
             title=title,
             slug=title.lower().replace(" ", "-"),
             description=f"Description for {title}",
-            category=category,
+            category=category_reference_for_event(self.event, category, create=True),
             difficulty=difficulty,
             points_mode=Challenge.PointsMode.FIXED,
             fixed_points=points,
@@ -87,7 +88,7 @@ class DashboardExperienceTests(Phase2TestMixin, APITestCase):
         older = self.make_challenge(title="Older Web", flag="flag{older}", published_at=timezone.now() - timedelta(days=2))
         newer = self.make_challenge(
             title="Newer Crypto",
-            category="Cryptography",
+            category="Crypto",
             difficulty="MEDIUM",
             flag="flag{newer}",
             published_at=timezone.now() - timedelta(hours=2),
@@ -122,7 +123,7 @@ class DashboardExperienceTests(Phase2TestMixin, APITestCase):
 
     def test_submission_attempts_solves_first_blood_activity_and_recommendations(self):
         web = self.make_challenge(title="Web One", flag="flag{web}")
-        crypto = self.make_challenge(title="Crypto One", category="Cryptography", flag="flag{crypto}")
+        crypto = self.make_challenge(title="Crypto One", category="Crypto", flag="flag{crypto}")
         third = self.make_challenge(title="Web Two", flag="flag{web2}")
 
         wrong = self.submit(web, "flag{wrong}")
@@ -169,7 +170,7 @@ class DashboardExperienceTests(Phase2TestMixin, APITestCase):
             for difficulty in ("EASY", "MEDIUM", "HARD", "INSANE", "EXPERT"):
                 challenge = self.make_challenge(
                     title=f"{difficulty} {index}",
-                    category=f"Category {index}",
+                    category="Crypto",
                     difficulty=difficulty,
                     flag=f"flag{{{difficulty.lower()}{index}}}",
                 )
@@ -216,7 +217,7 @@ class DashboardExperienceTests(Phase2TestMixin, APITestCase):
 
     def test_frozen_and_hidden_keep_private_stats_but_hide_public_position(self):
         challenge = self.make_challenge(title="Private Progress", flag="flag{private}")
-        self.make_challenge(title="Still Open", category="Cryptography", flag="flag{open}")
+        self.make_challenge(title="Still Open", category="Crypto", flag="flag{open}")
         self.submit(challenge, "flag{private}")
 
         self.player.public_listing_opt_out = True

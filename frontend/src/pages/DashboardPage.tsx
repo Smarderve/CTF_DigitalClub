@@ -177,18 +177,16 @@ function ActivityRow({ item }: { item: DashboardActivityItem }) {
 
 function PerformanceInsights({ performance }: { performance: DashboardPerformance }) {
   const insights = performance.insights;
-  const categories = insights.categories.filter((item) => item.total > 0).slice(0, 6);
+  const categories = insights.categories.slice(0, 8);
   const activeDifficulties = insights.difficulties.filter((item) => item.total > 0);
-  if (performance.solved === 0) {
-    return (
-      <div className="ctf-home-empty-insight">
-        <SolvedSigil size={22} completed={false} />
-        <span>Personal insights appear after your first solve. Your progression rank is already tracking.</span>
-      </div>
-    );
-  }
   return (
     <div className="ctf-home-insights">
+      {performance.solved === 0 ? (
+        <div className="ctf-home-empty-insight">
+          <SolvedSigil size={22} completed={false} />
+          <span>Personal insights appear after your first solve. Your progression rank is already tracking.</span>
+        </div>
+      ) : null}
       <div className="ctf-home-insight-block">
         <h3>Category completion</h3>
         <div className="ctf-home-cat-bars">

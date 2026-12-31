@@ -560,6 +560,7 @@ export interface ChallengeResultRow {
 
 export interface ChallengeCategoryItem {
   order: number;
+  slug: string;
   name: string;
   description: string;
   challenge_count: number;
@@ -580,7 +581,7 @@ export interface ChallengeTimerState {
 }
 
 export interface AdminChallengeActivity {
-  challenge: { id: number; title: string; category: string };
+  challenge: { id: number; title: string; category: string; category_slug?: string };
   solve_count: number;
   first_blood: { username: string | null; at: string | null };
   submission_counts: { total: number; correct: number; incorrect: number; duplicate: number };
@@ -681,7 +682,7 @@ export interface DashboardActivityItem {
 }
 
 export interface DashboardInsights {
-  categories: Array<{ category: string; total: number; solved: number; percent: number }>;
+  categories: Array<{ slug?: string; category: string; total: number; solved: number; percent: number }>;
   difficulties: Array<{ difficulty: string; total: number; solved: number; percent: number }>;
   first_blood_history: Array<{
     id: number;
@@ -801,6 +802,7 @@ export interface WorkspaceChallengeMetadata {
   id: number;
   title: string;
   category: string;
+  category_slug?: string;
   difficulty: string;
 }
 
@@ -901,6 +903,7 @@ export interface ChallengeItem {
   slug?: string;
   description?: string;
   category: string;
+  category_slug?: string;
   difficulty: string;
   points_mode?: string;
   current_points?: number;
@@ -941,6 +944,11 @@ export interface ChallengeListResponse {
   available: boolean;
   message: string;
   total?: number;
+  count?: number;
+  page?: number;
+  page_size?: number;
+  pages?: number;
+  summary?: { total: number; solved: number; unsolved: number };
   challenges: ChallengeItem[];
 }
 
@@ -1286,7 +1294,13 @@ export interface AdminDashboard {
   generated_at: string;
   users: { total: number; competitors: number; guests: number; administrators: number };
   applications: { pending: number; approved: number; rejected: number; expired: number; cancelled: number; total: number };
-  challenges: { total: number; published: number; draft: number; archived: number };
+  challenges: {
+    total: number;
+    published: number;
+    draft: number;
+    archived: number;
+    by_category?: Array<{ slug: string; name: string; count: number; published: number }>;
+  };
   tickets: { issued: number; verified: number; not_checked_in: number; revoked: number };
   certificates: { issued: number; revoked: number; pending_issuance: number; eligible_without: number; eligible_recipients: number };
   activity: { successful_submissions: number; incorrect_submissions: number; active_competitors: number; total_solvers: number; leaderboard_entries: number };

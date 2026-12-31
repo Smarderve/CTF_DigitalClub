@@ -162,7 +162,10 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
 
         self.publish_challenge(challenge_id)
         metadata = APIClient().get(f"/api/v1/events/{self.event.slug}/challenges/").json()["results"]
-        self.assertEqual(metadata, [{"id": challenge_id, "title": "Web Warmup", "category": "Web", "difficulty": "EASY"}])
+        self.assertEqual(
+            metadata,
+            [{"id": challenge_id, "title": "Web Warmup", "category": "Web", "category_slug": "web", "difficulty": "EASY"}],
+        )
 
         guest_client = self.participant_client(self.guest)
         self.assertEqual(guest_client.get("/api/v1/competition/challenges/").status_code, 403)
