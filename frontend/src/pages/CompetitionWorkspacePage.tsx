@@ -327,12 +327,7 @@ export default function CompetitionWorkspacePage() {
                   Register
                 </Link>
               )}
-              {registration && !workspace.approved && (
-                <Link className="button" to="/applications">
-                  View application status
-                </Link>
-              )}
-              {workspace.approved && (
+              {registration && (
                 <Link className="button button-secondary" to="/applications">
                   Application details
                 </Link>
@@ -477,7 +472,7 @@ export default function CompetitionWorkspacePage() {
                   <p>{workspace.challenges.message}</p>
                   {registration ? (
                     <Link className="button" to="/applications">
-                      View application status
+                      Application details
                     </Link>
                   ) : (
                     <Link className="button" to="/register">

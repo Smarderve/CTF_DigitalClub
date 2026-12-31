@@ -29,9 +29,10 @@ class ChallengeGameplayTests(Phase2TestMixin, APITestCase):
         self.beta = self.make_solver("beta@example.ac.tz", "beta", "REG/BETA")
         self.alpha_client = self.participant_client(self.alpha)
         self.beta_client = self.participant_client(self.beta)
-        self.root = self.make_admin("root@example.ac.tz", role=RoleName.SUPER_ADMINISTRATOR, mfa_enabled=False)
+        self.root = self.make_admin("root@example.ac.tz", role=RoleName.SUPER_ADMINISTRATOR, mfa_enabled=True)
         PermissionGrant.objects.create(user=self.root, permission_code="challenge.flag", reason="test setup")
         self.root.clear_permission_cache()
+        self.admin = self.admin_client(self.root)
         call_command("seed_challenges", "--event", self.event.slug, verbosity=0)
         self.challenge = Challenge.objects.get(event=self.event, slug="layers-of-welcome")
 
@@ -242,13 +243,14 @@ class ChallengeGameplayTests(Phase2TestMixin, APITestCase):
             "/api/v1/competition/submissions/",
             {"challenge_id": self.challenge.pk, "flag": FLAG_ROT13},
         )
-        self.assertEqual(duplicate.status_code, 200, duplicate.content)
-        self.assertTrue(duplicate.json()["duplicate"])
-        self.assertEqual(duplicate.json()["points_awarded"], 0)
+        self.assertEqual(duplicate.status_code, 409, duplicate.content)
+        self.assertEqual(duplicate.json()["error"]["code"], "CHALLENGE_ALREADY_SOLVED")
         self.assertEqual(Solve.objects.filter(challenge=self.challenge, user=self.alpha).count(), 1)
         self.assertEqual(ScoreLedger.objects.filter(event=self.event, user=self.alpha).count(), 2)
 
         # A second participant gets the base points, never First Blood.
+        beta_started = self.api_post(self.beta_client, url, {"action": "start"})
+        self.assertEqual(beta_started.status_code, 200, beta_started.content)
         second = self.api_post(
             self.beta_client,
             "/api/v1/competition/submissions/",
@@ -275,7 +277,8 @@ class ChallengeGameplayTests(Phase2TestMixin, APITestCase):
         self.assertEqual(rows[0]["university"]["short_name"], "KIUT")
         self.assertGreaterEqual(rows[0]["time_spent_seconds"], 120)
         self.assertLessEqual(rows[0]["time_spent_seconds"], 140)
-        self.assertIsNone(rows[1]["time_spent_seconds"])
+        self.assertIsNotNone(rows[1]["time_spent_seconds"])
+        self.assertGreaterEqual(rows[1]["time_spent_seconds"], 0)
         # Solve history stores challenge points; First Blood bonus is audited separately.
         self.assertEqual([row["points"] for row in rows], [100, 100])
 

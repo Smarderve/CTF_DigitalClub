@@ -175,7 +175,7 @@ export default function CompetitionPage() {
         {dashboard && isGuest && (
           <>
             <p className="hint" style={{ marginBottom: 16 }}>
-              Guest view shows challenge names, categories and difficulty only. Challenge descriptions, hints and files need an approved competitor registration.
+              Guest view shows challenge names, categories and difficulty only. Challenge descriptions, hints and files need a competitor registration.
             </p>
             {metadata.length === 0 ? (
               <div className="empty-state">No released challenges yet.</div>
@@ -210,7 +210,7 @@ export default function CompetitionPage() {
               <div className="state-panel" role="status">
                 <p className="eyebrow">Not available</p>
                 <h2>Challenges are locked</h2>
-                <p>{message || "Challenges become available when the competition begins and your registration is approved."}</p>
+                <p>{message || "Challenges become available when the competition begins and your registration is active."}</p>
               </div>
             )}
 

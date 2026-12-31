@@ -19,7 +19,7 @@ export const guestTour: TourDefinition = {
       route: "/",
       target: "guest-dashboard-hero",
       title: "Welcome to the competition",
-      body: "This is your guest dashboard. As an attendee, you can follow the public side of KIUT Cyber Competition: event information, released challenge metadata, standings, live updates and announcements. Challenge-solving tools belong to approved competitors.",
+      body: "This is your guest dashboard. As an attendee, you can follow the public side of KIUT Cyber Competition: event information, released challenge metadata, standings, live updates and announcements. Challenge-solving tools belong to competitors.",
     },
     {
       id: "guest-overview",
@@ -32,7 +32,7 @@ export const guestTour: TourDefinition = {
       id: "challenge-metadata",
       route: "/challenges",
       title: "Challenge metadata",
-      body: "Guests can see released challenge names, categories, difficulty and public solve information. You cannot open protected descriptions, hints, attachments, secret flags or flag submission. Those areas need an approved competitor registration.",
+      body: "Guests can see released challenge names, categories, difficulty and public solve information. You cannot open protected descriptions, hints, attachments, secret flags or flag submission. Those areas need a competitor registration.",
       segments: [
         {
           route: "/challenges",
@@ -45,7 +45,7 @@ export const guestTour: TourDefinition = {
           route: "/challenges",
           target: "guest-challenge-metadata",
           title: "Challenge metadata",
-          body: "Guests can see released challenge names, categories, difficulty and public solve information. You cannot open protected descriptions, hints, attachments, secret flags or flag submission. Those areas need an approved competitor registration.",
+          body: "Guests can see released challenge names, categories, difficulty and public solve information. You cannot open protected descriptions, hints, attachments, secret flags or flag submission. Those areas need a competitor registration.",
           instruction: "Use the search and filters to explore the released lineup without opening restricted content.",
         },
       ],

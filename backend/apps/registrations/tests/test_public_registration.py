@@ -214,7 +214,7 @@ class PublicRegistrationTests(Phase2TestMixin, APITestCase):
         allocation.refresh_from_db()
         self.assertEqual(allocation.competitor_reserved, 0)
 
-    def test_pending_account_is_authenticated_on_registration_but_privileges_unlock_after_approval(self):
+    def test_pending_competitor_is_authenticated_with_immediate_challenge_access(self):
         created = self.register_public()
         self.assertEqual(created.status_code, 201, created.content)
         self.assertIn("session", created.json())
@@ -234,9 +234,12 @@ class PublicRegistrationTests(Phase2TestMixin, APITestCase):
         self.assertEqual(dashboard.status_code, 200, dashboard.content)
         body = dashboard.json()
         self.assertFalse(body["approved"])
+        self.assertTrue(body["challenge_access"])
         self.assertEqual(body["event"]["slug"], "kiut-cyber-competition")
-        self.assertFalse(body["challenges"]["available"])
-        self.assertEqual(client.get("/api/v1/competition/challenges/").status_code, 403)
+        self.assertTrue(body["challenges"]["available"])
+        pending_challenges = client.get("/api/v1/competition/challenges/")
+        self.assertEqual(pending_challenges.status_code, 200, pending_challenges.content)
+        self.assertTrue(pending_challenges.json()["available"])
 
         self.approve(registration)
         registration.refresh_from_db()
@@ -248,6 +251,7 @@ class PublicRegistrationTests(Phase2TestMixin, APITestCase):
 
         dashboard = client.get("/api/v1/dashboard/").json()
         self.assertTrue(dashboard["approved"])
+        self.assertTrue(dashboard["challenge_access"])
         self.assertFalse(dashboard["onboarding"]["completed"])
         challenges = client.get("/api/v1/competition/challenges/")
         self.assertEqual(challenges.status_code, 200, challenges.content)

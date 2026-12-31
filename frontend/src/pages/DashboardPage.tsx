@@ -431,7 +431,7 @@ export default function DashboardPage() {
                   <span>@{data.username}</span>
                   {universityName ? <span>{universityName}</span> : null}
                   {progression ? <span>{progression.tier.label} · Level {progression.level}</span> : null}
-                  {!progression ? <span>{isGuest ? "Competition observer" : challengeAccess ? "Competitor" : "Application pending"}</span> : null}
+                  {!progression ? <span>{isGuest ? "Competition observer" : challengeAccess ? "Competitor" : "No challenge access"}</span> : null}
                 </div>
                 <div className="ctf-home-hero-actions">
                   <Link to={profileLink} className="ctf-home-btn ctf-home-btn--primary">
@@ -444,7 +444,7 @@ export default function DashboardPage() {
                       <ShellIcon icon={arrowUpRightIcon} size={15} />
                     </Link>
                   ) : null}
-                  {!isGuest && !data.approved ? (
+                  {!isGuest ? (
                     <Link to={registration ? "/applications" : "/register"} className="ctf-home-btn ctf-home-btn--ghost">
                       {registration ? "Application details" : "Register"}
                     </Link>
@@ -490,15 +490,15 @@ export default function DashboardPage() {
                   <img src={DIGITAL_CLUB_LOGO_TRANSPARENT} alt="" width={DIGITAL_CLUB_LOGO_WIDTH} height={DIGITAL_CLUB_LOGO_HEIGHT} className="ctf-home-guest-mark" />
                 </div>
                 <div className="ctf-home-rank-copy">
-                  <p className="ctf-home-rank-kicker">{isGuest ? "Guest access" : challengeAccess ? "Competition access" : "Application status"}</p>
-                  <h2>{isGuest ? "Observer" : challengeAccess ? "Competitor" : registration ? "Under review" : "Not registered"}</h2>
+                  <p className="ctf-home-rank-kicker">{isGuest ? "Guest access" : challengeAccess ? "Competition access" : "Registration status"}</p>
+                  <h2>{isGuest ? "Observer" : challengeAccess ? "Competitor" : registration ? "Challenges unavailable" : "Not registered"}</h2>
                   <p className="ctf-home-rank-desc">
                     {isGuest
                       ? "Follow live standings, announcements and the public challenge lineup."
                       : challengeAccess
                         ? "Your progression starts with your first solved challenge."
                         : registration
-                          ? "Challenge access opens once your challenger registration is active."
+                          ? "Challenges need an active competitor registration for this event."
                           : "Register for the competition to start competing."}
                   </p>
                 </div>

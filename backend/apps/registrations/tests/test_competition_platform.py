@@ -101,6 +101,15 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()
 
+    def start_challenge(self, client, challenge_id):
+        response = self.api_post(client, f"/api/v1/competition/challenges/{challenge_id}/start/", {})
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def start_attempt(self, user, challenge_id):
+        from apps.challenges import services as challenge_services
+
+        challenge_services.start_challenge_attempt(user, Challenge.objects.get(pk=challenge_id))
+
     def test_challenge_crud_attachment_guest_and_hint_access(self):
         # Draft publishing requires a configured flag.
         no_flag = self.create_challenge_api(title="No Flag", flag="")
@@ -165,6 +174,7 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
         self.assertEqual(listing.status_code, 200, listing.content)
         self.assertEqual(len(listing.json()["challenges"]), 1)
         self.assertNotIn("flag{test_flag}", listing.content.decode())
+        self.start_challenge(player_client, challenge_id)
         download = player_client.get(f"/api/v1/competition/challenges/{challenge_id}/attachments/{attachment_id}/")
         self.assertEqual(download.status_code, 200)
         self.assertEqual(b"".join(download.streaming_content), PNG_BYTES)
@@ -201,6 +211,8 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
         self.publish_challenge(challenge_id)
         player = self.participant_client(self.competitor)
         player2 = self.participant_client(self.competitor2)
+        self.start_challenge(player, challenge_id)
+        self.start_challenge(player2, challenge_id)
 
         wrong = self.api_post(player, "/api/v1/competition/submissions/", {"challenge_id": challenge_id, "flag": "nope"})
         self.assertEqual(wrong.status_code, 200)
@@ -217,8 +229,8 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
         self.assertNotIn("flag{test_flag}", correct.content.decode())
 
         duplicate = self.api_post(player, "/api/v1/competition/submissions/", {"challenge_id": challenge_id, "flag": "flag{test_flag}"})
-        self.assertTrue(duplicate.json()["duplicate"])
-        self.assertEqual(duplicate.json()["points_awarded"], 0)
+        self.assertEqual(duplicate.status_code, 409, duplicate.content)
+        self.assertEqual(duplicate.json()["error"]["code"], "CHALLENGE_ALREADY_SOLVED")
         self.assertEqual(Solve.objects.filter(challenge_id=challenge_id).count(), 1)
         self.assertEqual(ScoreLedger.objects.filter(entry_type="SOLVE").count(), 1)
 
@@ -246,12 +258,14 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
 
         history = player.get("/api/v1/competition/submissions/")
         self.assertEqual(history.status_code, 200)
-        self.assertGreaterEqual(history.json()["count"], 3)
+        self.assertGreaterEqual(history.json()["count"], 2)
         self.assertNotIn("flag{test_flag}", history.content.decode())
 
         # Dynamic scoring boundaries and retirement of the challenge.
         dynamic_id = self.create_challenge_api(title="Dynamic", flag="flag{dynamic}", points_mode="DYNAMIC")
         self.publish_challenge(dynamic_id)
+        self.start_challenge(player, dynamic_id)
+        self.start_challenge(player2, dynamic_id)
         dynamic = Challenge.objects.get(pk=dynamic_id)
         self.assertEqual(scoring.logarithmic_points(initial_points=500, minimum_points=100, decay_span=10, solve_count_before=0), 500)
         self.assertEqual(scoring.logarithmic_points(initial_points=500, minimum_points=100, decay_span=10, solve_count_before=10), 100)
@@ -269,6 +283,7 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
         with override_settings(SUBMISSION_RATE_LIMIT_PER_MINUTE=2):
             third = self.make_approved("ratelimit@example.ac.tz", "ratelimit", "REG/009")
             client3 = self.participant_client(third)
+            self.start_challenge(client3, challenge_id)
             self.api_post(client3, "/api/v1/competition/submissions/", {"challenge_id": challenge_id, "flag": "wrong1"})
             self.api_post(client3, "/api/v1/competition/submissions/", {"challenge_id": challenge_id, "flag": "wrong2"})
             limited = self.api_post(client3, "/api/v1/competition/submissions/", {"challenge_id": challenge_id, "flag": "wrong3"})
@@ -290,6 +305,8 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
         client_b = self.admin_client(scorer_b)
         challenge_id = self.create_challenge_api()
         self.publish_challenge(challenge_id)
+        self.start_attempt(self.competitor, challenge_id)
+        self.start_attempt(self.competitor2, challenge_id)
         submit_flag(self.competitor, challenge_id=challenge_id, flag="flag{test_flag}")
         submit_flag(self.competitor2, challenge_id=challenge_id, flag="flag{test_flag}")
 
@@ -371,6 +388,7 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
         self.assertEqual(player2_client.get("/api/v1/dashboard/").json()["leaderboard"]["results"], [])
         third_id = self.create_challenge_api(title="Frozen Solve", flag="flag{frozen}")
         self.publish_challenge(third_id)
+        self.start_challenge(player2_client, third_id)
         during_freeze = self.api_post(player2_client, "/api/v1/competition/submissions/", {"challenge_id": third_id, "flag": "flag{frozen}"})
         self.assertTrue(during_freeze.json()["correct"])
         admin_live = super_client.get(f"/api/v1/admin/leaderboard/?event={self.event.slug}").json()
@@ -397,6 +415,7 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
         player = self.participant_client(self.competitor)
         player2 = self.participant_client(self.competitor2)
         guest_client = self.participant_client(self.guest)
+        self.start_challenge(player, challenge_id)
 
         # Anonymous access is refused; participants get authoritative standings.
         self.assertEqual(APIClient().get("/api/v1/competition/leaderboard/").status_code, 401)
@@ -462,6 +481,8 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
         # A second verified solve updates both the overall order and challenge results.
         second_challenge_id = self.create_challenge_api(title="Web Two", flag="flag{two}")
         self.publish_challenge(second_challenge_id)
+        self.start_challenge(player2, second_challenge_id)
+        self.start_challenge(player2, challenge_id)
         second = self.api_post(player2, "/api/v1/competition/submissions/", {"challenge_id": second_challenge_id, "flag": "flag{two}"})
         self.assertTrue(second.json()["correct"])
         self.api_post(player2, "/api/v1/competition/submissions/", {"challenge_id": challenge_id, "flag": "flag{test_flag}"})
@@ -473,7 +494,7 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
         self.assertEqual([row["username"] for row in result_data["results"]], ["player1", "player2"])
         self.assertFalse(result_data["results"][1]["first_blood"])
 
-        # Pending or unapproved participants cannot access challenge results.
+        # Rejected participants cannot access challenge results.
         pending = self.make_participant(
             "pendingresults@example.ac.tz",
             category="COMPETITOR",
@@ -670,6 +691,7 @@ class CompetitionPlatformTests(Phase2TestMixin, APITestCase):
         owner_client = self.participant_client(self.competitor)
         token = owner_client.get(f"/api/v1/tickets/{ticket.pk}/").json()["token"]
         self.assertEqual(self.api_post(operator_client, "/api/v1/checkin/", {"token": token}).status_code, 200)
+        self.start_attempt(self.competitor, challenge_id)
         submit_flag(self.competitor, challenge_id=challenge_id, flag="flag{secret_archive}")
         old = timezone.now() - timedelta(days=400)
         Event.objects.filter(pk=self.event.pk).update(

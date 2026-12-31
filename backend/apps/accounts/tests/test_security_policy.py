@@ -202,10 +202,11 @@ class ApprovalPolicyApiTests(Phase2TestMixin, APITestCase):
         self.approved_client = self.participant_client(self.approved)
         self.guest_client = self.participant_client(self.guest)
 
-    def test_production_policy_blocks_pending_and_guests_but_keeps_admin_access(self):
+    def test_production_policy_allows_pending_competitors_blocks_guests_and_keeps_admin_access(self):
         url = f"/api/v1/competition/challenges/?event={self.event.slug}"
-        denied = self.pending_client.get(url)
-        self.assertEqual(denied.status_code, 403, denied.content)
+        pending_allowed = self.pending_client.get(url)
+        self.assertEqual(pending_allowed.status_code, 200, pending_allowed.content)
+        self.assertTrue(pending_allowed.json()["available"])
 
         allowed = self.approved_client.get(url)
         self.assertEqual(allowed.status_code, 200, allowed.content)

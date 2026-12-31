@@ -107,7 +107,7 @@ class RegisterView(SecureAPIView):
                 "account_status": user.account_status,
                 "application": registration_services.participant_payload(registration),
                 "session": services.session_payload(user, request),
-                "message": ("Account created and approved for development testing." if __import__("common.policy", fromlist=["development_mode"]).development_mode() else "Account created. Your place is reserved while the organisers review it."),
+                "message": ("Account created and approved for development testing." if __import__("common.policy", fromlist=["development_mode"]).development_mode() else "Account created. You can access the competition while the organisers review your registration."),
             },
             status=status.HTTP_201_CREATED,
         )

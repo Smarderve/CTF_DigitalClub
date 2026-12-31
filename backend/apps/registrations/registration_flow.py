@@ -287,7 +287,7 @@ def _reserve_registration_rows(
                     kind=Notification.Kind.APPLICATION_RECEIVED,
                     title="Application received",
                     message=(
-                        f"Your {role_label.lower()} registration for {event.name} was received. "
+                        f"Your {role_label.lower()} registration for {event.name} was received and you can access the competition now. "
                         f"It will be reviewed within {registration_services.REVIEW_WINDOW_HOURS} hours."
                     ),
                     data={"registration_id": registration.pk, "event_slug": event.slug},

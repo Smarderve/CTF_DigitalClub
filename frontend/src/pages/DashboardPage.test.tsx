@@ -262,6 +262,35 @@ describe("DashboardPage", () => {
     expect(screen.getByText("425 Competition Points")).toBeInTheDocument();
   });
 
+  it("shows a pending competitor as active without approval waiting messages", async () => {
+    renderDashboard(
+      dashboard({
+        approved: false,
+        challenge_access: true,
+        performance: undefined,
+        registration: {
+          id: 1,
+          status: "UNDER_REVIEW",
+          audience: "COMPETITOR",
+          verification_status: "UNVERIFIED",
+          submitted_at: null,
+          review_deadline_at: null,
+          decision_reason: "",
+          can_cancel: true,
+        },
+        dashboard_message: "Compete, submit flags and track your progress.",
+        challenges: { available: true, message: "Challenges are now available.", items: [] },
+      }),
+    );
+    expect(await screen.findByRole("heading", { name: "Arena Player" })).toBeInTheDocument();
+    expect(screen.getByText("Competition access")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Competitor" })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Application details" }).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/wait.*approv/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/registration is approved/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/challenge access opens/i)).not.toBeInTheDocument();
+  });
+
   it("renders the guest view without personal performance or challenge feeds", async () => {
     renderDashboard(
       dashboard({
