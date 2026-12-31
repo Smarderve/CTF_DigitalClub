@@ -191,7 +191,7 @@ Before you finish a documentation change, verify these terms agree across all fi
 | Registration fields | Competitor: full name, email, password, university, student ID/registration number, consent; Guest: full name, email, password, university, consent; no college/faculty, department, year, programme or phone by default (D-05); document only if the event requires it |
 | Hints | Free; configurable per-challenge access limits; guests refused; no point deduction (D-06) |
 | Registration expiry | 72-hour review window, automatic expiry, release rules, 48-hour audited extension (D-07) |
-| Real-time transport | API polling: competitor ~5 s, guest ~10 s, hidden tab ~30 s, backoff (D-08) |
+| Real-time transport | Authenticated SSE per session for private notifications/live challenge activity, with HTTP history/read actions/recovery and controlled fallback; leaderboard pages retain documented HTTP polling (D-08 updated 2026-12-31) |
 | Live challenges | Static challenges only in the first release; live targets deferred (D-09) |
 | Admin roles | 20 permission codes; eight role bundles; only Super Administrators grant/revoke roles; `audit.read` for Super Administrator and Auditor only; second approval above 10% of the current leader's score or after publication (D-10) |
 | Ticket reissue | Revoke-first; `replacement_of_id`; checked-in ticket correction needs Super Administrator authorization, reason, second approver, full audit (D-11) |

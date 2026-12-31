@@ -2,7 +2,7 @@
 
 How standings are produced, kept consistent with the ledger, frozen and published. Rules live in [LEADERBOARD.md](../modules/LEADERBOARD.md); this document is the flow view.
 
-**Status:** approved design. Applied decisions: D-04 (tie-break), D-08 (polling), D-13 (public display and opt-out), D-14 (freeze).
+**Status:** approved design. Applied decisions: D-04 (tie-break), D-08 (updated 2026-12-31: SSE for notifications/live activity, HTTP history/recovery), D-13 (public display and opt-out), D-14 (freeze).
 
 ---
 
@@ -177,10 +177,10 @@ The guest/payload contract test asserts the absence of private fields.
 
 | Topic | Design | Status |
 |---|---|---|
-| Transport | Polling through one `useLiveData` hook: competitor updates ~5 s, guest updates ~10 s, hidden/inactive tab ~30 s with polling paused; backoff on failure | Accepted; D-08 |
+| Transport | Leaderboard/activity pages use HTTP JSON requests (leaderboard pages currently poll through `usePolling`); private notifications/live challenge events use authenticated SSE with after-commit dispatch and Last-Event-ID replay | D-08 updated for notification SSE |
 | Cache | Optional short server cache (a few seconds) of the standings payload if measured load requires; invalidated or versioned on a scoring event; never caches authorisation | Optional; only if measured need |
-| SSE | Only if measured load justifies it; the API response shape does not change | Future consideration; D-08 |
-| WebSockets | Not required and not introduced | Deferred |
+| SSE | `/api/v1/notifications/stream/` delivers private notification and live challenge events; leaderboard HTTP response shape is unchanged | Implemented; D-08 updated |
+| WebSockets | Not required and not introduced; SSE matches one-way notification delivery | Deferred |
 | Reload guarantee | A page reload always reproduces the same order and totals from the server | Required |
 
 No authorisation decision and no secret flag is ever cached.

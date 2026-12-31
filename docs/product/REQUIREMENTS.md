@@ -107,7 +107,7 @@ Numbered requirements. Each has an ID used by other documents. Use these IDs in 
 | FR-LB-03 | Competitors and guests can view the leaderboard according to public visibility rules. | R |
 | FR-LB-04 | Challenge solve activity and first-blood information are available where public display is enabled. | R |
 | FR-LB-05 | Final results can be published as an authoritative, frozen snapshot. | R |
-| FR-LB-06 | Real-time updates use API polling in the first release: competitor updates about every 5 s, guest updates about every 10 s, hidden tabs about every 30 s, with backoff on failure and caching. The API contract stays independent of polling (D-08 accepted). | R |
+| FR-LB-06 | Private notifications and live challenge announcements use authenticated SSE with per-user delivery, reconnect/replay and controlled HTTP fallback; HTTP remains for notification history/read actions/recovery. Leaderboard HTTP endpoints remain transport-independent and may use the documented polling defaults (D-08 updated 2026-12-31). | R |
 | FR-LB-07 | Public leaderboard identity is rank, display name (defaults to full name, changeable), university, score, solve count, first-blood indicator and solve order/relative timing where relevant. Competitors may opt out of public leaderboard listing entirely; opted-out competitors are excluded from the public board but count in internal scoring, and public ranks over listed competitors only never reveal their participation. Email, passwords, student/registration numbers, documents, IP addresses, session information, audit records and submission contents are never public (D-13 accepted). | R |
 
 ### 1.9 Hints (`HINT`)

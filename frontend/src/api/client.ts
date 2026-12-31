@@ -73,8 +73,12 @@ import type {
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api/v1";
 const CSRF_COOKIE_NAME = "kiut_csrftoken";
 
-export function notificationStreamUrl(): string {
-  return `${API_BASE}/notifications/stream/`;
+export function notificationStreamUrl(lastEventId?: number | null): string {
+  const base = `${API_BASE}/notifications/stream/`;
+  if (typeof lastEventId === "number" && lastEventId > 0) {
+    return `${base}?last_event_id=${encodeURIComponent(String(lastEventId))}`;
+  }
+  return base;
 }
 
 export interface ErrorEnvelope {

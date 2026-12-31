@@ -43,7 +43,7 @@ Do not introduce a second framework, a microservice, a GraphQL layer, a state-ma
 - Registration fields: competitor — full name, email, password, university, student ID/registration number, consent; guest — full name, email, password, university, consent. No college/faculty, department, year of study, programme or phone by default; identity document only when the event requires it (D-05).
 - Hints are free, with configurable per-challenge access limits; guests refused; no point deduction or hint ledger entry in the first release (D-06).
 - Registration review window is 72 hours with automatic expiry and release; 48-hour audited extension; atomic allocation and release (D-07).
-- API polling only in the first release (D-08).
+- Authenticated SSE for real-time notification delivery; HTTP for history, read state, preferences and recovery; scheduled processing via management command (D-08, updated 2026-12-31).
 - Static challenges only in the first release; no live targets or challenge infrastructure (D-09).
 - Permission codes are the enforcement unit; eight role bundles; only Super Administrators grant or revoke roles; `audit.read` only for Super Administrator and Auditor; MFA for all administrators; second approval for adjustments over 10% of the current leader's score and after publication (D-10).
 - Ticket reissue is revoke-first with `replacement_of_id`; checked-in ticket correction needs Super Administrator authorization, reason, second approver and full audit (D-11).

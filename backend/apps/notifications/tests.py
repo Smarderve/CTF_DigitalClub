@@ -1,5 +1,12 @@
+import json
+import queue
 from datetime import timedelta
+from io import StringIO
 
+from asgiref.sync import async_to_sync
+from django.contrib.sessions.models import Session
+from django.core.management import call_command
+from django.db import transaction
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
@@ -10,11 +17,44 @@ from apps.challenges import services as challenge_services
 from apps.challenges.models import Challenge
 from apps.challenges.services import start_challenge_attempt
 from apps.events.models import Event
+from apps.notifications import events as notification_events
 from apps.notifications import live as live_notifications
+from apps.notifications import services as notification_services
 from apps.notifications.models import Notification, NotificationPreference
+from apps.notifications.sessions import session_is_valid_for_stream
 from apps.submissions.services import submit_flag
 from apps.registrations.models import Registration, RegistrationStatus
 from apps.registrations.tests.helpers import Phase2TestMixin
+
+
+def consume_streaming_response(response):
+    async def collect():
+        chunks = []
+        async for chunk in response.streaming_content:
+            chunks.append(chunk)
+        return b"".join(chunks)
+
+    return async_to_sync(collect)()
+
+
+def parse_sse(body: bytes):
+    events = []
+    for block in body.decode("utf-8").split("\n\n"):
+        if not block.strip() or block.lstrip().startswith(":"):
+            continue
+        event_name = None
+        data = None
+        event_id = None
+        for line in block.splitlines():
+            if line.startswith("event: "):
+                event_name = line[7:]
+            elif line.startswith("data: "):
+                data = json.loads(line[6:])
+            elif line.startswith("id: "):
+                event_id = int(line[4:])
+        if event_name:
+            events.append({"event": event_name, "data": data, "id": event_id})
+    return events
 
 
 class NotificationSystemTests(Phase2TestMixin, APITestCase):
@@ -82,6 +122,9 @@ class NotificationSystemTests(Phase2TestMixin, APITestCase):
         response = self.api_post(self.admin_client, f"/api/v1/admin/announcements/{announcement_id}/publish/", {})
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()
+
+    def _run_scheduled_notifications(self):
+        call_command("process_scheduled_notifications", stdout=StringIO())
 
     def test_targeting_shared_content_read_stats_and_authorization(self):
         university_announcement = self._create_announcement(
@@ -324,7 +367,7 @@ class NotificationSystemTests(Phase2TestMixin, APITestCase):
             format="json",
             HTTP_X_CSRFTOKEN=self.csrf_token(self.admin_client),
         )
-        self.alpha_client.get("/api/v1/notifications/")
+        self._run_scheduled_notifications()
         locked = Challenge.objects.get(pk=third_id)
         self.assertIsNotNone(locked.locked_at)
         self.assertFalse(locked.is_released)
@@ -335,7 +378,8 @@ class NotificationSystemTests(Phase2TestMixin, APITestCase):
         # Other challenges remain available.
         self.assertIn(first_id, [item["id"] for item in listing["challenges"]])
 
-        # Repeated polling does not duplicate the lock notification.
+        # Repeated scheduled runs and HTTP reads do not duplicate the lock notification.
+        self._run_scheduled_notifications()
         self.alpha_client.get("/api/v1/notifications/")
         alpha_items = self.alpha_client.get("/api/v1/notifications/").json()["results"]
         self.assertEqual(sum(1 for item in alpha_items if item["title"] == "Challenges Locked"), 1)
@@ -352,16 +396,18 @@ class NotificationSystemTests(Phase2TestMixin, APITestCase):
         # Far-future end time produces no reminder.
         self.event.ends_at = timezone.now() + timedelta(hours=5)
         self.event.save(update_fields=["ends_at"])
-        self.alpha_client.get("/api/v1/notifications/")
+        self._run_scheduled_notifications()
         alpha_items = self.alpha_client.get("/api/v1/notifications/").json()["results"]
         self.assertFalse(any(item["title"] == "Competition Ending Soon" for item in alpha_items))
 
-        # Move the configured end time inside the reminder window.
+        # Move the configured end time inside the reminder window. Reads do not process it.
         configured_end = (timezone.now() + timedelta(minutes=12)).replace(microsecond=0)
         self.event.ends_at = configured_end
         self.event.save(update_fields=["ends_at"])
-        self.alpha_client.get("/api/v1/notifications/")
-        self.alpha_client.get("/api/v1/notifications/")
+        before_schedule = self.alpha_client.get("/api/v1/notifications/").json()["results"]
+        self.assertFalse(any(item["title"] == "Competition Ending Soon" for item in before_schedule))
+        self._run_scheduled_notifications()
+        self._run_scheduled_notifications()
         alpha_items = self.alpha_client.get("/api/v1/notifications/").json()["results"]
         reminders = [item for item in alpha_items if item["title"] == "Competition Ending Soon"]
         self.assertEqual(len(reminders), 1)
@@ -374,7 +420,7 @@ class NotificationSystemTests(Phase2TestMixin, APITestCase):
         self.event.ends_at = timezone.now() - timedelta(minutes=1)
         self.event.save(update_fields=["ends_at"])
         for _ in range(2):
-            self.alpha_client.get("/api/v1/notifications/")
+            self._run_scheduled_notifications()
         alpha_items = self.alpha_client.get("/api/v1/notifications/").json()["results"]
         self.assertEqual(sum(1 for item in alpha_items if item["title"] == "Competition Ended"), 1)
         self.assertEqual(self.beta_client.get("/api/v1/notifications/").json()["unread_count"], 2)
@@ -423,6 +469,220 @@ class NotificationSystemTests(Phase2TestMixin, APITestCase):
         self.assertEqual(titles.count("Final Results Published"), 1)
         self.assertEqual(titles.count("Certificates Available"), 1)
         self.assertEqual(titles.count("Competition Ended"), 1)
+
+    def test_notification_get_does_not_run_scheduled_processing(self):
+        self.event.ends_at = timezone.now() + timedelta(minutes=10)
+        self.event.save(update_fields=["ends_at"])
+        response = self.alpha_client.get("/api/v1/notifications/")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(any(item["title"] == "Competition Ending Soon" for item in response.json()["results"]))
+        count_before = self.alpha_client.get("/api/v1/notifications/count/").json()["unread_count"]
+        self.assertEqual(count_before, 0)
+        self._run_scheduled_notifications()
+        response = self.alpha_client.get("/api/v1/notifications/")
+        self.assertEqual(
+            sum(1 for item in response.json()["results"] if item["title"] == "Competition Ending Soon"),
+            1,
+        )
+        self._run_scheduled_notifications()
+        response = self.alpha_client.get("/api/v1/notifications/")
+        self.assertEqual(
+            sum(1 for item in response.json()["results"] if item["title"] == "Competition Ending Soon"),
+            1,
+        )
+
+    def test_stream_rejects_anonymous_bad_origin_and_inactive_accounts(self):
+        stream_path = "/api/v1/notifications/stream/"
+        self.assertEqual(APIClient().get(stream_path).status_code, 401)
+        bad_origin = self.alpha_client.get(stream_path, HTTP_ORIGIN="https://evil.example")
+        self.assertEqual(bad_origin.status_code, 403)
+
+        suspended_client = self.participant_client(self.guest)
+        self.guest.account_status = User.AccountStatus.SUSPENDED
+        self.guest.save(update_fields=["account_status"])
+        self.assertEqual(suspended_client.get(stream_path).status_code, 403)
+
+        self.competitor.is_active = False
+        self.competitor.save(update_fields=["is_active"])
+        self.assertEqual(self.alpha_client.get(stream_path).status_code, 401)
+
+    def test_stream_session_revalidation_detects_revocation_and_account_change(self):
+        session_key = self.alpha_client.cookies["kiut_sessionid"].value
+        self.assertTrue(session_is_valid_for_stream(self.competitor.pk, session_key))
+        self.assertFalse(session_is_valid_for_stream(self.competitor2.pk, session_key))
+        Session.objects.filter(session_key=session_key).delete()
+        self.assertFalse(session_is_valid_for_stream(self.competitor.pk, session_key))
+
+        fresh_client = self.participant_client(self.competitor)
+        fresh_key = fresh_client.cookies["kiut_sessionid"].value
+        self.assertTrue(session_is_valid_for_stream(self.competitor.pk, fresh_key))
+        self.competitor.account_status = User.AccountStatus.SUSPENDED
+        self.competitor.save(update_fields=["account_status"])
+        self.assertFalse(session_is_valid_for_stream(self.competitor.pk, fresh_key))
+
+    def test_stream_replays_all_categories_only_for_the_owner_and_after_cursor(self):
+        categories = list(Notification.Category.values)
+        created_ids = []
+        for category in categories:
+            item = notification_services.notify(
+                user=self.competitor,
+                kind=Notification.Kind.ANNOUNCEMENT,
+                category=category,
+                title=f"Alpha {category}",
+                message=f"Private {category} message",
+            )
+            created_ids.append(item.pk)
+        beta_item = notification_services.notify(
+            user=self.competitor2,
+            kind=Notification.Kind.ANNOUNCEMENT,
+            category=Notification.Category.ACCOUNT,
+            title="Beta private message",
+            message="Do not leak this to alpha",
+        )
+
+        stream_path = "/api/v1/notifications/stream/"
+        with self.settings(NOTIFICATION_STREAM_DURATION_SECONDS=0.03, NOTIFICATION_STREAM_HEARTBEAT_SECONDS=10):
+            response = self.alpha_client.get(stream_path, HTTP_LAST_EVENT_ID="0")
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response["Content-Type"].startswith("text/event-stream"))
+            self.assertEqual(response["X-Accel-Buffering"], "no")
+            events = parse_sse(consume_streaming_response(response))
+        ready = [event for event in events if event["event"] == "connection.ready"]
+        created = [event for event in events if event["event"] == "notification.created"]
+        self.assertEqual(len(ready), 1)
+        self.assertEqual(len(created), len(categories))
+        self.assertEqual({event["data"]["notification"]["category"] for event in created}, set(categories))
+        self.assertEqual([event["id"] for event in created], sorted(created_ids))
+        self.assertNotIn("Beta private message", [event["data"]["notification"]["title"] for event in created])
+        self.assertNotIn(beta_item.pk, [event["id"] for event in created])
+        self.assertTrue(all(event["data"]["unread_count"] == len(categories) for event in created))
+
+        cursor = created_ids[2]
+        with self.settings(NOTIFICATION_STREAM_DURATION_SECONDS=0.03, NOTIFICATION_STREAM_HEARTBEAT_SECONDS=10):
+            response = self.alpha_client.get(stream_path, {"last_event_id": cursor})
+            events = parse_sse(consume_streaming_response(response))
+        replayed = [event for event in events if event["event"] == "notification.created"]
+        self.assertEqual([event["id"] for event in replayed], sorted(created_ids[3:]))
+        self.assertTrue(all(event["id"] > cursor for event in replayed))
+
+        # Without a cursor the stream starts at the latest notification and does not replay history.
+        with self.settings(NOTIFICATION_STREAM_DURATION_SECONDS=0.02, NOTIFICATION_STREAM_HEARTBEAT_SECONDS=10):
+            response = self.alpha_client.get(stream_path)
+            events = parse_sse(consume_streaming_response(response))
+        self.assertEqual([event for event in events if event["event"] == "notification.created"], [])
+
+    def test_transaction_safe_dispatch_read_events_announcement_delivery_and_rollback(self):
+        hub = notification_events.hub
+        hub.clear_for_tests()
+        subscription = hub.subscribe(self.competitor.pk)
+        self.assertIsNotNone(subscription)
+        try:
+            with self.captureOnCommitCallbacks(execute=True):
+                notification = notification_services.notify(
+                    user=self.competitor,
+                    kind=Notification.Kind.ACCOUNT,
+                    category=Notification.Category.ACCOUNT,
+                    title="Committed notice",
+                    message="Saved first, published after commit.",
+                )
+            event = subscription.queue.get(timeout=1)
+            self.assertEqual(event.event, "notification.created")
+            self.assertEqual(event.event_id, notification.pk)
+            self.assertEqual(event.data["notification"]["title"], "Committed notice")
+
+            with self.captureOnCommitCallbacks(execute=True):
+                notification_services.mark_notification_read(
+                    user=self.competitor, notification_id=notification.pk
+                )
+            read_event = subscription.queue.get(timeout=1)
+            self.assertEqual(read_event.event, "notification.read")
+            self.assertEqual(read_event.data["notification_id"], notification.pk)
+            self.assertEqual(read_event.data["unread_count"], 0)
+            self.assertIsNone(read_event.event_id)
+
+            with self.captureOnCommitCallbacks(execute=True):
+                notification_services.notify(
+                    user=self.competitor,
+                    kind=Notification.Kind.ACCOUNT,
+                    category=Notification.Category.ACCOUNT,
+                    title="Second notice",
+                    message="Second message",
+                )
+            subscription.queue.get(timeout=1)
+            with self.captureOnCommitCallbacks(execute=True):
+                notification_services.mark_all_read(user=self.competitor)
+            count_event = subscription.queue.get(timeout=1)
+            self.assertEqual(count_event.event, "notification.count_updated")
+            self.assertEqual(count_event.data["unread_count"], 0)
+
+            announcement = self._create_announcement(title="Broadcast event", target_type="ALL")
+            with self.captureOnCommitCallbacks(execute=True):
+                self._publish(announcement["id"])
+            announcement_event = subscription.queue.get(timeout=1)
+            self.assertEqual(announcement_event.event, "notification.created")
+            self.assertEqual(announcement_event.data["notification"]["title"], "Broadcast event")
+
+            # Drain events from the broadcast for alpha, then confirm a rollback publishes nothing.
+            while True:
+                try:
+                    subscription.queue.get_nowait()
+                except queue.Empty:
+                    break
+            with self.captureOnCommitCallbacks(execute=True):
+                try:
+                    with transaction.atomic():
+                        notification_services.notify(
+                            user=self.competitor,
+                            kind=Notification.Kind.ACCOUNT,
+                            category=Notification.Category.ACCOUNT,
+                            title="Rolled back notice",
+                            message="Must not be delivered",
+                        )
+                        raise RuntimeError("force rollback")
+                except RuntimeError:
+                    pass
+            self.assertFalse(Notification.objects.filter(title="Rolled back notice").exists())
+            self.assertTrue(subscription.queue.empty())
+        finally:
+            hub.unsubscribe(subscription)
+            hub.clear_for_tests()
+
+    def test_stream_heartbeat_connection_limits_and_slow_consumer_overflow(self):
+        hub = notification_events.hub
+        hub.clear_for_tests()
+        stream_path = "/api/v1/notifications/stream/"
+        try:
+            with self.settings(
+                NOTIFICATION_STREAM_DURATION_SECONDS=0.035,
+                NOTIFICATION_STREAM_HEARTBEAT_SECONDS=0.01,
+                NOTIFICATION_STREAM_SESSION_CHECK_SECONDS=10,
+            ):
+                response = self.alpha_client.get(stream_path)
+                self.assertEqual(response.status_code, 200)
+                body = consume_streaming_response(response)
+            self.assertIn(b": ping", body)
+            self.assertIn(b"event: connection.ready", body)
+
+            with self.settings(NOTIFICATION_STREAM_MAX_CONNECTIONS_PER_USER=1):
+                held = hub.subscribe(self.competitor.pk)
+                self.assertIsNotNone(held)
+                try:
+                    limited = self.alpha_client.get(stream_path)
+                    self.assertEqual(limited.status_code, 429)
+                finally:
+                    hub.unsubscribe(held)
+
+            with self.settings(NOTIFICATION_STREAM_QUEUE_SIZE=1):
+                slow = hub.subscribe(self.competitor.pk)
+                self.assertIsNotNone(slow)
+                try:
+                    hub.publish_event(self.competitor.pk, "notification.created", {"n": 1}, event_id=1)
+                    hub.publish_event(self.competitor.pk, "notification.created", {"n": 2}, event_id=2)
+                    self.assertTrue(slow.overflowed)
+                finally:
+                    hub.unsubscribe(slow)
+        finally:
+            hub.clear_for_tests()
 
 
 class LiveChallengeAnnouncementTests(Phase2TestMixin, APITestCase):
@@ -606,13 +866,33 @@ class LiveChallengeAnnouncementTests(Phase2TestMixin, APITestCase):
 
         # The SSE endpoint starts from the latest id, so old rows are not replayed.
         observer_client = self.participant_client(self.observer)
-        with self.settings(NOTIFICATION_STREAM_DURATION_SECONDS=0.2, NOTIFICATION_STREAM_POLL_SECONDS=0.05):
+        with self.settings(
+            NOTIFICATION_STREAM_DURATION_SECONDS=0.03,
+            NOTIFICATION_STREAM_HEARTBEAT_SECONDS=10,
+            NOTIFICATION_STREAM_SESSION_CHECK_SECONDS=10,
+        ):
             response = observer_client.get("/api/v1/notifications/stream/")
             self.assertEqual(response.status_code, 200)
             self.assertTrue(response["Content-Type"].startswith("text/event-stream"))
-            body = b"".join(response.streaming_content)
-        self.assertEqual(body, b"")
+            body = consume_streaming_response(response)
+        events = parse_sse(body)
+        self.assertIn("connection.ready", [event["event"] for event in events])
+        self.assertNotIn("notification.created", [event["event"] for event in events])
         self.assertEqual(APIClient().get("/api/v1/notifications/stream/").status_code, 401)
+
+        # A reconnect cursor replays the live challenge notification after the baseline.
+        with self.settings(
+            NOTIFICATION_STREAM_DURATION_SECONDS=0.03,
+            NOTIFICATION_STREAM_HEARTBEAT_SECONDS=10,
+            NOTIFICATION_STREAM_SESSION_CHECK_SECONDS=10,
+        ):
+            response = observer_client.get(
+                "/api/v1/notifications/stream/", HTTP_LAST_EVENT_ID=str(baseline)
+            )
+            events = parse_sse(consume_streaming_response(response))
+        created = [event for event in events if event["event"] == "notification.created"]
+        self.assertEqual(len(created), 1)
+        self.assertEqual(created[0]["data"]["notification"]["data"]["event_type"], "SOLVE")
 
     def test_unpublished_challenge_is_never_announced(self):
         draft = Challenge.objects.create(

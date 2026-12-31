@@ -15,7 +15,7 @@ Detailed design of the standalone React + TypeScript single-page application. It
 | Server state | A single data-fetching hook layer over the API client; no global store until a measured need exists | Proposed |
 | Forms | Feature-owned form components with field-level validation that mirrors the API contract; server errors are authoritative | Proposed |
 | Styling | Not prescribed. Functional requirements only; choose a consistent approach in the implementation phase. | Open |
-| Live updates | Polling through one refresh hook (D-08 accepted): ~5 s competitor, ~10 s guest, ~30 s hidden tab, backoff, cache; SSE later only on measured need | D-08 |
+| Live updates | One authenticated SSE subscription per session for notifications/live activity; HTTP for history/actions/recovery; D-08 updated 2026-12-31 (original polling design preserved in ADR-007) | D-08 updated |
 | Auth transport | Django server-side session cookie (`HttpOnly`, `Secure`, `SameSite=Lax`) with CSRF token on state changes (D-02 accepted); no JWT or token in JavaScript storage | D-02 |
 
 No visual mockups or design system are created here. This document defines behaviour, structure and data contracts.
@@ -214,7 +214,7 @@ sequenceDiagram
 - Standings table: rank, display name, university, score, solved count, first-blood indicator where relevant; responsive (cards on narrow screens). Ranking follows D-04 (points, solves, earlier time final total reached).
 - Public ranks are consecutive over publicly listed competitors only, with no gaps or placeholders for opted-out competitors (D-13). Never render email, registration number, documents or other identifiers.
 - Challenge matrix endpoint provides per-challenge solve markers with pagination.
-- Activity feed shows recent solves and first blood; polled through `usePolling` (intervals per D-08).
+- Activity feed shows recent solves and first blood; live challenge notifications arrive through the authenticated SSE stream (D-08 updated), with history available from HTTP.
 - Account settings include the public leaderboard opt-out toggle (D-13) with a clear explanation: the competitor leaves the public leaderboard and live feed but keeps points and standing.
 - Event-state `FROZEN` and published results are labelled clearly ("Scoreboard frozen at …", "Final results"). Scoreboard freeze (D-14) is separate: when enabled, live standings and live solve feed show a clear "scoreboard frozen" state for competitors and guests until results are published.
 
@@ -283,17 +283,14 @@ A list view must never render a blank page on error.
 
 ## 10. Live-update integration
 
-The transport is D-08. The frontend depends on one abstraction:
+The transport is D-08, updated 2026-12-31. Notification state is owned by one `NotificationProvider` mounted above the app:
 
-```text
-useLiveData({ key, fetch, intervalMs, enabled })
-  → returns { data, lastUpdatedAt, isRefreshing, error }
-```
-
-- Polling is the only implementation in the first release (D-08 accepted): about 5 seconds for competitors, about 10 seconds for guests, about 30 seconds for hidden or inactive tabs (`document.visibilityState`); back off when requests fail; cache appropriate responses; avoid polling when the page is inactive.
-- Keep the hook interface independent of polling so Server-Sent Events can be added later if measured need exists; WebSockets are not required. Only the hook implementation changes.
-- Live data is display-only. A page reload always reproduces the same state from the server.
-- On a scoring event (for example the competitor's own solve), the affected queries are refetched immediately rather than waiting for the next poll.
+- It loads notification history and preferences once at authentication, then opens one authenticated `EventSource` for `/api/v1/notifications/stream/`.
+- Route changes do not reconnect; logout closes the stream; switching account closes and recreates it.
+- Server events update the shared list, unread badge, popups and sounds. Events are deduplicated by notification id.
+- On error it closes the native loop and reconnects with exponential backoff and jitter, passing the highest seen notification id so the server replays missed rows. Hidden tabs pause fallback checks; becoming visible reconnects if needed.
+- If SSE is unavailable, controlled `/notifications/count/` checks with backoff trigger a history fetch only when the count differs. The provider never polls full history every 5 seconds.
+- HTTP remains responsible for history pages, mark-read, mark-all-read and preference updates. Live data is display-only; a reload reproduces authoritative server state. See [Notifications and SSE](../modules/NOTIFICATIONS_AND_SSE.md).
 
 ---
 

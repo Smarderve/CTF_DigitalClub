@@ -260,7 +260,7 @@ DRF throttling is a first layer. The cache-backed throttle is not atomic, so con
 | Topic | Reference |
 |---|---|
 | Session cookie authentication and CSRF | Resolved — D-02 accepted |
-| Update transport for leaderboard and activity | Resolved — D-08 accepted: polling only (~5 s competitor, ~10 s guest, ~30 s hidden tab, backoff, cache); endpoints stay independent so SSE can be added later if measured need exists |
+| Update transport for notifications and activity | Resolved — D-08 updated 2026-12-31: authenticated SSE `/api/v1/notifications/stream/` with per-user delivery, after-commit dispatch and Last-Event-ID replay; HTTP remains for history, read actions, preferences and controlled recovery; leaderboard endpoints remain transport-independent |
 | Public visibility of competitor names and university on the leaderboard | Resolved — D-13 accepted: display name and university, genuine opt-out, consecutive public ranks |
 | Scoreboard freeze effect on public endpoints | Resolved — D-14 accepted: default OFF; hides live leaderboard and live solve feed from competitors and guests; submissions continue |
 | Whether an idempotency key is required for submissions | Implementation detail, confirm before coding |

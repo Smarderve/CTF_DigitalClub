@@ -43,7 +43,7 @@ Planned for a future phase. Static challenges are the only delivery model for th
 | Spectator experience | A real guest dashboard with public metadata, never partial competitor data |
 | Administration | Competition configuration, quotas, registrations, challenges, scoring, monitoring, announcements, audit logs |
 | Tickets and check-in | Unique QR event tickets, backend validation, single-use venue check-in |
-| Live updates | Competition activity feed, leaderboard refresh and announcements by API polling (first release) |
+| Notifications and live updates | Authenticated Server-Sent Events for private notifications and live challenge activity; HTTP for history, read state and recovery |
 
 ## User categories
 
@@ -121,7 +121,7 @@ Start with [docs/README.md](docs/README.md). The short version:
 - **D-05** Reduced registration fields (no college, department, year, programme or phone by default).
 - **D-06** Free hints with configurable per-challenge access limits; no point deduction; guests refused.
 - **D-07** 72-hour review window with automatic expiry and release rules; 48-hour audited extension.
-- **D-08** API polling for the first release.
+- **D-08** Originally API polling for the first release; updated 2026-12-31 to authenticated SSE for notifications with HTTP history/actions and ASGI deployment. See [ADR-007](docs/decisions/ADR-007-REALTIME-UPDATES.md).
 - **D-09** Static challenges only for the first event; live targets deferred.
 - **D-10** Permission codes with eight role bundles; two-person approval for sensitive score adjustments.
 - **D-11** Revoke-first ticket reissue; checked-in ticket correction needs Super Administrator authorization, reason, second approver and full audit.
@@ -217,22 +217,26 @@ npm run dev
 
 Open `http://127.0.0.1:5173`. Vite proxies `/api` to the backend at `127.0.0.1:8000`, so the browser uses same-site cookies and CSRF protection.
 
-### 6. Scheduled reservation expiry
+### 6. Scheduled reservation expiry and notifications
 
-Reservations expire automatically 72 hours after submission, including when the applicant does not open the site. Run the expiry command every few minutes with cron, systemd, or Windows Task Scheduler:
+Reservations expire automatically 72 hours after submission, including when the applicant does not open the site. Scheduled challenge locks, competition reminders/end notices, scheduled announcements and reservation expiry run from management commands, never from notification GET requests. Run the commands with cron, systemd or Windows Task Scheduler:
 
 ```bash
 cd backend
 python manage.py process_registration_expiry
+python manage.py process_scheduled_notifications
 ```
 
-For example, a cron entry:
+For example, cron entries:
 
 ```cron
 */5 * * * * cd /path/to/CTF_DigitalClub/backend && /path/to/CTF_DigitalClub/.venv/bin/python manage.py process_registration_expiry
+* * * * * cd /path/to/CTF_DigitalClub/backend && /path/to/CTF_DigitalClub/.venv/bin/python manage.py process_scheduled_notifications
 ```
 
-On Windows, create a Task Scheduler task that runs `.venv\Scripts\python.exe` with arguments `manage.py process_registration_expiry` and start folder `backend`. The command uses the configured database directly. It does not need Redis or Celery. It expires stale reservations, releases capacity atomically, records audit entries and sends in-app expiry notifications. It also sends one warning notification for reservations that expire within six hours.
+These commands use the configured database directly and do not need Redis or Celery. The expiry command releases stale reservations atomically, records audit entries and sends in-app expiry notifications/warnings. The notification command is idempotent and handles due announcements, challenge locks and competition reminders/end notices.
+
+Notification delivery uses one authenticated SSE stream per application session. Run the local backend with `uvicorn config.asgi:application --host 127.0.0.1 --port 8000` when testing streaming; the default `runserver` remains usable for ordinary local API work. See [docs/modules/NOTIFICATIONS_AND_SSE.md](docs/modules/NOTIFICATIONS_AND_SSE.md).
 
 ### 7. Run the tests
 
@@ -262,7 +266,10 @@ All endpoints are under `/api/v1/`:
 | POST | `registrations/` | Apply to an event; reserves a place atomically |
 | GET | `me/registrations/`, `registrations/<id>/` | Own applications and application detail |
 | POST | `registrations/<id>/cancel/` | Cancel an eligible application |
-| GET | `notifications/` | In-app notifications and unread count |
+| GET | `notifications/` | Notification history and unread count |
+| GET | `notifications/count/` | Dedicated unread count (used by controlled fallback) |
+| GET | `notifications/stream/` | Authenticated SSE stream for notifications and live challenge activity |
+| GET/PATCH | `notifications/settings/` | Read/update sound, popup and optional-category preferences |
 | POST | `notifications/<id>/read/`, `notifications/read-all/` | Mark notifications as read |
 | GET/POST | `admin/events/` | List events / create an event with `event.configure` |
 | GET/PATCH | `admin/events/<id>/` | Event detail / edit event with `event.configure` |

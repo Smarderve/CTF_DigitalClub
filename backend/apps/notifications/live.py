@@ -139,6 +139,11 @@ def latest_notification_id(user_id: int) -> int:
     return int(value or 0)
 
 
+# Compatibility helper for code that used the old live module directly.
+def latest_id(user_id: int) -> int:
+    return latest_notification_id(user_id)
+
+
 def live_notifications_after(user_id: int, after_id: int, *, limit: int = 100) -> tuple[list[Notification], int]:
     """Return new live activity notifications for one user after ``after_id``."""
     rows = list(

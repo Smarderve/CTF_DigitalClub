@@ -140,13 +140,13 @@ In the first release: hints do not deduct points; eligible competitors may acces
 
 **Consequences:** the scheduled expiry job, state transitions, constraints, notifications and tests are part of the registration module.
 
-### D-08 — Real-time updates — ACCEPTED
+### D-08 — Real-time updates — ACCEPTED (updated 2026-12-31)
 
-**Approved:** polling for the first release.
+**Original approved option (2026-12-15):** polling for the first release with about 5 s competitor, 10 s guest and 30 s hidden-tab defaults, backoff, caches and no new messaging infrastructure.
 
-Initial defaults: competitor updates about every 5 seconds; guest updates about every 10 seconds; hidden or inactive tabs about every 30 seconds; backoff when requests fail; cache appropriate responses; avoid unnecessary polling when the page is inactive. The API contract stays independent of polling so Server-Sent Events can be considered later if measured load justifies it. These defaults are adjustable after load testing.
+**Updated implementation (2026-12-31):** the notification provider no longer polls `GET /notifications/` every 5 seconds, and notification GET views no longer run scheduled processing. One authenticated SSE subscription per application session delivers all private notification categories and live challenge activity; HTTP still provides history, unread count, read actions, preferences and recovery. Reconnect uses `Last-Event-ID` replay with exponential backoff; if SSE is unavailable, controlled count-based HTTP fallback triggers history refresh only when the count changes. Scheduled notifications run through `process_scheduled_notifications`. Render runs Uvicorn on `config.asgi:application` with one worker. Redis is not added now because there is only one worker and no Redis service; multi-worker deployment requires a shared broker first. See [ADR-007](../decisions/ADR-007-REALTIME-UPDATES.md) and [Notifications and SSE](../modules/NOTIFICATIONS_AND_SSE.md).
 
-**Rationale:** no new messaging infrastructure, simple operations, same auth path; correctness does not depend on push.
+**Historical rationale:** polling originally avoided new messaging infrastructure and kept operations simple; the update removes repeated full-history requests and HTTP-triggered side effects while retaining the database as the authoritative record.
 
 ### D-09 — Live challenge isolation — ACCEPTED
 
@@ -241,7 +241,7 @@ These are deliberately **not** decisions required now. They are recorded so nobo
 
 - **Paid or point-deducted hints:** data model may support it; not enabled in the first release (D-06).
 - **Live challenges:** static only for the first event; live targets need a separate design, threat model and security review (D-09).
-- **WebSockets / SSE:** polling for the first release; SSE may be considered if measured load justifies it (D-08). WebSockets are not required.
+- **WebSockets / SSE:** authenticated SSE delivers private notifications and live challenge activity (D-08 updated 2026-12-31); HTTP remains for notification history/read actions/recovery and leaderboard pages retain documented HTTP polling. WebSockets are not required.
 - **Public archive / write-ups:** only as sanitized exports excluding flags, secrets, credentials, infrastructure details and other confidential information (D-12).
 - **Team competitions, multiple simultaneous live events, automated judging of non-flag tasks:** outside the current requirements.
 - **MFA for competitor accounts:** administrators only; competitor MFA is optional later.

@@ -169,12 +169,12 @@ Additional states for competition UI: "not started", "closed", "scoreboard froze
 
 ## 8. Live updates
 
-The transport is polling only in the first release (D-08 accepted). Design the UI so the transport can change:
+D-08 was updated on 2026-12-31. Notification delivery now uses one authenticated SSE subscription per session inside `NotificationProvider`; HTTP remains for history, read state, preferences and controlled fallback. Design the UI so the transport stays isolated:
 
-- Leaderboard and solve feed read from a data hook with a single refresh entry point.
-- Polling defaults: competitor updates about every 5 seconds, guest updates about every 10 seconds, hidden or inactive tabs about every 30 seconds, with backoff when requests fail and caching of appropriate responses.
-- Keep components independent of polling so Server-Sent Events can be added later if measured need exists; WebSockets are not required.
-- Live data is advisory for display. A page reload must always produce the same result from the server.
+- The notification provider owns SSE connection lifecycle, deduplication, reconnect backoff and count-based fallback; components share its state.
+- Do not poll `/api/v1/notifications/` repeatedly to detect new notifications; reconnect uses the last notification id and replays missed rows.
+- WebSockets are not required; SSE matches one-way notification delivery.
+- Live data is advisory for display. A page reload always produces the same authoritative result from the server. See [Notifications and SSE](../modules/NOTIFICATIONS_AND_SSE.md).
 
 ## 9. Responsiveness and accessibility
 

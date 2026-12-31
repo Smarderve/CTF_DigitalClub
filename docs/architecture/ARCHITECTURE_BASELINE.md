@@ -30,7 +30,7 @@ The main technical entry point for the project. It summarises the approved archi
 | Ranking | Points → solves → earlier time final total reached (D-04) | Accepted (D-04) |
 | Hints | Free hints with configurable per-challenge access limits; no point deduction (D-06) | Accepted (D-06) |
 | Registration | Reduced fields (D-05); 72-hour review window with automatic expiry (D-07) | Accepted (D-05, D-07) |
-| Real-time | API polling only for the first release (D-08) | Accepted (D-08) |
+| Real-time | Authenticated SSE for notifications and live challenge activity; HTTP history/actions/recovery (D-08 updated 2026-12-31) | Accepted (D-08) |
 | Live challenges | Static only for the first event; live targets deferred with isolation boundary (D-09) | Accepted (D-09) |
 | Admin roles | 20 permission codes with eight role bundles; two-person approval for sensitive score adjustments (D-10) | Accepted (D-10) |
 | Tickets | Revoke-first reissue; checked-in ticket correction needs Super Administrator authorization + second approver (D-11) | Accepted (D-11) |
@@ -68,7 +68,7 @@ Trust boundaries: browser ↔ API (all checks repeated server-side), API ↔ dat
 - **API client:** one typed client for `/api/v1/`, shared error handling for the error envelope, `credentials: 'include'` with the session cookie and the CSRF header on unsafe methods (D-02).
 - **State:** server state is fetched and cached per resource; auth/session state comes from the session endpoint; no credentials or tokens in `localStorage` (D-02).
 - **Feature modules:** registration and status, challenges and submission, hints/attachments, leaderboard, ticket (own QR), account preferences (display name, public-listing opt-out), admin queues and configuration, check-in scanner.
-- **Live updates:** polling with the D-08 defaults (competitor ~5 s, guest ~10 s, hidden tab ~30 s), backoff on failure, transport isolated behind a hook so SSE can replace it later.
+- **Live updates:** one authenticated SSE subscription per session for notifications and live challenge activity, after-commit dispatch, reconnect with Last-Event-ID and controlled HTTP count fallback; HTTP remains for history/read/preferences.
 - **Errors and empty states:** capacity full offers guest registration; `ALREADY_SOLVED`, `ALREADY_CHECKED_IN`, `EMAIL_ACCOUNT_EXISTS`, deadline and permission errors each have a defined UI path.
 - **Deferred:** advanced UI polish, offline/installable app, public write-up archive (only sanitized exports may be released, D-12).
 
@@ -290,7 +290,7 @@ Detail: [TICKETS_AND_CHECK_IN.md](../modules/TICKETS_AND_CHECK_IN.md), [TICKET_A
 | Email verification / notifications | API → email provider | Verification and notification tokens; after-commit queue; resend with rate limit; manual admin force-activate fallback. Failure must not block admission. | Design ready; provider choice before registration opens |
 | Private file storage | API ↔ storage | Attachments and documents via authenticated API only; no public URLs; generated keys; content-type validation; retention D-12/D-15. | Ready with conditions |
 | QR scanner / browser camera | Operator browser → API | The scanner decodes the reference and calls the check-in endpoint; server validation is authoritative; manual reference entry fallback. | Ready with conditions |
-| Real-time updates | API → browser | Polling only (D-08). API contract transport-independent; SSE may be considered later if measured need. | Accepted (D-08) |
+| Real-time updates | API → browser | Authenticated SSE for private notifications/live activity; HTTP for history/actions/recovery; ASGI single-worker deployment and external scheduler command. | Accepted (D-08 updated) |
 | Live challenge targets | API → external isolated targets | Not deployed in the first release (D-09). Future boundary: separate hosts, no shared credentials or network, validated link-out. | Deferred (D-09) |
 | Backups / PITR | Operations | Encrypted backups, pre/post-event exports, restore test before the first event, restore re-verification at the desk, document backup-retention cycle. | Required before the event |
 | Frontend ↔ backend contract | SPA ↔ API | Single typed contract from `docs/api/`; contract check added in the implementation phase. | Ready with conditions |
@@ -310,7 +310,7 @@ Detail: [INTEGRATION_ARCHITECTURE.md](INTEGRATION_ARCHITECTURE.md).
 - **D-05** Reduced registration fields; no college/faculty, department, year, programme or phone by default.
 - **D-06** Free hints with configurable per-challenge access limits; no point deduction; guests refused.
 - **D-07** 72-hour review window with automatic expiry; release rules; 48-hour audited extension.
-- **D-08** API polling for the first release with the specified defaults and backoff.
+- **D-08** Originally API polling; updated 2026-12-31 to authenticated SSE plus HTTP history/actions/recovery and ASGI deployment.
 - **D-09** Static challenges only for the first event; live target isolation deferred.
 - **D-10** Permission codes with eight role bundles; two-person approval for sensitive score adjustments; `audit.read` restricted.
 - **D-11** Revoke-first ticket replacement; checked-in ticket correction needs Super Administrator authorization, reason, second approver and full audit.
@@ -337,7 +337,7 @@ Detail: [INTEGRATION_ARCHITECTURE.md](INTEGRATION_ARCHITECTURE.md).
 ### Deferred (not in the first release)
 
 - Live challenge infrastructure and network design (D-09).
-- WebSockets or SSE infrastructure (D-08; SSE may be considered later only on measured need).
+- WebSockets (SSE is now implemented for notifications; Redis multi-worker fan-out remains deferred until needed).
 - Paid or point-deducted hints (D-06; data model extensible, not enabled).
 - Optional Redis and Celery; add only for a measured need.
 - Hosting, deployment pipeline and production operations (a later phase; backup/restore rules must be satisfied before the event).

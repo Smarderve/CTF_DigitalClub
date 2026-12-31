@@ -3,76 +3,99 @@
 | Field | Value |
 |---|---|
 | ADR number | 007 |
-| Title | Real-time updates for leaderboard, solve activity and announcements |
-| Status | **Accepted** — approved by the project owner as decision **D-08** on 2026-12-15 |
-| Date | 2026-12-15 |
-| Decision owner | Project owner |
-| Related | [Leaderboard flow](../workflows/LEADERBOARD_FLOW.md), [Frontend design](../architecture/FRONTEND_DESIGN.md) §10, [Decision register](../planning/DECISION_REGISTER.md) D-08 |
+| Title | Real-time updates for notifications, leaderboard, solve activity and announcements |
+| Status | **Accepted — updated 2026-12-31** (original polling-only decision preserved below; notification delivery now uses authenticated SSE) |
+| Original date | 2026-12-15 |
+| Updated | 2026-12-31 |
+| Decision owner | Project owner (original D-08); implementation amendment documented for review |
+| Related | [Notifications and SSE guide](../modules/NOTIFICATIONS_AND_SSE.md), [Leaderboard flow](../workflows/LEADERBOARD_FLOW.md), [Frontend design](../architecture/FRONTEND_DESIGN.md) §10, [Decision register](../planning/DECISION_REGISTER.md) D-08 |
 
 ---
 
-## Context
+## 1. Original context and decision (2026-12-15)
 
-Competitors and guests follow the competition live: leaderboard standings, solve activity, first-blood highlights and announcements. The platform runs a single event at a time for a small-to-moderate audience; the team is small; the backend is a Django monolith (WSGI or ASGI to be chosen at implementation). Correctness of data matters more than millisecond latency: a page reload must always show the same result from the server.
+Competitors and guests follow the competition live: leaderboard standings, solve activity, first-blood highlights and announcements. The platform runs a single event at a time for a small-to-moderate audience; the team is small; the backend is a Django monolith. Correctness of data matters more than millisecond latency.
 
-## Options considered
+The original options considered were:
 
-| Option | How it works | Advantages | Disadvantages |
-|---|---|---|---|
-| **A. Polling** | Client requests the existing JSON endpoint every N seconds through one hook | Simple; stateless; works with any proxy and server; easy to cache; no new server infrastructure; same authentication and authorisation path as the rest of the API | Update delay up to N seconds; repeated requests; load grows with viewers |
-| **B. Server-Sent Events (SSE)** | One long-lived HTTP response per client; server pushes events | Near-instant updates; one-way only fits the display feed; works over HTTP | Holds a worker/async task per client; needs ASGI or careful worker sizing; proxy buffering/timeouts; reconnect handling; separate authorisation path for the stream |
-| **C. WebSockets** | Bidirectional connection | Lowest latency; extensible | Needs ASGI + WebSocket server; separate auth and permission handling; reconnect/scale complexity; overkill for one-way display data |
-| **D. Hybrid: polling now, SSE later if measured need** | Start with A; the client's `useLiveData` hook hides the transport so B can replace it without component changes | Low initial cost; data-driven decision; no component rework | Requires the transport abstraction; SSE work deferred |
+| Option | Trade-off |
+|---|---|
+| **A. Polling** | Simple, stateless, works through any proxy, same auth path, but repeated requests and update lag. |
+| **B. Server-Sent Events (SSE)** | Near-instant one-way push over HTTP, but needs ASGI/proxy handling, reconnect and stream authorization. |
+| **C. WebSockets** | Bidirectional, lowest latency, but unnecessary protocol, auth and scaling complexity for one-way data. |
+| **D. Hybrid: polling now, SSE later if measured need** | Low initial cost, transport isolation, defer SSE until justified. |
 
-## Decision
+**Original decision (D-08, accepted 2026-12-15): Option A/D first phase — API polling for the first release.** Defaults were about 5 seconds for competitor updates, 10 seconds for guest updates, 30 seconds for hidden tabs, with backoff, short optional caches and transport-independent API contracts. WebSockets were not required. The original rationale: operational simplicity, correctness through normal authorized reads, cheap later optimization path and proxy resilience.
 
-**Option A — API polling for the first release is ACCEPTED**, with the transport isolated behind one frontend hook and a transport-independent API response shape. Do not introduce WebSockets or require a real-time messaging infrastructure for the first event.
+The original consequences were documented as: updates lag by up to one interval, repeated requests continue when nothing changed, and spectator traffic needs monitoring. SSE was explicitly left as a future consideration only if measured load justified it.
 
-Initial implementation defaults:
+## 2. Why the decision was updated
 
-- Competitor updates: approximately every **5 seconds**.
-- Guest updates: approximately every **10 seconds**.
-- Hidden or inactive browser tabs: approximately every **30 seconds** (and pause polling when the page is inactive).
-- On failure, apply backoff before retrying.
-- Cache appropriate responses; a short server-side cache (a few seconds) of the standings payload may be used if measured load requires it.
-- On the competitor's own solve, refetch immediately instead of waiting for the next poll.
-- Poll `GET /api/v1/leaderboard`, `/leaderboard/activity` and `/announcements` through one refresh hook.
-- No authorisation decision is cached; every poll goes through the normal API permissions and role filtering.
+The implemented notification provider used `POLL_INTERVAL_MS = 5000` and requested `GET /api/v1/notifications/?limit=200` every 5 seconds while the tab was visible. That repeated full-history read even when no new notification existed. `NotificationsPage` also fetched the same history on every mount/navigation. Both notification GET views additionally ran `process_scheduled_notifications()`, so read traffic performed scheduled writes and announcement delivery. These were real measured/observed behaviors in the code and local tests, not a theoretical concern.
 
-These are initial implementation defaults, not immutable performance guarantees. Load testing may justify adjustments. Keep the API contracts independent of the polling implementation so Server-Sent Events can be considered later if measured requirements justify it.
+## 3. Updated decision (2026-12-31)
 
-## Rationale
+**Use authenticated Server-Sent Events for private notification delivery, keep HTTP for history/actions/recovery, and run scheduled processing outside GET requests.**
 
-1. **Fit for one-way display data.** The feed is server-to-client only; WebSockets' bidirectional ability is unused.
-2. **Operational simplicity.** Polling needs no long-lived connections, no ASGI requirement, no channel layer, no additional infrastructure.
-3. **Correctness unchanged.** Polling reads the same authorised, server-computed data.
-4. **Cheap optimisation path.** A short server cache reduces load; SSE is a later drop-in inside the hook if measured polling load is too high.
-5. **Proxy and network reality.** Venue networks and proxies may buffer or drop long-lived connections; short polls recover automatically.
+- The existing `/api/v1/notifications/stream/` endpoint is upgraded to deliver all private notification categories using stable event IDs and `Last-Event-ID` replay.
+- The frontend keeps one `EventSource` subscription per authenticated application session in the existing `NotificationProvider`; no component opens a second stream.
+- Periodic `/api/v1/notifications/` polling is removed. When SSE is unavailable, controlled `/notifications/count/` fallback checks run with exponential backoff and pause while hidden; full history is fetched only when the count changes.
+- Scheduled notifications are processed by `python manage.py process_scheduled_notifications` from an external scheduler, never by notification GET views.
+- Render starts `config.asgi:application` with Uvicorn and one worker. The single-worker deployment uses a per-user in-process event hub with transaction-safe after-commit dispatch.
+- Redis is not introduced. The current Render architecture has one web service/worker and no Redis service; adding a paid or unapproved dependency is not justified. A shared broker remains a prerequisite before running multiple workers/instances.
 
-## Consequences
+## 4. Why SSE over WebSockets
 
-- Positive: no new infrastructure; predictable behaviour; easy testing; same auth path; works behind ordinary proxies.
-- Negative: updates lag by up to one interval; repeated requests when nothing changed; spectator traffic must be monitored (coarse rate limits at the proxy, optional cache).
-- Neutral: `useLiveData` keeps the door open for SSE; live data is always advisory for display and reconciled on reload.
+SSE is one-way server-to-client, which matches notifications. It uses ordinary HTTP, existing session cookies and CSRF/authorization boundaries, standard reconnect semantics and optional `Last-Event-ID`. WebSockets would add bidirectional protocol handling, a separate auth path and Django Channels/WebSocket infrastructure without a product requirement. The existing SSE endpoint was upgraded instead of creating a parallel transport.
 
-## Security implications
+## 5. HTTP role in the final architecture
 
-- Every poll applies the same authentication, permission and field filtering as a normal request; guests cannot receive private fields through the live path.
-- If SSE is later added: the stream must authenticate the same way and apply the same role filtering; a push message must carry no data the role could not fetch directly; the stream must not bypass rate limits or leak existence of hidden challenges.
-- A short cache never caches an authorisation decision or a secret value.
-- No client-supplied values are accepted in polling parameters.
+HTTP remains responsible for initial history, unread count, detail, mark-one/mark-all read, preference read/update and recovery/fallback reconciliation. SSE delivers new/updated events and explicit read/count synchronization; it never replaces database persistence or read-state endpoints.
 
-## Alternatives rejected
+## 6. Notification delivery lifecycle
 
-- **SSE first:** extra server model and proxy configuration for a latency gain the requirements do not demand.
-- **WebSockets:** overengineered for one-way display data; not required for the first release.
-- **Client-side optimistic leaderboard updates:** forbidden; the server owns scores and ranks.
+1. Create the notification row inside the business transaction (shared announcement content plus recipient rows, or a personal notification).
+2. Register publication with `transaction.on_commit()`.
+3. After a successful commit, dispatch to the recipient's active subscriptions only; rollback publishes nothing.
+4. Deliver `notification.created` through authorized per-user subscriptions.
+5. Keep the database authoritative: reconnect replay or HTTP reconciliation recovers events missed while disconnected.
 
----
+Slow subscriptions have bounded queues; overflow closes the stream with `connection.error` so the client reconnects and replays from the database.
 
-## Related documents
+## 7. Auth, security and connection lifecycle
 
+- Django server-side session authentication and `SessionAccount` permission protect the stream; anonymous requests get `401`.
+- The server resolves the user from the session and never trusts a client-supplied user id. Each query filters by that user id, preserving event/university/individual targeting and role boundaries.
+- Origin validation accepts same-origin and configured trusted frontend origins only.
+- Open streams revalidate session existence, expiry/idle timestamps and account active/suspended state; revoked sessions and suspended accounts are terminated.
+- Queue/connection limits, heartbeats, max stream duration, graceful shutdown and client reconnection handle abandoned/slow clients.
+- Production requires HTTPS. No session token or secret is placed in query parameters.
+
+## 8. Reconnection and recovery
+
+The client deduplicates by notification id and reconnects with exponential backoff and jitter (1 second base, 30 seconds cap). It sends the highest seen notification id as `last_event_id`; the server replays newer rows for that user only. `notification.created` carries the only SSE id, and non-created events omit `id:` so read/count events cannot move the cursor backwards. When SSE is unavailable, controlled HTTP count checks (30→120 seconds with jitter, paused hidden) trigger full history recovery only when the count differs.
+
+## 9. ASGI deployment and Redis decision
+
+Render starts `uvicorn config.asgi:application --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips "*" --timeout-keep-alive 75 --timeout-graceful-shutdown 20`. All existing routes, middleware, session auth, CSRF, admin MFA and static/media behavior remain in Django. One worker is required because event distribution is process-local; multi-worker/multi-instance delivery would need a shared Redis pub/sub or equivalent broker. Redis is documented as a future scaling dependency only, not added now.
+
+## 10. Operational limitations
+
+- Single Uvicorn worker only for reliable in-process fan-out.
+- Replay returns at most 200 missed notifications per reconnect after the cursor, oldest first; additional missed rows are recovered on the next reconnect. Full history remains on HTTP.
+- Stream duration defaults to 300 seconds before intentional reconnect; proxy timeout/buffering must be compatible.
+- Render Free sleeps after inactivity; SSE cannot deliver while asleep, and reconnecting clients recover persisted notifications.
+- Live production SSE through Render/Vercel has not been verified by this change; local tests and configuration only.
+- An external scheduler is required for `process_scheduled_notifications`; no paid scheduler was added.
+
+## 11. Environment and operation
+
+Optional stream settings: `NOTIFICATION_STREAM_DURATION_SECONDS` (300), `NOTIFICATION_STREAM_HEARTBEAT_SECONDS` (15), `NOTIFICATION_STREAM_SESSION_CHECK_SECONDS` (15), `NOTIFICATION_STREAM_MAX_CONNECTIONS_PER_USER` (4), `NOTIFICATION_STREAM_MAX_CONNECTIONS` (500), `NOTIFICATION_STREAM_QUEUE_SIZE` (128). See [Notifications and SSE](../modules/NOTIFICATIONS_AND_SSE.md) and [Render deployment](../DEPLOYMENT_RENDER.md).
+
+## 12. Related documents
+
+- [Notifications and SSE guide](../modules/NOTIFICATIONS_AND_SSE.md)
 - [Leaderboard flow](../workflows/LEADERBOARD_FLOW.md)
-- [Leaderboard module](../modules/LEADERBOARD.md)
 - [Frontend design](../architecture/FRONTEND_DESIGN.md) §10
 - [Decision register](../planning/DECISION_REGISTER.md) D-08
+- [Render deployment](../DEPLOYMENT_RENDER.md)

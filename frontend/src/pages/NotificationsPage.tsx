@@ -35,7 +35,7 @@ export default function NotificationsPage() {
   const { session } = useAuth();
   const isGuest = session?.user.account_category === "GUEST";
   const tourTarget = isGuest ? "guest-notification-center" : "competitor-notification-center";
-  const { items, unreadCount, loading, error, refresh, markRead, markAllRead } = useNotifications();
+  const { items, unreadCount, loading, error, markRead, markAllRead } = useNotifications();
   const [params, setParams] = useSearchParams();
   const openParam = params.get("open");
   const [filter, setFilter] = useState<FilterName>("all");
@@ -57,11 +57,6 @@ export default function NotificationsPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openParam, items.length]);
-
-  useEffect(() => {
-    void refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const filtered = useMemo(() => {
     return items.filter((item) => {

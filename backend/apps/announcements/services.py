@@ -468,12 +468,16 @@ def visible_announcements(event, user=None):
 def publish_due_announcements(now=None) -> int:
     """Publish admin announcements whose scheduled time has arrived."""
     now = now or timezone.now()
-    due = Announcement.objects.filter(
-        source=Announcement.Source.ADMIN,
-        status=Announcement.Status.DRAFT,
-        scheduled_for__isnull=False,
-        scheduled_for__lte=now,
-    ).order_by("scheduled_for", "id")
+    due = (
+        Announcement.objects.select_for_update(skip_locked=True)
+        .filter(
+            source=Announcement.Source.ADMIN,
+            status=Announcement.Status.DRAFT,
+            scheduled_for__isnull=False,
+            scheduled_for__lte=now,
+        )
+        .order_by("scheduled_for", "id")
+    )
     published = 0
     for item in due:
         if not (item.title or "").strip() or not (item.body or "").strip():

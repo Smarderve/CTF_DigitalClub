@@ -21,12 +21,12 @@ The Blueprint is in the repository root: [`render.yaml`](../render.yaml). It def
 | Branch | `main` |
 | Root directory | `backend` |
 | Build command | `bash build.sh` |
-| Start command | `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT` |
+| Start command | `uvicorn config.asgi:application --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips "*" --timeout-keep-alive 75 --timeout-graceful-shutdown 20` |
 | Health-check path | `/api/v1/health/` |
 | Web service plan | `free` |
 | Database plan | `free` |
 
-The backend uses the existing WSGI application `config.wsgi:application`. No ASGI server is added.
+The backend uses the existing ASGI application `config.asgi:application` with Uvicorn. All HTTP routes, middleware, session auth, CSRF, admin MFA and REST endpoints remain in Django. The deployment runs **one worker** because the notification SSE event hub is in-process; do not raise `--workers` above 1 without adding a shared broker such as Redis pub/sub first. See [Notifications and SSE](modules/NOTIFICATIONS_AND_SSE.md).
 
 ## 3. Build and migration strategy
 
@@ -71,6 +71,12 @@ Set these values in the Render dashboard when the Blueprint prompts for them:
 | `CERTIFICATE_PUBLIC_BASE_URL` | Recommended | Public HTTPS frontend origin encoded in certificate verification links, for example `https://ctf-digital-club.vercel.app`. If unset or set to a local/loopback URL, production falls back to the first HTTPS `DJANGO_CSRF_TRUSTED_ORIGINS` entry. A non-HTTPS value makes production startup fail. |
 | `DJANGO_TRUST_X_FORWARDED_FOR` | Optional | Production defaults to `true` because Render and Vercel terminate the connection. Set to `false` only if the backend is exposed without a trusted reverse proxy. When enabled, only the rightmost valid `X-Forwarded-For` address is trusted for client-IP audit and login throttling. |
 | `*_RATE_LIMIT_PER_MINUTE` | Optional | Override the default per-minute API throttles for registration, username checks, participant search, public metadata, certificate verification/sample PDFs, ticket lookup/check-in and report export. See `backend/.env.example`. |
+| `NOTIFICATION_STREAM_DURATION_SECONDS` | Optional | Maximum SSE stream lifetime before intentional client reconnect (default `300`). |
+| `NOTIFICATION_STREAM_HEARTBEAT_SECONDS` | Optional | SSE heartbeat comment interval (default `15`). |
+| `NOTIFICATION_STREAM_SESSION_CHECK_SECONDS` | Optional | Session/account revalidation interval while a stream is open (default `15`). |
+| `NOTIFICATION_STREAM_MAX_CONNECTIONS_PER_USER` | Optional | Per-account stream limit (default `4`). |
+| `NOTIFICATION_STREAM_MAX_CONNECTIONS` | Optional | Per-worker stream limit (default `500`). |
+| `NOTIFICATION_STREAM_QUEUE_SIZE` | Optional | Bounded per-connection event queue (default `128`). |
 
 No email or SMTP settings are required. Registration and review notifications are stored in the application database and shown in the frontend. No additional production variables are needed for the current registration flow.
 
@@ -90,7 +96,7 @@ Production settings fail closed when:
 - A configured `MFA_ENCRYPTION_KEY` is not a valid Fernet key.
 - `CERTIFICATE_PUBLIC_BASE_URL` is not an `https://` URL after local-value fallback.
 
-API responses set `Content-Security-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `X-Content-Type-Options` and `Cache-Control: no-store`. The Vercel configuration applies the frontend CSP and related browser headers; if Vercel headers are changed, keep `connect-src 'self'` for the `/api` rewrite and avoid enabling `unsafe-eval`.
+API responses set `Content-Security-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `X-Content-Type-Options` and `Cache-Control: no-store`. The SSE stream overrides caching with `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no` and `Vary: Cookie`; keep proxy buffering disabled and edge timeouts compatible with the heartbeat and stream duration. The Vercel configuration applies the frontend CSP and related browser headers; if Vercel headers are changed, keep `connect-src 'self'` for the `/api` rewrite and avoid enabling `unsafe-eval`.
 
 Do not commit secret values or a real `DATABASE_URL`.
 
@@ -394,4 +400,4 @@ Render Free is suitable for a first test deployment only. It is **not** suitable
 - Free web services cannot send email on SMTP ports 25, 465 or 587.
 - Free web services share a monthly instance-hour allowance and can be suspended when it is used up.
 
-Before a real competition, upgrade the web service and database, configure automated database backups, move private uploads to persistent object storage, and run the scheduled commands (`process_registration_expiry` and `run_retention`) with an external scheduler.
+Before a real competition, upgrade the web service and database, configure automated database backups, move private uploads to persistent object storage, and run the scheduled commands (`process_registration_expiry`, `process_scheduled_notifications` and `run_retention`) with an external scheduler. Render Free has no built-in cron and this repository does not add a paid scheduler service. The notification command is idempotent; run it every minute or at least every few minutes. SSE delivery depends on one Uvicorn worker; adding more workers requires a shared Redis-compatible event broker first. Live production SSE through Render/Vercel has not been verified by this repository change.

@@ -6,12 +6,16 @@ Personal notifications keep their content inline because they have one recipient
 """
 
 import hashlib
+import logging
 
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.notifications import events as stream_events
 from apps.notifications.models import Notification, NotificationPreference
+
+logger = logging.getLogger(__name__)
 
 ESSENTIAL_CATEGORIES = {
     Notification.Category.ACCOUNT,
@@ -69,7 +73,7 @@ def notify(
     if action_url:
         payload_data["action_url"] = action_url
     resolved_category = category if category in Notification.Category.values else category_for_kind(kind)
-    return Notification.objects.create(
+    notification = Notification.objects.create(
         user=user,
         event=event,
         kind=kind,
@@ -79,6 +83,8 @@ def notify(
         data=payload_data,
         dedupe_key=dedupe_key,
     )
+    schedule_created_dispatch([(notification.user_id, notification.pk)])
+    return notification
 
 
 def _sender_avatar_fields(user) -> dict:
@@ -174,10 +180,56 @@ def notification_payload(notification: Notification) -> dict:
     }
 
 
+def latest_notification_id(user_id: int) -> int:
+    value = (
+        Notification.objects.filter(user_id=user_id)
+        .order_by("-id")
+        .values_list("id", flat=True)
+        .first()
+    )
+    return int(value or 0)
+
+
 def base_queryset_for_user(user):
-    return Notification.objects.filter(user=user).select_related(
+    return base_queryset_for_user_id(user.pk)
+
+
+def base_queryset_for_user_id(user_id: int):
+    return Notification.objects.filter(user_id=user_id).select_related(
         "event", "announcement", "announcement__author", "announcement__event"
     )
+
+
+def unread_count_for_user_id(user_id: int) -> int:
+    return Notification.objects.filter(user_id=user_id, read_at__isnull=True).count()
+
+
+def _publish_created_notifications(records: list[tuple[int, int]]) -> None:
+    """Publish committed notification rows only to users with open streams."""
+    for user_id, notification_id in records:
+        if not stream_events.hub.has_subscribers(user_id):
+            continue
+        notification = base_queryset_for_user_id(user_id).filter(pk=notification_id).first()
+        if notification is None:
+            continue
+        payload = notification_payload(notification)
+        stream_events.hub.publish_event(
+            user_id,
+            "notification.created",
+            {
+                "notification": payload,
+                "unread_count": unread_count_for_user_id(user_id),
+            },
+            event_id=notification.pk,
+        )
+
+
+def schedule_created_dispatch(records: list[tuple[int, int]]) -> None:
+    """Schedule event publication after the surrounding transaction commits."""
+    if not records:
+        return
+    unique_records = list(dict.fromkeys(records))
+    transaction.on_commit(lambda: _publish_created_notifications(unique_records))
 
 
 def notifications_for_user(user, *, filter_name: str | None = None, category: str | None = None):
@@ -197,9 +249,37 @@ def unread_count_for_user(user) -> int:
     return Notification.objects.filter(user=user, read_at__isnull=True).count()
 
 
+def _publish_read_event(user_id: int, notification_id: int) -> None:
+    if not stream_events.hub.has_subscribers(user_id):
+        return
+    notification = base_queryset_for_user_id(user_id).filter(pk=notification_id).first()
+    if notification is None:
+        return
+    stream_events.hub.publish_event(
+        user_id,
+        "notification.read",
+        {
+            "notification_id": notification.pk,
+            "notification": notification_payload(notification),
+            "unread_count": unread_count_for_user_id(user_id),
+        },
+    )
+
+
+def _publish_count_event(user_id: int, updated: int) -> None:
+    if not stream_events.hub.has_subscribers(user_id):
+        return
+    stream_events.hub.publish_event(
+        user_id,
+        "notification.count_updated",
+        {"unread_count": unread_count_for_user_id(user_id), "updated": updated},
+    )
+
+
 def mark_notification_read(*, user, notification_id: int) -> Notification:
     from common.exceptions import ApiError
 
+    changed = False
     with transaction.atomic():
         notification = (
             Notification.objects.select_for_update()
@@ -212,13 +292,21 @@ def mark_notification_read(*, user, notification_id: int) -> Notification:
         if notification.read_at is None:
             notification.read_at = timezone.now()
             notification.save(update_fields=["read_at"])
+            changed = True
+    if changed:
+        user_id = user.pk
+        notification_pk = notification.pk
+        transaction.on_commit(lambda: _publish_read_event(user_id, notification_pk))
     return notification
 
 
 def mark_all_read(*, user) -> int:
     now = timezone.now()
     with transaction.atomic():
-        return Notification.objects.filter(user=user, read_at__isnull=True).update(read_at=now)
+        updated = Notification.objects.filter(user=user, read_at__isnull=True).update(read_at=now)
+    user_id = user.pk
+    transaction.on_commit(lambda: _publish_count_event(user_id, updated))
+    return updated
 
 
 def deliver_announcement(announcement, users=None) -> int:
@@ -249,6 +337,13 @@ def deliver_announcement(announcement, users=None) -> int:
     ]
     if rows:
         Notification.objects.bulk_create(rows, ignore_conflicts=True)
+        created_map = list(
+            Notification.objects.filter(
+                announcement=announcement,
+                user_id__in=[user_id for user_id in targets if user_id not in existing],
+            ).values_list("user_id", "pk")
+        )
+        schedule_created_dispatch(created_map)
     return len(rows)
 
 
@@ -344,20 +439,24 @@ def update_preferences(user, data: dict) -> NotificationPreference:
 
 @transaction.atomic
 def process_scheduled_notifications(now=None) -> None:
-    """Deliver time-based notifications exactly once using the configured schedule."""
+    """Deliver time-based notifications exactly once using the configured schedule.
+
+    This function is called by the management command and scheduled workers, never
+    by HTTP notification GET requests.
+    """
     from datetime import timedelta
 
+    now = now or timezone.now()
     try:
         from apps.announcements import services as announcement_services
 
-        announcement_services.publish_due_announcements(now=now)
+        with transaction.atomic():
+            announcement_services.publish_due_announcements(now=now)
     except Exception:
-        pass
+        logger.exception("Scheduled announcement publication failed")
 
     from apps.challenges.models import Challenge
     from apps.events.models import Event
-
-    now = now or timezone.now()
     locked = list(
         Challenge.objects.select_for_update()
         .select_related("event")

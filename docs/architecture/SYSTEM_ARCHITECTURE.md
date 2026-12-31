@@ -1,6 +1,6 @@
 # System Architecture — KIUT Cyber CTF
 
-**Status:** approved architecture reflecting decisions D-01 to D-15 (accepted 2026-12-15): one custom Django CTF engine (D-01), server-side sessions (D-02), polling for the first release (D-08), static challenges only in the first release (D-09). Nothing here is implemented.
+**Status:** architecture baseline reflecting decisions D-01 to D-15 (accepted 2026-12-15), with D-08 updated 2026-12-31: one custom Django CTF engine (D-01), server-side sessions (D-02), authenticated SSE for notifications/live activity plus HTTP history/actions/recovery and ASGI deployment (D-08), static challenges only in the first release (D-09). Implementation details are documented in the module guides; see [Notifications and SSE](../modules/NOTIFICATIONS_AND_SSE.md).
 
 ---
 
@@ -162,7 +162,7 @@ Constraints if adopted: worker tasks must be idempotent, and any task that chang
 | Audit | Append-only log written by services, never by the client | [ADMINISTRATION.md](../modules/ADMINISTRATION.md) |
 | Consistency under load | Database transactions with row locks where counters collide | [DATABASE_DESIGN.md](DATABASE_DESIGN.md) |
 | Errors | Uniform error envelope, no internal detail | [API_ARCHITECTURE.md](API_ARCHITECTURE.md) |
-| Live updates | Polling only in the first release (D-08): ~5 s competitor, ~10 s guest, ~30 s hidden tab, backoff and cache; SSE later only on measured need; WebSockets not required | [FRONTEND_DESIGN.md](FRONTEND_DESIGN.md) |
+| Live updates | Authenticated SSE per session for notifications/live activity; HTTP history/actions/recovery; after-commit dispatch, heartbeats, Last-Event-ID replay and controlled count fallback; ASGI single-worker deployment; WebSockets not required | [Notifications and SSE](../modules/NOTIFICATIONS_AND_SSE.md), [FRONTEND_DESIGN.md](FRONTEND_DESIGN.md) |
 
 ## 8. Why these boundaries
 

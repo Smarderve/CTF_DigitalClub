@@ -86,28 +86,28 @@ Rules:
 
 `FROZEN` is distinct from `ARCHIVED`. During `FROZEN` (freeze enabled), submissions are accepted and scored normally until the actual close; results become visible when administrators publish them. A freeze never stops scoring or rejects valid submissions.
 
-## 5. Live updates (D-08 accepted)
+## 5. Live updates (D-08 updated 2026-12-31)
 
-The transport is **API polling** for the first release. No WebSockets or real-time messaging infrastructure.
+The private notification feed and live challenge announcements now use authenticated SSE at `/api/v1/notifications/stream/` with one subscription per session; see [Notifications and SSE](NOTIFICATIONS_AND_SSE.md). The leaderboard and solve-feed HTTP endpoints remain independent of the transport.
 
-Initial defaults:
+Leaderboard/solve-feed pages may still use HTTP polling through their page hooks with the original D-08 defaults:
 
 | Client | Interval |
 |---|---|
-| Competitor updates (active) | ~5 seconds |
-| Guest updates (active) | ~10 seconds |
-| Hidden / inactive browser tab | ~30 seconds (pause when inactive) |
+| Competitor leaderboard updates (active) | ~5 seconds |
+| Guest leaderboard updates (active) | ~10 seconds |
+| Hidden / inactive browser tab | pause/backoff where implemented |
 | On failure | backoff before retrying |
 
 - Cache appropriate responses; a short server-side cache (a few seconds) of the standings payload may be used if measured load requires it.
-- Polling hits the same authenticated, permission-filtered JSON endpoints.
-- The API contract is independent of polling so SSE can be considered later if measured requirements justify it. These defaults are adjustable after load testing.
+- Polling and SSE hit the same authenticated, permission-filtered server data; no authorisation decision is cached.
+- The notification provider does not poll full notification history; it uses SSE with Last-Event-ID replay and controlled count-based fallback.
 - On the competitor's own solve, refetch immediately.
 
 Requirements that hold regardless of transport:
 
 1. Live data is display only. A page reload always reproduces the same result from the server.
-2. Any push channel (if added later) authenticates the same way as the API and applies the same role filtering.
+2. The SSE channel authenticates with the same server-side session and applies the same role, event and university targeting.
 3. A push message carries no data the role could not fetch directly.
 4. The feed is truncated to a bounded number of recent events.
 5. Every non-administrator poll respects the D-14 freeze and the D-13 opt-out.

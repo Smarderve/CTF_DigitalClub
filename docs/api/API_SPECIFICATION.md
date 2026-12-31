@@ -733,7 +733,7 @@ No flags, documents, tokens or personal contact data.
 |---|---|
 | Authentication transport (server-side session cookie) and CSRF | Resolved — D-02 accepted |
 | Public display fields and opt-out on leaderboard | Resolved — D-13 accepted |
-| Update transport for activity/leaderboard (polling ~5 s competitor, ~10 s guest, ~30 s hidden tab) | Resolved — D-08 accepted; endpoints stay independent of polling so SSE can be added later if measured need exists |
+| Update transport for notifications/activity | Resolved — D-08 updated 2026-12-31: authenticated SSE `/api/v1/notifications/stream/` for private notifications and live challenge activity; HTTP notification endpoints remain for history, unread count, read actions, preferences and recovery |
 | Scoreboard freeze behaviour | Resolved — D-14 accepted (default OFF; hides public leaderboard and live solve feed; submissions continue) |
 | Two-person adjustment threshold and `202 PENDING_SECOND_APPROVAL` | Resolved — D-10 accepted (over 10% of current leader's score or after publication) |
 | Registration without a university | Open owner decision D-16 |

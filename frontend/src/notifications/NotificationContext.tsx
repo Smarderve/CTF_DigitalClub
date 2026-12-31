@@ -18,7 +18,7 @@ import userRoundIcon from "@iconify-icons/lucide/user-round";
 import settingsIcon from "@iconify-icons/lucide/settings";
 import xIcon from "@iconify-icons/lucide/x";
 import { useLocation, useNavigate } from "react-router-dom";
-import { api, notificationStreamUrl } from "../api/client";
+import { api, ApiError, notificationStreamUrl } from "../api/client";
 import type { NotificationItem, NotificationSettings } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import {
@@ -28,10 +28,13 @@ import {
   type LiveAnnouncementTone,
 } from "./notificationSound";
 
-const POLL_INTERVAL_MS = 5000;
 const TOAST_DURATION_MS = 2000;
 const LIVE_TOAST_DURATION_MS = 1000;
 const MAX_TOASTS = 3;
+const SSE_RECONNECT_BASE_MS = 1000;
+const SSE_RECONNECT_MAX_MS = 30000;
+const HTTP_FALLBACK_BASE_MS = 30000;
+const HTTP_FALLBACK_MAX_MS = 120000;
 
 const DEFAULT_SETTINGS: NotificationSettings = {
   sound_enabled: true,
@@ -110,8 +113,23 @@ function previewText(message: string, max = 120): string {
   return `${clean.slice(0, max - 1).trimEnd()}…`;
 }
 
+function parseEventPayload(raw: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+function jitteredDelay(base: number, max: number): number {
+  const bounded = Math.min(max, base);
+  const jitter = Math.floor(Math.random() * bounded * 0.2);
+  return bounded + jitter;
+}
+
 export function NotificationProvider({ children }: { children: ReactNode }) {
-  const { session } = useAuth();
+  const { session, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const authenticated = Boolean(session?.user?.id);
@@ -127,16 +145,22 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [liveToast, setLiveToast] = useState<LiveToastItem | null>(null);
 
   const seenIdsRef = useRef<Set<number>>(new Set());
-  const liveSeenRef = useRef<Set<number>>(new Set());
+  const cursorRef = useRef(0);
   const initializedRef = useRef(false);
   const settingsRef = useRef(settings);
   const timersRef = useRef<Map<number, number>>(new Map());
   const itemsRef = useRef<NotificationItem[]>([]);
+  const unreadCountRef = useRef(0);
   const pathnameRef = useRef(pathname);
   const liveQueueRef = useRef<NotificationItem[]>([]);
   const liveActiveRef = useRef(false);
   const liveTimerRef = useRef<number | null>(null);
   const dequeueNextLiveRef = useRef<() => void>(() => undefined);
+  const logoutRef = useRef(logout);
+
+  useEffect(() => {
+    logoutRef.current = logout;
+  }, [logout]);
 
   useEffect(() => {
     settingsRef.current = settings;
@@ -147,8 +171,23 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, [items]);
 
   useEffect(() => {
+    unreadCountRef.current = unreadCount;
+  }, [unreadCount]);
+
+  useEffect(() => {
     pathnameRef.current = pathname;
   }, [pathname]);
+
+  const replaceItems = useCallback((next: NotificationItem[]) => {
+    itemsRef.current = next;
+    setItems(next);
+  }, []);
+
+  const setUnread = useCallback((value: number) => {
+    const next = Math.max(0, value);
+    unreadCountRef.current = next;
+    setUnreadCount(next);
+  }, []);
 
   const dismissToast = useCallback((notificationId: number) => {
     const timer = timersRef.current.get(notificationId);
@@ -209,69 +248,73 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   dequeueNextLiveRef.current = dequeueNextLive;
 
-  const enqueueLive = useCallback((item: NotificationItem) => {
-    if (!item || typeof item.id !== "number") return;
-    if (liveSeenRef.current.has(item.id)) return;
-    liveSeenRef.current.add(item.id);
+  const presentGenericNotifications = useCallback(
+    (fresh: NotificationItem[]) => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const currentSettings = settingsRef.current;
+      if (!currentSettings.in_app_enabled) return;
+      const eligible = fresh.filter(
+        (item) =>
+          !item.read &&
+          !isLiveActivity(item) &&
+          !(currentSettings.disabled_categories ?? []).includes(item.category ?? item.kind),
+      );
+      if (eligible.length === 0) return;
+      if (currentSettings.sound_enabled && typeof playNotificationSound === "function") {
+        playNotificationSound();
+      }
+      eligible.forEach((item) => pushToast(item));
+    },
+    [pushToast],
+  );
 
-    if (!itemsRef.current.some((existing) => existing.id === item.id)) {
-      const nextItems = [item, ...itemsRef.current];
-      itemsRef.current = nextItems;
-      setItems(nextItems);
-      setUnreadCount((count) => count + 1);
-    }
-
+  const enqueueLiveToast = useCallback((item: NotificationItem) => {
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     if (pathnameRef.current !== "/") return;
-
     const currentSettings = settingsRef.current;
-    const category = item.category ?? item.kind;
     if (!currentSettings.in_app_enabled) return;
-    if ((currentSettings.disabled_categories ?? []).includes(category)) return;
-
+    if ((currentSettings.disabled_categories ?? []).includes(item.category ?? item.kind)) return;
     liveQueueRef.current.push(item);
     if (!liveActiveRef.current) dequeueNextLiveRef.current();
   }, []);
 
+  const addNotification = useCallback(
+    (item: NotificationItem, serverUnreadCount?: number): boolean => {
+      if (!item || typeof item.id !== "number") return false;
+      if (seenIdsRef.current.has(item.id)) return false;
+      seenIdsRef.current.add(item.id);
+      cursorRef.current = Math.max(cursorRef.current, item.id);
+      const next = [item, ...itemsRef.current.filter((existing) => existing.id !== item.id)];
+      replaceItems(next);
+      if (typeof serverUnreadCount === "number") {
+        setUnread(serverUnreadCount);
+      } else if (!item.read) {
+        setUnread(unreadCountRef.current + 1);
+      }
+      return true;
+    },
+    [replaceItems, setUnread],
+  );
+
   const applyPayload = useCallback(
     (data: { results: NotificationItem[]; unread_count: number }, { notify }: { notify: boolean }) => {
-      const previousSeen = seenIdsRef.current;
-      if (!initializedRef.current) {
-        data.results.forEach((item) => {
-          previousSeen.add(item.id);
-          if (isLiveActivity(item)) liveSeenRef.current.add(item.id);
-        });
-        initializedRef.current = true;
-      } else if (notify) {
-        const fresh = data.results
-          .filter((item) => !previousSeen.has(item.id))
-          .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
-        fresh.forEach((item) => previousSeen.add(item.id));
-        const currentSettings = settingsRef.current;
-        const inApp = currentSettings.in_app_enabled;
-        // Live challenge announcements use their own one-second component and
-        // sound. Keep them out of the generic two-second popup path.
-        const toNotify = fresh.filter(
-          (item) =>
-            !item.read &&
-            inApp &&
-            !isLiveActivity(item) &&
-            !(currentSettings.disabled_categories ?? []).includes(item.category ?? item.kind),
-        );
-        if (toNotify.length > 0) {
-          if (currentSettings.sound_enabled) {
-            playNotificationSound();
-          }
-          toNotify.forEach((item) => pushToast(item));
-        }
-      } else {
-        data.results.forEach((item) => previousSeen.add(item.id));
-      }
-      setItems(data.results);
-      setUnreadCount(data.unread_count);
+      const results = Array.isArray(data.results) ? data.results : [];
+      const alreadyInitialized = initializedRef.current;
+      const fresh = results.filter((item) => !seenIdsRef.current.has(item.id));
+      results.forEach((item) => {
+        if (typeof item.id !== "number") return;
+        seenIdsRef.current.add(item.id);
+        cursorRef.current = Math.max(cursorRef.current, item.id);
+      });
+      initializedRef.current = true;
+      replaceItems(results);
+      setUnread(typeof data.unread_count === "number" ? data.unread_count : 0);
       setError(null);
+      if (notify && alreadyInitialized && fresh.length > 0) {
+        presentGenericNotifications(fresh);
+      }
     },
-    [pushToast],
+    [presentGenericNotifications, replaceItems, setUnread],
   );
 
   const refresh = useCallback(async () => {
@@ -295,16 +338,17 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }
   }, [authenticated]);
 
-  // Load once per signed-in user, then poll for new private notifications.
+  // One boot and one SSE subscription per authenticated application session.
+  // Route navigation does not touch this effect, so it never reconnects.
   useEffect(() => {
     seenIdsRef.current = new Set();
-    liveSeenRef.current = new Set();
+    cursorRef.current = 0;
     initializedRef.current = false;
-    setItems([]);
-    itemsRef.current = [];
-    setUnreadCount(0);
+    replaceItems([]);
+    setUnread(0);
     setError(null);
     setSettings(DEFAULT_SETTINGS);
+    settingsRef.current = DEFAULT_SETTINGS;
     setToasts([]);
     setLiveToast(null);
     liveQueueRef.current = [];
@@ -315,11 +359,241 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }
     timersRef.current.forEach((timer) => window.clearTimeout(timer));
     timersRef.current.clear();
+
     if (!authenticated) {
       setLoading(false);
       return undefined;
     }
+
+    let disposed = false;
     let cancelled = false;
+    let source: EventSource | null = null;
+    let connected = false;
+    let reconnectTimer: number | null = null;
+    let fallbackTimer: number | null = null;
+    let reconnectAttempt = 0;
+    let fallbackAttempt = 0;
+
+    function closeSource() {
+      if (!source) return;
+      const current = source;
+      source = null;
+      connected = false;
+      current.close();
+    }
+
+    function scheduleFallback() {
+      if (disposed || connected || fallbackTimer !== null) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const base = HTTP_FALLBACK_BASE_MS * 2 ** Math.min(fallbackAttempt, 2);
+      fallbackAttempt += 1;
+      const delay = jitteredDelay(base, HTTP_FALLBACK_MAX_MS);
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = null;
+        void runFallback();
+      }, delay);
+    }
+
+    async function runFallback() {
+      if (disposed || connected) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (typeof api.getNotificationCount !== "function") return;
+      try {
+        const result = await api.getNotificationCount();
+        if (disposed || connected) return;
+        if (typeof result.unread_count === "number" && result.unread_count !== unreadCountRef.current) {
+          await refresh();
+        } else if (typeof result.unread_count === "number") {
+          setUnread(result.unread_count);
+        }
+        fallbackAttempt = 0;
+      } catch (err) {
+        if (disposed || connected) return;
+        if (err instanceof ApiError && err.status === 401) {
+          void logoutRef.current();
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Notifications could not be checked.");
+      } finally {
+        if (!disposed && !connected) scheduleFallback();
+      }
+    }
+
+    function scheduleReconnect() {
+      if (disposed) return;
+      if (reconnectTimer !== null) return;
+      closeSource();
+      const base = SSE_RECONNECT_BASE_MS * 2 ** Math.min(reconnectAttempt, 5);
+      reconnectAttempt += 1;
+      const delay = jitteredDelay(base, SSE_RECONNECT_MAX_MS);
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = null;
+        connect();
+      }, delay);
+      scheduleFallback();
+    }
+
+    function handleCreatedEvent(event: Event) {
+      const raw = (event as MessageEvent).data;
+      if (typeof raw !== "string") return;
+      const parsed = parseEventPayload(raw);
+      if (!parsed) return;
+      const candidate = parsed.notification && typeof parsed.notification === "object"
+        ? (parsed.notification as NotificationItem)
+        : (parsed as unknown as NotificationItem);
+      if (!candidate || typeof candidate.id !== "number") return;
+      const serverUnread = typeof parsed.unread_count === "number" ? parsed.unread_count : undefined;
+      const added = addNotification(candidate, serverUnread);
+      if (!added) return;
+      if (isLiveActivity(candidate)) {
+        enqueueLiveToast(candidate);
+      } else {
+        presentGenericNotifications([candidate]);
+      }
+    }
+
+    function handleReadEvent(event: Event) {
+      const raw = (event as MessageEvent).data;
+      if (typeof raw !== "string") return;
+      const parsed = parseEventPayload(raw);
+      if (!parsed) return;
+      const nested = parsed.notification && typeof parsed.notification === "object"
+        ? (parsed.notification as NotificationItem)
+        : null;
+      const id = typeof parsed.notification_id === "number"
+        ? parsed.notification_id
+        : nested?.id;
+      if (typeof id === "number") {
+        const readAt = nested?.read_at ?? new Date().toISOString();
+        const exists = itemsRef.current.some((item) => item.id === id);
+        if (exists) {
+          replaceItems(
+            itemsRef.current.map((item) =>
+              item.id === id ? { ...item, ...(nested ?? {}), read: true, read_at: readAt } : item,
+            ),
+          );
+        }
+      }
+      if (typeof parsed.unread_count === "number") setUnread(parsed.unread_count);
+    }
+
+    function handleUpdatedEvent(event: Event) {
+      const raw = (event as MessageEvent).data;
+      if (typeof raw !== "string") return;
+      const parsed = parseEventPayload(raw);
+      if (!parsed) return;
+      const nested = parsed.notification && typeof parsed.notification === "object"
+        ? (parsed.notification as NotificationItem)
+        : null;
+      if (nested && typeof nested.id === "number") {
+        const exists = itemsRef.current.some((item) => item.id === nested.id);
+        if (exists) {
+          replaceItems(itemsRef.current.map((item) => (item.id === nested.id ? { ...item, ...nested } : item)));
+        }
+      }
+      if (typeof parsed.unread_count === "number") setUnread(parsed.unread_count);
+    }
+
+    function handleCountEvent(event: Event) {
+      const raw = (event as MessageEvent).data;
+      if (typeof raw !== "string") return;
+      const parsed = parseEventPayload(raw);
+      if (parsed && typeof parsed.unread_count === "number") setUnread(parsed.unread_count);
+    }
+
+    function connect() {
+      if (disposed) return;
+      if (typeof EventSource === "undefined" || typeof notificationStreamUrl !== "function") {
+        scheduleFallback();
+        return;
+      }
+      closeSource();
+      const cursor = cursorRef.current > 0 ? cursorRef.current : null;
+      let nextSource: EventSource;
+      try {
+        nextSource = new EventSource(notificationStreamUrl(cursor), { withCredentials: true });
+      } catch {
+        scheduleReconnect();
+        return;
+      }
+      source = nextSource;
+
+      const isCurrent = () => source === nextSource && !disposed;
+
+      const onReady = (event: Event) => {
+        if (!isCurrent()) return;
+        connected = true;
+        reconnectAttempt = 0;
+        fallbackAttempt = 0;
+        if (reconnectTimer !== null) {
+          window.clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+        if (fallbackTimer !== null) {
+          window.clearTimeout(fallbackTimer);
+          fallbackTimer = null;
+        }
+        const raw = (event as MessageEvent).data;
+        const parsed = typeof raw === "string" ? parseEventPayload(raw) : null;
+        if (parsed && typeof parsed.last_event_id === "number") {
+          cursorRef.current = Math.max(cursorRef.current, parsed.last_event_id);
+        }
+        setError(null);
+      };
+
+      const onServerError = (event: Event) => {
+        if (!isCurrent()) return;
+        const raw = (event as MessageEvent).data;
+        const parsed = typeof raw === "string" ? parseEventPayload(raw) : null;
+        if (parsed?.code === "SESSION_EXPIRED") {
+          closeSource();
+          if (reconnectTimer !== null) {
+            window.clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+          }
+          if (fallbackTimer !== null) {
+            window.clearTimeout(fallbackTimer);
+            fallbackTimer = null;
+          }
+          void logoutRef.current();
+          return;
+        }
+        scheduleReconnect();
+      };
+
+      const onError = () => {
+        if (!isCurrent()) return;
+        closeSource();
+        scheduleReconnect();
+      };
+
+      nextSource.addEventListener("connection.ready", onReady as EventListener);
+      nextSource.addEventListener("connection.error", onServerError as EventListener);
+      nextSource.addEventListener("notification.created", handleCreatedEvent as EventListener);
+      // Compatibility with the previous live announcement event name.
+      nextSource.addEventListener("live-announcement", handleCreatedEvent as EventListener);
+      nextSource.addEventListener("notification.read", handleReadEvent as EventListener);
+      nextSource.addEventListener("notification.updated", handleUpdatedEvent as EventListener);
+      nextSource.addEventListener("notification.count_updated", handleCountEvent as EventListener);
+      nextSource.addEventListener("error", onError as EventListener);
+    }
+
+    function onVisibilityChange() {
+      if (disposed || typeof document === "undefined") return;
+      if (document.visibilityState !== "visible") return;
+      if (!connected && (source === null || source.readyState === 2)) {
+        if (reconnectTimer !== null) {
+          window.clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+        connect();
+      }
+    }
+
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
+
     setLoading(true);
     const boot = async () => {
       try {
@@ -332,53 +606,38 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "Notifications could not be loaded.");
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+          connect();
+        }
       }
     };
     void boot();
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === "hidden") return;
-      void refresh();
-    }, POLL_INTERVAL_MS);
+
     return () => {
       cancelled = true;
-      window.clearInterval(interval);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authenticated, userId]);
-
-  // Live challenge announcements arrive over Server-Sent Events. The server
-  // starts each stream after the latest notification id, so reconnects never
-  // replay old announcements as new events.
-  useEffect(() => {
-    if (!authenticated) return undefined;
-    if (typeof window === "undefined" || typeof EventSource === "undefined") return undefined;
-    if (typeof notificationStreamUrl !== "function") return undefined;
-
-    let source: EventSource;
-    try {
-      source = new EventSource(notificationStreamUrl(), { withCredentials: true });
-    } catch {
-      return undefined;
-    }
-    const handleLive = (event: Event) => {
-      const raw = (event as MessageEvent).data;
-      if (typeof raw !== "string") return;
-      try {
-        const item = JSON.parse(raw) as NotificationItem;
-        if (item && typeof item.id === "number" && isLiveActivity(item)) {
-          enqueueLive(item);
-        }
-      } catch {
-        // Ignore malformed stream events.
+      disposed = true;
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
       }
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
+      reconnectTimer = null;
+      fallbackTimer = null;
+      closeSource();
     };
-    source.addEventListener("live-announcement", handleLive as EventListener);
-    return () => {
-      source.removeEventListener("live-announcement", handleLive as EventListener);
-      source.close();
-    };
-  }, [authenticated, userId, enqueueLive]);
+  }, [
+    authenticated,
+    userId,
+    addNotification,
+    applyPayload,
+    enqueueLiveToast,
+    presentGenericNotifications,
+    refresh,
+    reloadSettings,
+    replaceItems,
+    setUnread,
+  ]);
 
   // Unlock audio after the first eligible user interaction.
   useEffect(() => {
@@ -401,34 +660,47 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const markRead = useCallback(async (id: number) => {
-    try {
-      const updated = await api.markNotificationRead(id);
-      setItems((current) => current.map((item) => (item.id === id ? { ...item, ...updated } : item)));
-      setUnreadCount((count) =>
-        typeof updated.unread_count === "number" ? updated.unread_count : Math.max(0, count - 1),
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "The notification could not be marked as read.");
-    }
-  }, []);
+  const markRead = useCallback(
+    async (id: number) => {
+      try {
+        const updated = await api.markNotificationRead(id);
+        const { unread_count: updatedUnread, ...updatedNotification } = updated as NotificationItem & {
+          unread_count?: number;
+        };
+        replaceItems(
+          itemsRef.current.map((item) =>
+            item.id === id ? { ...item, ...updatedNotification, read: true } : item,
+          ),
+        );
+        if (typeof updatedUnread === "number") {
+          setUnread(updatedUnread);
+        } else {
+          const item = itemsRef.current.find((candidate) => candidate.id === id);
+          if (item && !item.read) setUnread(unreadCountRef.current - 1);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "The notification could not be marked as read.");
+      }
+    },
+    [replaceItems, setUnread],
+  );
 
   const markAllRead = useCallback(async () => {
     try {
       const result = await api.markAllNotificationsRead();
-      setUnreadCount(result.unread_count);
+      setUnread(result.unread_count);
       const now = new Date().toISOString();
-      setItems((current) => current.map((item) => (item.read ? item : { ...item, read: true, read_at: now })));
+      replaceItems(itemsRef.current.map((item) => (item.read ? item : { ...item, read: true, read_at: now })));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Notifications could not be marked as read.");
     }
-  }, []);
+  }, [replaceItems, setUnread]);
 
   const updateSettings = useCallback(
     async (patch: Partial<Pick<NotificationSettings, "sound_enabled" | "in_app_enabled" | "disabled_categories">>) => {
       const updated = await api.updateNotificationSettings(patch);
-      setSettings(updated);
       settingsRef.current = updated;
+      setSettings(updated);
     },
     [],
   );
