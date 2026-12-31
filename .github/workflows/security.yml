@@ -85,7 +85,7 @@ jobs:
       - name: Reject committed secrets and environment files
         shell: bash
         run: |
-          if git grep -nE 'AKIA[0-9A-Z]{16}|BEGIN (RSA|EC|OPENSSH) PRIVATE KEY|sk_live_|ghp_[A-Za-z0-9]{36}|AIza[0-9A-Za-z_-]{35}' -- . ':!frontend/package-lock.json'; then
+          if git grep -nE 'AKIA[0-9A-Z]{16}|BEGIN (RSA|EC|OPENSSH) PRIVATE KEY|sk_live_|ghp_[A-Za-z0-9]{36}|AIza[0-9A-Za-z_-]{35}' -- . ':!frontend/package-lock.json' ':!.github/workflows/security.yml'; then
             echo "::error::Potential secret pattern detected in tracked files."
             exit 1
           fi
