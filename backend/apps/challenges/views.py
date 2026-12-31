@@ -6,6 +6,7 @@ from rest_framework import status
 from rest_framework.throttling import ScopedRateThrottle
 
 from apps.accounts.roles import PermissionCode
+from apps.audit.models import AuditLog
 from apps.challenges import services
 from apps.challenges import timers as timer_services
 from apps.challenges.categories import CATEGORY_DEFINITIONS, normalize_category_reference
@@ -223,7 +224,7 @@ class AdminChallengeListCreateView(SecureAPIView):
         return [RequiresAnyAdminAccess()]
 
     def get(self, request):
-        qs = Challenge.objects.select_related("event", "first_blood_user", "category").prefetch_related(
+        qs = Challenge.objects.select_related("event", "first_blood_user", "category", "blocked_by", "replaces").prefetch_related(
             "attachments", "hints"
         )
         event_id = request.query_params.get("event")
@@ -242,6 +243,13 @@ class AdminChallengeListCreateView(SecureAPIView):
             if state not in Challenge.State.values:
                 raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"state": ["Unknown challenge state."]}})
             qs = qs.filter(state=state)
+        difficulty = (request.query_params.get("difficulty") or "").strip().upper()
+        if difficulty and difficulty != "ALL":
+            if difficulty not in Challenge.Difficulty.values:
+                raise ApiError(
+                    "VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"difficulty": ["Unknown difficulty."]}}
+                )
+            qs = qs.filter(difficulty=difficulty)
         search = (request.query_params.get("search") or request.query_params.get("q") or "").strip()
         if search:
             from django.db.models import Q
@@ -302,6 +310,131 @@ class AdminChallengeLockView(SecureAPIView):
         challenge = services.lock_challenge(request.user, pk, request=request)
         challenge = Challenge.objects.select_related("event", "first_blood_user", "category").prefetch_related("attachments", "hints").get(pk=challenge.pk)
         return Response(services.admin_challenge_payload(challenge))
+
+
+def _admin_challenge_payload_by_id(pk):
+    challenge = (
+        Challenge.objects.select_related("event", "first_blood_user", "category", "blocked_by", "replaces")
+        .prefetch_related("attachments", "hints")
+        .get(pk=pk)
+    )
+    return services.admin_challenge_payload(challenge)
+
+
+class AdminChallengeBlockView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.CHALLENGE_MANAGE)]
+
+    def post(self, request, pk: int):
+        challenge = services.block_challenge(request.user, pk, request.data.get("reason", ""), request=request)
+        return Response(_admin_challenge_payload_by_id(challenge.pk))
+
+
+class AdminChallengeUnblockView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.CHALLENGE_MANAGE)]
+
+    def post(self, request, pk: int):
+        challenge = services.unblock_challenge(request.user, pk, request=request)
+        return Response(_admin_challenge_payload_by_id(challenge.pk))
+
+
+class AdminChallengeRepairView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.CHALLENGE_MANAGE)]
+
+    def post(self, request, pk: int):
+        challenge = services.repair_challenge(request.user, pk, request.data, request=request)
+        return Response(_admin_challenge_payload_by_id(challenge.pk))
+
+
+class AdminChallengeReplaceView(SecureAPIView):
+    permission_classes = [require_permission(PermissionCode.CHALLENGE_MANAGE)]
+
+    def post(self, request, pk: int):
+        result = services.replace_challenge(request.user, pk, request.data, request=request)
+        result["challenge"] = _admin_challenge_payload_by_id(result["challenge"].pk)
+        return Response(result)
+
+
+class AdminChallengeHistoryView(SecureAPIView):
+    permission_classes = [RequiresAnyAdminAccess]
+
+    def get(self, request):
+        params = request.query_params
+        filter_key = (params.get("filter") or "ALL").strip().upper()
+        if filter_key not in services.CHALLENGE_HISTORY_FILTERS:
+            raise ApiError(
+                "VALIDATION_ERROR",
+                "Some fields are invalid.",
+                400,
+                {"fields": {"filter": ["Unknown challenge history filter."]}},
+            )
+        qs = (
+            AuditLog.objects.filter(action_code__startswith="challenge.")
+            .select_related("actor")
+            .order_by("-created_at", "-id")
+        )
+        codes = services.CHALLENGE_HISTORY_FILTERS[filter_key]
+        if codes:
+            qs = qs.filter(action_code__in=codes)
+        event_id = params.get("event")
+        if event_id:
+            if not str(event_id).isdigit():
+                raise ApiError(
+                    "VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": {"event": ["Enter an event id."]}}
+                )
+            qs = qs.filter(event_id=int(event_id))
+        challenge_id = params.get("challenge")
+        if challenge_id:
+            if not str(challenge_id).isdigit():
+                raise ApiError(
+                    "VALIDATION_ERROR",
+                    "Some fields are invalid.",
+                    400,
+                    {"fields": {"challenge": ["Enter a challenge id."]}},
+                )
+            cid = int(challenge_id)
+            from django.db.models import Q
+
+            qs = qs.filter(Q(target_type="challenge", target_id=str(cid)) | Q(after_state__challenge_id=cid))
+        search = (params.get("search") or params.get("q") or "").strip().lower()
+        entries = list(qs[:500])
+        challenge_ids = set()
+        for entry in entries:
+            after = entry.after_state or {}
+            if entry.target_type == "challenge" and str(entry.target_id).isdigit():
+                challenge_ids.add(int(entry.target_id))
+            elif after.get("challenge_id"):
+                try:
+                    challenge_ids.add(int(after["challenge_id"]))
+                except (TypeError, ValueError):
+                    pass
+        titles = dict(
+            Challenge.objects.filter(pk__in=challenge_ids).values_list("id", "title")
+        )
+        results = [services.challenge_history_payload(entry, titles=titles) for entry in entries]
+        if search:
+            results = [
+                item
+                for item in results
+                if search in (item["challenge_title"] or "").lower()
+                or search in (item["action_label"] or "").lower()
+                or search in (item["action_code"] or "").lower()
+                or search in (item["reason"] or "").lower()
+                or search in ((item["actor"] or {}).get("username") or "").lower()
+            ]
+        return Response(
+            {
+                "results": results,
+                "count": len(results),
+                "filter": filter_key,
+                "filters": [
+                    {"key": key, "label": services.CHALLENGE_HISTORY_LABELS[key]}
+                    for key in services.CHALLENGE_HISTORY_FILTERS
+                ],
+                "block_reasons": [
+                    {"key": key, "label": label} for key, label in services.BLOCK_REASONS.items()
+                ],
+            }
+        )
 
 
 class AdminChallengeCategoriesView(SecureAPIView):

@@ -137,6 +137,7 @@ def dashboard_payload() -> dict:
         "published": challenges_qs.filter(state=Challenge.State.PUBLISHED).count(),
         "draft": challenges_qs.filter(state=Challenge.State.DRAFT).count(),
         "archived": challenges_qs.filter(state=Challenge.State.DISABLED).count(),
+        "blocked": challenges_qs.filter(state=Challenge.State.BLOCKED).count(),
     }
     category_rows = {
         row["category__slug"]: row
@@ -1261,6 +1262,7 @@ def settings_payload(actor, params=None) -> dict:
         "published": Challenge.objects.filter(event=event, state=Challenge.State.PUBLISHED).count(),
         "draft": Challenge.objects.filter(event=event, state=Challenge.State.DRAFT).count(),
         "archived": Challenge.objects.filter(event=event, state=Challenge.State.DISABLED).count(),
+        "blocked": Challenge.objects.filter(event=event, state=Challenge.State.BLOCKED).count(),
     }
     return {
         "event": {

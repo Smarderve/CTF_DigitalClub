@@ -580,6 +580,35 @@ export interface ChallengeTimerState {
   server_time: string;
 }
 
+export interface AdminChallengeHistoryEntry {
+  id: number;
+  action_code: string;
+  action_label: string;
+  challenge_id: number | null;
+  challenge_title: string;
+  actor: { id: number; username: string; full_name: string } | null;
+  reason: string;
+  created_at: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  event_id: number | null;
+}
+
+export interface AdminChallengeHistoryResponse {
+  results: AdminChallengeHistoryEntry[];
+  count: number;
+  filter: string;
+  filters: Array<{ key: string; label: string }>;
+  block_reasons: Array<{ key: string; label: string }>;
+}
+
+export interface AdminChallengeReplaceResult {
+  mode: "in_place" | "new_record";
+  challenge: ChallengeItem;
+  previous_challenge: { id: number; title: string; state: string };
+  warnings: string[];
+}
+
 export interface AdminChallengeActivity {
   challenge: { id: number; title: string; category: string; category_slug?: string };
   solve_count: number;
@@ -927,6 +956,14 @@ export interface ChallengeItem {
   is_locked?: boolean;
   first_blood_at?: string | null;
   state?: string;
+  is_blocked?: boolean;
+  blocked_at?: string | null;
+  block_reason?: string;
+  blocked_by_username?: string | null;
+  blocked_from_state?: string;
+  replaces_id?: number | null;
+  replaced_by_id?: number | null;
+  replacement_note?: string;
   flag_configured?: boolean;
   fixed_points?: number;
   initial_points?: number;

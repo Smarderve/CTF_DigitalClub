@@ -1,5 +1,7 @@
 import type {
   AdminChallengeActivity,
+  AdminChallengeHistoryResponse,
+  AdminChallengeReplaceResult,
   AdminEvent,
   AdminLeaderboardRow,
   AdminAnnouncementListResponse,
@@ -639,7 +641,7 @@ export const api = {
   // Administrator challenge management
   getAdminChallenges: (
     eventId?: number,
-    params: { category?: string; state?: string; search?: string } = {},
+    params: { category?: string; state?: string; difficulty?: string; search?: string } = {},
   ) => {
     const query = new URLSearchParams();
     if (eventId) query.set("event", String(eventId));
@@ -661,6 +663,26 @@ export const api = {
     request<ChallengeItem>(`/admin/challenges/${id}/`, { method: "PATCH", body: JSON.stringify(payload) }),
   lockChallenge: (id: number) =>
     request<ChallengeItem>(`/admin/challenges/${id}/lock/`, { method: "POST", body: JSON.stringify({}) }),
+  blockChallenge: (id: number, reason: string) =>
+    request<ChallengeItem>(`/admin/challenges/${id}/block/`, { method: "POST", body: JSON.stringify({ reason }) }),
+  unblockChallenge: (id: number) =>
+    request<ChallengeItem>(`/admin/challenges/${id}/unblock/`, { method: "POST", body: JSON.stringify({}) }),
+  repairChallenge: (id: number, payload: Record<string, unknown>) =>
+    request<ChallengeItem>(`/admin/challenges/${id}/repair/`, { method: "POST", body: JSON.stringify(payload) }),
+  replaceChallenge: (id: number, payload: Record<string, unknown>) =>
+    request<AdminChallengeReplaceResult>(`/admin/challenges/${id}/replace/`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getAdminChallengeHistory: (params: { filter?: string; event?: number; challenge?: number; search?: string } = {}) => {
+    const query = new URLSearchParams();
+    if (params.filter && params.filter !== "ALL") query.set("filter", params.filter);
+    if (params.event) query.set("event", String(params.event));
+    if (params.challenge) query.set("challenge", String(params.challenge));
+    if (params.search) query.set("search", params.search);
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return request<AdminChallengeHistoryResponse>(`/admin/challenges/history/${suffix}`);
+  },
   bulkPublishChallenges: (challengeIds: number[]) =>
     request<{ results: ChallengeItem[] }>("/admin/challenges/bulk-publish/", {
       method: "POST",

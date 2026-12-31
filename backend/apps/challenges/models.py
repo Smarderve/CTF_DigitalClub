@@ -42,6 +42,7 @@ class Challenge(models.Model):
         DRAFT = "DRAFT", "Draft"
         PUBLISHED = "PUBLISHED", "Published"
         DISABLED = "DISABLED", "Disabled"
+        BLOCKED = "BLOCKED", "Blocked"
 
     class Difficulty(models.TextChoices):
         EASY = "EASY", "Easy"
@@ -69,6 +70,16 @@ class Challenge(models.Model):
     minimum_points = models.PositiveIntegerField(default=100)
     decay_span = models.PositiveIntegerField(default=50)
     state = models.CharField(max_length=12, choices=State.choices, default=State.DRAFT)
+    blocked_at = models.DateTimeField(null=True, blank=True)
+    blocked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="blocked_challenges"
+    )
+    block_reason = models.CharField(max_length=255, blank=True, default="")
+    blocked_from_state = models.CharField(max_length=12, choices=State.choices, blank=True, default="")
+    replaces = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="replacements"
+    )
+    replacement_note = models.TextField(blank=True, default="")
     release_at = models.DateTimeField(null=True, blank=True)
     lock_at = models.DateTimeField(null=True, blank=True)
     locked_at = models.DateTimeField(null=True, blank=True)

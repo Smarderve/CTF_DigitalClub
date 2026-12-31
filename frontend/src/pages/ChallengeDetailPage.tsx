@@ -88,6 +88,29 @@ export default function ChallengeDetailPage() {
     void load();
   }, [load]);
 
+  // Revalidate the open challenge page so a block or unpublish closes it quickly.
+  useEffect(() => {
+    if (!Number.isFinite(challengeId)) return;
+    const refresh = () => {
+      api
+        .getChallenge(challengeId)
+        .then((data) => {
+          setChallenge(data);
+          setError("");
+        })
+        .catch((err) => {
+          setChallenge(null);
+          setError(err instanceof ApiError ? err.message : "Challenge could not be loaded.");
+        });
+    };
+    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [challengeId]);
+
   async function startChallenge(id: number) {
     setStarting(true);
     setStartError(null);

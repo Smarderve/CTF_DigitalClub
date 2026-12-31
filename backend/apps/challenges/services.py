@@ -34,6 +34,63 @@ from common.policy import (
 ALLOWED_ATTACHMENT_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".zip", ".txt", ".md", ".csv", ".json", ".py", ".pcap", ".wav", ".log"}
 BLOCKED_EXTENSIONS = {".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".js", ".php", ".jsp", ".html", ".htm", ".svg"}
 
+BLOCK_REASONS = {
+    "incorrect_content": "Incorrect challenge content",
+    "broken_attachment": "Broken attachment",
+    "incorrect_flag": "Incorrect flag",
+    "security_issue": "Security issue",
+    "under_review": "Challenge under review",
+    "other": "Other",
+}
+
+CHALLENGE_HISTORY_FILTERS = {
+    "ALL": None,
+    "BLOCKED": ["challenge.blocked"],
+    "UNBLOCKED": ["challenge.unblocked"],
+    "CREATED": ["challenge.created"],
+    "EDITED": [
+        "challenge.updated",
+        "challenge.repaired",
+        "challenge.flag_changed",
+        "challenge.attachment_uploaded",
+        "challenge.attachment_removed",
+        "challenge.hint_created",
+        "challenge.hint_updated",
+    ],
+    "REPLACED": ["challenge.replaced"],
+    "PUBLISHED": ["challenge.published"],
+    "ARCHIVED": ["challenge.archived", "challenge.unpublished", "challenge.locked"],
+}
+
+CHALLENGE_HISTORY_LABELS = {
+    "ALL": "All activity",
+    "BLOCKED": "Blocked challenges",
+    "UNBLOCKED": "Unblocked challenges",
+    "CREATED": "Newly uploaded challenges",
+    "EDITED": "Edited or repaired challenges",
+    "REPLACED": "Replaced challenges",
+    "PUBLISHED": "Published challenges",
+    "ARCHIVED": "Archived or locked challenges",
+}
+
+CHALLENGE_ACTION_LABELS = {
+    "challenge.created": "Challenge created",
+    "challenge.updated": "Challenge edited",
+    "challenge.repaired": "Challenge repaired",
+    "challenge.published": "Challenge published",
+    "challenge.unpublished": "Challenge moved to draft",
+    "challenge.archived": "Challenge archived",
+    "challenge.blocked": "Challenge blocked",
+    "challenge.unblocked": "Challenge unblocked",
+    "challenge.replaced": "Challenge replaced",
+    "challenge.locked": "Challenge locked",
+    "challenge.flag_changed": "Flag configuration changed",
+    "challenge.attachment_uploaded": "Attachment added",
+    "challenge.attachment_removed": "Attachment removed",
+    "challenge.hint_created": "Hint added",
+    "challenge.hint_updated": "Hint updated",
+}
+
 
 def _require_permission(actor, code: str) -> None:
     if actor is None or not getattr(actor, "is_authenticated", False):
@@ -197,6 +254,14 @@ def admin_challenge_payload(challenge: Challenge) -> dict:
         "decay_span": challenge.decay_span,
         "current_points": scoring.current_points(challenge),
         "state": challenge.state,
+        "is_blocked": challenge.state == Challenge.State.BLOCKED,
+        "blocked_at": challenge.blocked_at.isoformat() if challenge.blocked_at else None,
+        "block_reason": challenge.block_reason,
+        "blocked_by_username": challenge.blocked_by.username if challenge.blocked_by_id else None,
+        "blocked_from_state": challenge.blocked_from_state,
+        "replaces_id": challenge.replaces_id,
+        "replaced_by_id": challenge.replacements.order_by("id").values_list("id", flat=True).first(),
+        "replacement_note": challenge.replacement_note,
         "release_at": challenge.release_at.isoformat() if challenge.release_at else None,
         "lock_at": challenge.lock_at.isoformat() if challenge.lock_at else None,
         "locked_at": challenge.locked_at.isoformat() if challenge.locked_at else None,
@@ -215,6 +280,33 @@ def admin_challenge_payload(challenge: Challenge) -> dict:
         "hints": hints,
         "created_at": challenge.created_at.isoformat(),
         "updated_at": challenge.updated_at.isoformat(),
+    }
+
+
+def _challenge_snapshot(challenge: Challenge) -> dict:
+    return {
+        "title": challenge.title,
+        "description": challenge.description,
+        "public_writeup": challenge.public_writeup,
+        "solution_guide": challenge.solution_guide,
+        "category": challenge.category.name,
+        "category_slug": challenge.category.slug,
+        "difficulty": challenge.difficulty,
+        "points_mode": challenge.points_mode,
+        "fixed_points": challenge.fixed_points,
+        "first_blood_bonus_points": challenge.first_blood_bonus_points,
+        "initial_points": challenge.initial_points,
+        "minimum_points": challenge.minimum_points,
+        "decay_span": challenge.decay_span,
+        "state": challenge.state,
+        "release_at": challenge.release_at.isoformat() if challenge.release_at else None,
+        "lock_at": challenge.lock_at.isoformat() if challenge.lock_at else None,
+        "hint_limit": challenge.hint_limit,
+        "order": challenge.order,
+        "case_sensitive_flag": challenge.case_sensitive_flag,
+        "trim_whitespace_flag": challenge.trim_whitespace_flag,
+        "flag_configured": bool(challenge.flag_hash),
+        "replaces_id": challenge.replaces_id,
     }
 
 
@@ -281,6 +373,30 @@ def create_challenge(actor, data: dict, *, request=None) -> Challenge:
             errors.setdefault("lock_at", []).append("Enter a valid date and time.")
     if errors:
         raise _validation_error(errors)
+    requested_state = (data.get("state") or Challenge.State.DRAFT)
+    if isinstance(requested_state, str):
+        requested_state = requested_state.strip().upper()
+    if requested_state not in (Challenge.State.DRAFT, Challenge.State.PUBLISHED):
+        raise _validation_error({"state": ["New challenges can be saved as draft or published."]})
+    flag_value = data.get("flag")
+    flag_hash = ""
+    if flag_value not in (None, ""):
+        if actor is None or not actor.has_permission(PermissionCode.CHALLENGE_FLAG):
+            raise ApiError("FORBIDDEN", "You do not have permission to set challenge flags.", 403)
+        case_sensitive = bool(data.get("case_sensitive_flag", False))
+        trim_whitespace = bool(data.get("trim_whitespace_flag", True))
+        normalized = normalize_flag(str(flag_value), case_sensitive=case_sensitive, trim_whitespace=trim_whitespace)
+        if not normalized:
+            raise _validation_error({"flag": ["Enter a flag."]})
+        flag_hash = hash_flag(normalized)
+    if requested_state == Challenge.State.PUBLISHED:
+        publish_errors = {}
+        if not flag_hash:
+            publish_errors.setdefault("flag", []).append("Configure a flag before publishing.")
+        if not (data.get("description") or "").strip():
+            publish_errors.setdefault("description", []).append("Title and description are required before publishing.")
+        if publish_errors:
+            raise _validation_error(publish_errors)
     category_record = category_reference_for_event(event, category["slug"], create=True)
     challenge = Challenge.objects.create(
         event=event,
@@ -297,6 +413,8 @@ def create_challenge(actor, data: dict, *, request=None) -> Challenge:
         initial_points=int(initial_points),
         minimum_points=int(minimum_points),
         decay_span=int(decay_span),
+        state=requested_state,
+        flag_hash=flag_hash,
         order=order,
         hint_limit=hint_limit,
         lock_at=lock_at,
@@ -311,21 +429,60 @@ def create_challenge(actor, data: dict, *, request=None) -> Challenge:
         target_type="challenge",
         target_id=challenge.pk,
         event_id=event.pk,
+        reason=(data.get("reason") or "")[:255],
         request=request,
-        after={"title": challenge.title, "category": challenge.category.name, "points_mode": challenge.points_mode, "state": challenge.state},
+        after={
+            "title": challenge.title,
+            "category": challenge.category.name,
+            "points_mode": challenge.points_mode,
+            "state": challenge.state,
+            "difficulty": challenge.difficulty,
+            "fixed_points": challenge.fixed_points,
+            "initial_points": challenge.initial_points,
+            "flag_configured": bool(challenge.flag_hash),
+        },
     )
+    if requested_state == Challenge.State.PUBLISHED:
+        audit.record(
+            actor=actor,
+            action_code="challenge.published",
+            target_type="challenge",
+            target_id=challenge.pk,
+            event_id=event.pk,
+            reason=(data.get("reason") or "")[:255],
+            request=request,
+            before={"state": Challenge.State.DRAFT, "title": challenge.title},
+            after={"state": challenge.state, "title": challenge.title, "category": challenge.category.name},
+        )
     return challenge
 
 
 @transaction.atomic
-def update_challenge(actor, challenge_id: int, data: dict, *, request=None) -> Challenge:
+def update_challenge(
+    actor,
+    challenge_id: int,
+    data: dict,
+    *,
+    request=None,
+    action_code: str = "challenge.updated",
+    reason: str = "",
+) -> Challenge:
     _require_permission(actor, PermissionCode.CHALLENGE_MANAGE)
     challenge = Challenge.objects.select_for_update().select_related("event", "category").filter(pk=challenge_id).first()
     if challenge is None:
         raise ApiError("NOT_FOUND", "Challenge not found.", 404)
     if challenge.event.state == Event.State.ARCHIVED:
         raise ApiError("EVENT_ARCHIVED", "Archived event challenges cannot be changed.", 409)
+    before_snapshot = _challenge_snapshot(challenge)
     before = admin_challenge_payload(challenge)
+    flag_value = data.get("flag")
+    if flag_value not in (None, ""):
+        if actor is None or not actor.has_permission(PermissionCode.CHALLENGE_FLAG):
+            raise ApiError("FORBIDDEN", "You do not have permission to set challenge flags.", 403)
+    if "state" in data and data["state"] == Challenge.State.BLOCKED:
+        raise _validation_error({"state": ["Use the block action to block a challenge."]})
+    if challenge.state == Challenge.State.BLOCKED and "state" in data and data["state"] not in (None, ""):
+        raise _validation_error({"state": ["Unblock the challenge before changing its state."]})
     errors = {}
     for field in ("title", "description", "public_writeup", "solution_guide"):
         if field in data and data[field] is not None:
@@ -372,8 +529,20 @@ def update_challenge(actor, challenge_id: int, data: dict, *, request=None) -> C
     for field in ("case_sensitive_flag", "trim_whitespace_flag"):
         if field in data:
             setattr(challenge, field, bool(data[field]))
+    flag_changed = False
+    if flag_value not in (None, ""):
+        normalized = normalize_flag(
+            str(flag_value),
+            case_sensitive=challenge.case_sensitive_flag,
+            trim_whitespace=challenge.trim_whitespace_flag,
+        )
+        if not normalized:
+            errors.setdefault("flag", []).append("Enter a flag.")
+        else:
+            challenge.flag_hash = hash_flag(normalized)
+            flag_changed = True
     if "release_at" in data:
-        challenge.release_at = data["release_at"]
+        challenge.release_at = _parse_datetime_value(data["release_at"]) if data["release_at"] not in (None, "") else None
     previous_lock_at = challenge.lock_at
     if "lock_at" in data:
         raw_lock = data.get("lock_at")
@@ -408,15 +577,34 @@ def update_challenge(actor, challenge_id: int, data: dict, *, request=None) -> C
         raise _validation_error(errors)
     challenge.updated_by = actor
     challenge.save()
+    after_snapshot = _challenge_snapshot(challenge)
+    changed_fields = sorted(
+        field for field in after_snapshot if before_snapshot.get(field) != after_snapshot.get(field)
+    )
+    if flag_changed and "flag" not in changed_fields:
+        changed_fields.append("flag")
+        changed_fields.sort()
+    state_changed = before_snapshot["state"] != challenge.state
+    if action_code != "challenge.updated":
+        audit_code = action_code
+    elif state_changed and challenge.state == Challenge.State.PUBLISHED:
+        audit_code = "challenge.published"
+    elif state_changed and challenge.state == Challenge.State.DISABLED:
+        audit_code = "challenge.archived"
+    elif state_changed and challenge.state == Challenge.State.DRAFT:
+        audit_code = "challenge.unpublished"
+    else:
+        audit_code = "challenge.updated"
     audit.record(
         actor=actor,
-        action_code="challenge.updated",
+        action_code=audit_code,
         target_type="challenge",
         target_id=challenge.pk,
         event_id=challenge.event_id,
+        reason=(reason or data.get("reason") or "")[:255],
         request=request,
-        before={"state": before["state"], "title": before["title"], "category": before["category"], "points_mode": before["points_mode"]},
-        after={"state": challenge.state, "title": challenge.title, "category": challenge.category.name, "points_mode": challenge.points_mode, "lock_at": challenge.lock_at.isoformat() if challenge.lock_at else None},
+        before=before_snapshot,
+        after={**after_snapshot, "changed_fields": changed_fields},
     )
     _emit_challenge_update_notifications(challenge, before, previous_lock_at)
     return challenge
@@ -631,6 +819,242 @@ def lock_challenge(actor, challenge_id: int, *, request=None) -> Challenge:
 
 
 @transaction.atomic
+def block_challenge(actor, challenge_id: int, reason: str = "", *, request=None) -> Challenge:
+    """Block a challenge so competitors cannot see or access it.
+
+    Existing submissions, solves, ledger entries and timers stay untouched.
+    """
+    _require_permission(actor, PermissionCode.CHALLENGE_MANAGE)
+    challenge = Challenge.objects.select_for_update().select_related("event").filter(pk=challenge_id).first()
+    if challenge is None:
+        raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+    if challenge.event.state == Event.State.ARCHIVED:
+        raise ApiError("EVENT_ARCHIVED", "Archived event challenges cannot be changed.", 409)
+    if challenge.state == Challenge.State.BLOCKED:
+        return challenge
+    if challenge.state not in (Challenge.State.PUBLISHED, Challenge.State.DRAFT):
+        raise ApiError("CHALLENGE_NOT_BLOCKABLE", "Only published or draft challenges can be blocked.", 409)
+    previous_state = challenge.state
+    reason_code = (reason or "").strip()
+    now = timezone.now()
+    challenge.blocked_from_state = previous_state
+    challenge.state = Challenge.State.BLOCKED
+    challenge.blocked_at = now
+    challenge.blocked_by = actor
+    challenge.block_reason = reason_code[:255]
+    challenge.updated_by = actor
+    challenge.save(
+        update_fields=[
+            "state",
+            "blocked_from_state",
+            "blocked_at",
+            "blocked_by",
+            "block_reason",
+            "updated_by",
+            "updated_at",
+        ]
+    )
+    audit.record(
+        actor=actor,
+        action_code="challenge.blocked",
+        target_type="challenge",
+        target_id=challenge.pk,
+        event_id=challenge.event_id,
+        reason=reason_code[:255],
+        request=request,
+        before={"title": challenge.title, "category": challenge.category.name, "state": previous_state},
+        after={
+            "title": challenge.title,
+            "category": challenge.category.name,
+            "state": Challenge.State.BLOCKED,
+            "blocked_from_state": previous_state,
+            "block_reason": reason_code[:255],
+            "blocked_at": now.isoformat(),
+        },
+    )
+    return challenge
+
+
+@transaction.atomic
+def unblock_challenge(actor, challenge_id: int, *, request=None) -> Challenge:
+    """Restore a blocked challenge to its previous publication state."""
+    _require_permission(actor, PermissionCode.CHALLENGE_MANAGE)
+    challenge = Challenge.objects.select_for_update().select_related("event").filter(pk=challenge_id).first()
+    if challenge is None:
+        raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+    if challenge.event.state == Event.State.ARCHIVED:
+        raise ApiError("EVENT_ARCHIVED", "Archived event challenges cannot be changed.", 409)
+    if challenge.state != Challenge.State.BLOCKED:
+        raise ApiError("CHALLENGE_NOT_BLOCKED", "Only blocked challenges can be unblocked.", 409)
+    restore_state = challenge.blocked_from_state
+    if restore_state not in (Challenge.State.DRAFT, Challenge.State.PUBLISHED, Challenge.State.DISABLED):
+        restore_state = Challenge.State.DRAFT
+    if restore_state == Challenge.State.PUBLISHED and not challenge.flag_hash:
+        restore_state = Challenge.State.DRAFT
+    challenge.state = restore_state
+    challenge.blocked_at = None
+    challenge.blocked_by = None
+    challenge.block_reason = ""
+    challenge.blocked_from_state = ""
+    challenge.updated_by = actor
+    challenge.save(
+        update_fields=[
+            "state",
+            "blocked_at",
+            "blocked_by",
+            "block_reason",
+            "blocked_from_state",
+            "updated_by",
+            "updated_at",
+        ]
+    )
+    audit.record(
+        actor=actor,
+        action_code="challenge.unblocked",
+        target_type="challenge",
+        target_id=challenge.pk,
+        event_id=challenge.event_id,
+        request=request,
+        before={"title": challenge.title, "state": Challenge.State.BLOCKED},
+        after={"title": challenge.title, "category": challenge.category.name, "state": challenge.state},
+    )
+    return challenge
+
+
+@transaction.atomic
+def repair_challenge(actor, challenge_id: int, data: dict, *, request=None) -> Challenge:
+    """Repair an existing challenge in place, keeping its identity and records."""
+    payload = {key: value for key, value in data.items() if key != "reason"}
+    return update_challenge(
+        actor,
+        challenge_id,
+        payload,
+        request=request,
+        action_code="challenge.repaired",
+        reason=data.get("reason", "") or "",
+    )
+
+
+@transaction.atomic
+def replace_challenge(actor, challenge_id: int, data: dict, *, request=None) -> dict:
+    """Replace a challenge with new content without rewriting historical results.
+
+    * Without existing submissions or solves, the replacement is applied in
+      place and the original challenge id is preserved.
+    * With existing submissions or solves, a new challenge record is created
+      and explicitly linked to the old one. The old challenge becomes archived
+      (DISABLED) and all old solves, submissions and ledger entries stay as-is.
+    """
+    _require_permission(actor, PermissionCode.CHALLENGE_MANAGE)
+    old = Challenge.objects.select_for_update().select_related("event", "category").filter(pk=challenge_id).first()
+    if old is None:
+        raise ApiError("NOT_FOUND", "Challenge not found.", 404)
+    if old.event.state == Event.State.ARCHIVED:
+        raise ApiError("EVENT_ARCHIVED", "Archived event challenges cannot be changed.", 409)
+    reason = (data.get("reason") or "").strip()[:255]
+    payload = {key: value for key, value in data.items() if key not in ("reason", "replaces_id")}
+    payload["event_id"] = old.event_id
+    has_history = old.solves.exists() or old.submissions.exists()
+    if not has_history:
+        updated = update_challenge(
+            actor, old.pk, payload, request=request, action_code="challenge.replaced", reason=reason
+        )
+        return {
+            "mode": "in_place",
+            "challenge": updated,
+            "previous_challenge": {"id": old.pk, "title": old.title, "state": old.state},
+            "warnings": [],
+        }
+    old_state = old.state
+    old_title = old.title
+    requested_state = payload.get("state") or Challenge.State.DRAFT
+    if isinstance(requested_state, str) and requested_state.strip().upper() == Challenge.State.BLOCKED:
+        raise _validation_error({"state": ["Replacement challenges can be saved as draft or published."]})
+    payload["state"] = requested_state
+    new = create_challenge(actor, payload, request=request)
+    new.replaces = old
+    new.replacement_note = reason
+    new.save(update_fields=["replaces", "replacement_note"])
+    old.state = Challenge.State.DISABLED
+    old.updated_by = actor
+    old.save(update_fields=["state", "updated_by", "updated_at"])
+    audit.record(
+        actor=actor,
+        action_code="challenge.replaced",
+        target_type="challenge",
+        target_id=old.pk,
+        event_id=old.event_id,
+        reason=reason,
+        request=request,
+        before={"id": old.pk, "title": old_title, "state": old_state, "solve_count": old.solve_count},
+        after={
+            "id": old.pk,
+            "title": old_title,
+            "state": Challenge.State.DISABLED,
+            "replacement_id": new.pk,
+            "replacement_title": new.title,
+            "replacement_state": new.state,
+            "history_preserved": True,
+        },
+    )
+    return {
+        "mode": "new_record",
+        "challenge": new,
+        "previous_challenge": {"id": old.pk, "title": old_title, "state": old.state},
+        "warnings": [
+            "This challenge has existing solves or submissions. A new challenge record was created, the old challenge was archived, and all historical scores were preserved without change."
+        ],
+    }
+
+
+def challenge_history_payload(entry, *, titles: dict[int, str]) -> dict:
+    after = entry.after_state or {}
+    before = entry.before_state or {}
+    challenge_id = None
+    if entry.target_type == "challenge" and str(entry.target_id).isdigit():
+        challenge_id = int(entry.target_id)
+    elif after.get("challenge_id"):
+        try:
+            challenge_id = int(after["challenge_id"])
+        except (TypeError, ValueError):
+            challenge_id = None
+    elif after.get("id"):
+        try:
+            challenge_id = int(after["id"])
+        except (TypeError, ValueError):
+            challenge_id = None
+    title = (
+        after.get("title")
+        or before.get("title")
+        or after.get("replacement_title")
+        or titles.get(challenge_id)
+        or ""
+    )
+    actor = entry.actor if entry.actor_id else None
+    return {
+        "id": entry.pk,
+        "action_code": entry.action_code,
+        "action_label": CHALLENGE_ACTION_LABELS.get(entry.action_code, entry.action_code),
+        "challenge_id": challenge_id,
+        "challenge_title": title,
+        "actor": (
+            {
+                "id": actor.pk,
+                "username": actor.username,
+                "full_name": actor.full_name,
+            }
+            if actor is not None
+            else None
+        ),
+        "reason": entry.reason,
+        "created_at": entry.created_at.isoformat(),
+        "before": before or None,
+        "after": after or None,
+        "event_id": entry.event_id,
+    }
+
+
+@transaction.atomic
 def bulk_publish_challenges(actor, data: dict, *, request=None) -> list[Challenge]:
     from apps.notifications import services as notifications
 
@@ -790,7 +1214,13 @@ def add_attachment(actor, challenge_id: int, uploaded, *, request=None) -> Chall
         target_id=attachment.pk,
         event_id=challenge.event_id,
         request=request,
-        after={"challenge_id": challenge.pk, "filename": original, "size": attachment.size, "sha256": digest},
+        after={
+            "challenge_id": challenge.pk,
+            "challenge_title": challenge.title,
+            "filename": original,
+            "size": attachment.size,
+            "sha256": digest,
+        },
     )
     return attachment
 
@@ -829,6 +1259,18 @@ def remove_attachment(actor, challenge_id: int, attachment_id: int, *, request=N
         target_id=attachment.pk,
         event_id=attachment.challenge.event_id,
         request=request,
+        before={
+            "challenge_id": attachment.challenge_id,
+            "challenge_title": attachment.challenge.title,
+            "filename": attachment.original_name,
+        },
+        after={
+            "challenge_id": attachment.challenge_id,
+            "challenge_title": attachment.challenge.title,
+            "attachment_id": attachment.pk,
+            "filename": attachment.original_name,
+            "removed": True,
+        },
     )
 
 
@@ -841,6 +1283,7 @@ def set_flag(actor, challenge_id: int, flag: str, *, reason: str = "", request=N
     normalized = normalize_flag(flag, case_sensitive=challenge.case_sensitive_flag, trim_whitespace=challenge.trim_whitespace_flag)
     if not normalized:
         raise _validation_error({"flag": ["Enter a flag."]})
+    was_configured = bool(challenge.flag_hash)
     challenge.flag_hash = hash_flag(normalized)
     challenge.updated_by = actor
     challenge.save(update_fields=["flag_hash", "updated_by", "updated_at"])
@@ -852,7 +1295,8 @@ def set_flag(actor, challenge_id: int, flag: str, *, reason: str = "", request=N
         event_id=challenge.event_id,
         reason=reason,
         request=request,
-        after={"flag_configured": True},
+        before={"title": challenge.title, "flag_configured": was_configured},
+        after={"title": challenge.title, "flag_configured": True},
     )
     return challenge
 
@@ -892,7 +1336,14 @@ def create_hint(actor, challenge_id: int, data: dict, *, request=None) -> Hint:
         target_id=hint.pk,
         event_id=challenge.event_id,
         request=request,
-        after={"challenge_id": challenge.pk, "order": hint.order, "released": hint.released},
+        after={
+            "challenge_id": challenge.pk,
+            "challenge_title": challenge.title,
+            "hint_id": hint.pk,
+            "hint_title": hint.title,
+            "order": hint.order,
+            "released": hint.released,
+        },
     )
     return hint
 
@@ -935,7 +1386,13 @@ def update_hint(actor, hint_id: int, data: dict, *, request=None) -> Hint:
         target_id=hint.pk,
         event_id=hint.challenge.event_id,
         request=request,
-        after={"challenge_id": hint.challenge_id, "released": hint.released},
+        after={
+            "challenge_id": hint.challenge_id,
+            "challenge_title": hint.challenge.title,
+            "hint_id": hint.pk,
+            "hint_title": hint.title,
+            "released": hint.released,
+        },
     )
     return hint
 

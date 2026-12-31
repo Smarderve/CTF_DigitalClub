@@ -41,6 +41,7 @@ export const challengeStateLabels: Record<string, string> = {
   PUBLISHED: "Published",
   DISABLED: "Disabled",
   ARCHIVED: "Archived",
+  BLOCKED: "Blocked",
 };
 
 export const difficultyLabels: Record<string, string> = {
@@ -262,7 +263,7 @@ export function statusClass(status: string): string {
   if (["APPROVED", "VERIFIED", "ACTIVE", "CHECKED_IN", "CORRECT", "PUBLISHED", "COMPLETED"].includes(status)) {
     return "badge badge-success";
   }
-  if (["REJECTED", "FAILED", "REVOKED", "DISABLED", "INCORRECT", "REPLACED"].includes(status)) {
+  if (["REJECTED", "FAILED", "REVOKED", "DISABLED", "INCORRECT", "REPLACED", "BLOCKED"].includes(status)) {
     return "badge badge-danger";
   }
   if (
