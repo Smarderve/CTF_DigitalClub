@@ -4,11 +4,14 @@ import downloadIcon from "@iconify-icons/lucide/download";
 import ticketIcon from "@iconify-icons/lucide/ticket";
 import { api, ApiError } from "../api/client";
 import type { TicketEligibility, TicketItem } from "../api/types";
+import { useAuth } from "../auth/AuthContext";
 import AppShell from "../components/AppShell";
 import ParticipantAvatar from "../components/ParticipantAvatar";
 import { downloadTicketPdf, downloadTicketPng } from "../ticketDesign";
 
 export default function TicketPage() {
+  const { session } = useAuth();
+  const tourTarget = session?.user.account_category === "GUEST" ? "guest-ticket" : "competitor-ticket";
   const [tickets, setTickets] = useState<TicketItem[]>([]);
   const [eligibility, setEligibility] = useState<TicketEligibility | null>(null);
   const [message, setMessage] = useState("");
@@ -91,7 +94,7 @@ export default function TicketPage() {
       )}
 
       {!loading && !error && eligibility && !eligibility.ticket_eligible && (
-        <section className="ctf-card ctf-ticket-gate" aria-label="Ticket eligibility">
+        <section className="ctf-card ctf-ticket-gate" aria-label="Ticket eligibility" data-tour={tourTarget}>
           <div className="ctf-card-body">
             <h2 className="ctf-ticket-gate-title">Ticket not yet available</h2>
             <p className="ctf-card-copy ctf-ticket-gate-copy">
@@ -102,7 +105,7 @@ export default function TicketPage() {
       )}
 
       {!loading && !error && eligibility?.ticket_eligible && active && (
-        <article className="ctf-ticket" aria-label="Competition ticket">
+        <article className="ctf-ticket" aria-label="Competition ticket" data-tour={tourTarget}>
           <header className="ctf-ticket-head">
             <div>
               <p className="ctf-ticket-brand">KIUT Digital Club · Cyber Competition</p>

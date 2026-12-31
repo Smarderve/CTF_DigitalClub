@@ -42,10 +42,12 @@ export default function AdminEventsPage() {
     <>
       <div className="admin-page">
         {denied ? (
-          <AccessDenied message="Event management needs an active administrator role with MFA." />
+          <div data-tour="admin-events">
+            <AccessDenied message="Event management needs an active administrator role with MFA." />
+          </div>
         ) : (
           <>
-            <div className="section-head">
+            <div className="section-head" data-tour="admin-events">
               <div>
                 <p className="eyebrow">Administration</p>
                 <h1>

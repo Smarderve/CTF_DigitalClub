@@ -264,6 +264,9 @@ export default function CompetitionWorkspacePage() {
   }
 
   const { event, registration } = workspace;
+  // Challenge participation does not wait for administrator approval: a
+  // completed competitor registration (pending review included) is enough.
+  const challengeAccess = workspace.challenge_access ?? workspace.approved;
   const roleLabel = workspace.role === "GUEST" ? "Attendee" : "Competitor";
   const statusLabel =
     workspace.competition_status === "UPCOMING"
@@ -276,7 +279,7 @@ export default function CompetitionWorkspacePage() {
 
   return (
     <AppShell>
-        <section className="workspace-hero ctf-workspace-hero">
+        <section className="workspace-hero ctf-workspace-hero" data-tour={workspace.role === "CHALLENGER" ? "competitor-workspace" : undefined}>
           <div className="workspace-hero-copy">
             <div className="title-row">
               <h1>{event.name}</h1>
@@ -467,9 +470,9 @@ export default function CompetitionWorkspacePage() {
                 </>
               )}
 
-              {workspace.role === "CHALLENGER" && !workspace.approved && (
+              {workspace.role === "CHALLENGER" && !challengeAccess && (
                 <div className="state-panel workspace-locked-panel">
-                  <p className="eyebrow">Approval required</p>
+                  <p className="eyebrow">No challenger access</p>
                   <h3>Challenges are locked</h3>
                   <p>{workspace.challenges.message}</p>
                   {registration ? (
@@ -484,7 +487,7 @@ export default function CompetitionWorkspacePage() {
                 </div>
               )}
 
-              {workspace.role === "CHALLENGER" && workspace.approved && !workspace.challenges.available && (
+              {workspace.role === "CHALLENGER" && challengeAccess && !workspace.challenges.available && (
                 <div className="state-panel workspace-locked-panel">
                   <p className="eyebrow">Not available</p>
                   <h3>Challenges are locked</h3>
@@ -669,7 +672,7 @@ export default function CompetitionWorkspacePage() {
               )}
             </section>
 
-            {workspace.role === "CHALLENGER" && workspace.approved && (
+            {workspace.role === "CHALLENGER" && challengeAccess && (
               <section className="section-block">
                 <div className="section-head">
                   <h2>My submission history</h2>

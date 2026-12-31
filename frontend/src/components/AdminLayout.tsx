@@ -27,6 +27,7 @@ import panelLeftCloseIcon from "@iconify-icons/lucide/panel-left-close";
 import panelLeftOpenIcon from "@iconify-icons/lucide/panel-left-open";
 import searchIcon from "@iconify-icons/lucide/search";
 import bellIcon from "@iconify-icons/lucide/bell";
+import circleHelpIcon from "@iconify-icons/lucide/circle-help";
 import {
   DIGITAL_CLUB_GIRAFFE_HEIGHT,
   DIGITAL_CLUB_GIRAFFE_MARK,
@@ -41,6 +42,8 @@ import { logoutExitDelay, markLogoutReturn } from "./transitionTiming";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { useOptionalNotifications } from "../notifications/NotificationContext";
+import { useGuidedTour } from "../tour/GuidedTourContext";
+import { TOUR_ACCOUNT_MENU_EVENT, TOUR_ADMIN_SETTINGS_EVENT, TOUR_MOBILE_NAV_EVENT } from "../tour/types";
 
 const STORAGE_KEY = "kiut-admin-sidebar-collapsed";
 const DIGITAL_CLUB_URL =
@@ -121,6 +124,7 @@ export default function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { session, logout } = useAuth();
+  const guidedTour = useGuidedTour();
   const notificationState = useOptionalNotifications();
   const unreadCount = notificationState?.unreadCount ?? 0;
   const unreadBadge = unreadCount > 99 ? "99+" : String(unreadCount);
@@ -147,6 +151,29 @@ export default function AdminLayout() {
   }, [location.pathname, location.search]);
 
   useEffect(() => {
+    const onMobileNav = (event: Event) => {
+      const detail = (event as CustomEvent<{ open?: boolean }>).detail;
+      if (typeof detail?.open === "boolean") setMobileOpen(detail.open);
+    };
+    const onAccountMenu = (event: Event) => {
+      const detail = (event as CustomEvent<{ open?: boolean }>).detail;
+      if (typeof detail?.open === "boolean") setAccountOpen(detail.open);
+    };
+    const onAdminSettings = (event: Event) => {
+      const detail = (event as CustomEvent<{ open?: boolean }>).detail;
+      if (typeof detail?.open === "boolean") setSettingsOpen(detail.open);
+    };
+    window.addEventListener(TOUR_MOBILE_NAV_EVENT, onMobileNav);
+    window.addEventListener(TOUR_ACCOUNT_MENU_EVENT, onAccountMenu);
+    window.addEventListener(TOUR_ADMIN_SETTINGS_EVENT, onAdminSettings);
+    return () => {
+      window.removeEventListener(TOUR_MOBILE_NAV_EVENT, onMobileNav);
+      window.removeEventListener(TOUR_ACCOUNT_MENU_EVENT, onAccountMenu);
+      window.removeEventListener(TOUR_ADMIN_SETTINGS_EVENT, onAdminSettings);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!mobileOpen) return undefined;
     const previous = document.activeElement as HTMLElement | null;
     const previousOverflow = document.body.style.overflow;
@@ -168,6 +195,7 @@ export default function AdminLayout() {
     });
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest(".guided-tour-root")) return;
       if (event.key === "Escape") {
         setMobileOpen(false);
         return;
@@ -202,6 +230,7 @@ export default function AdminLayout() {
     if (!settingsOpen) return undefined;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as HTMLElement | null;
+      if (target?.closest(".guided-tour-root, .guided-tour-welcome-layer")) return;
       if (target?.closest("[data-admin-settings-root]")) return;
       setSettingsOpen(false);
     };
@@ -220,6 +249,7 @@ export default function AdminLayout() {
     if (!accountOpen) return undefined;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
+      if (target instanceof Element && target.closest(".guided-tour-root, .guided-tour-welcome-layer")) return;
       if (target && accountRef.current?.contains(target)) return;
       setAccountOpen(false);
     };
@@ -277,6 +307,32 @@ export default function AdminLayout() {
     });
   }
 
+  const adminNavTourKey = (to: string) => {
+    const map: Record<string, string> = {
+      "/admin": "dashboard",
+      "/admin/users": "participants",
+      "/admin/challenges": "challenges",
+      "/admin/scoring": "scoring",
+      "/admin/tickets": "tickets",
+      "/admin/certificates": "certificates",
+      "/admin/announcements": "announcements",
+    };
+    return map[to] ?? "item";
+  };
+
+  const adminToolTourKey = (to: string) => {
+    const map: Record<string, string> = {
+      "/admin/universities": "universities",
+      "/admin/events": "events",
+      "/admin/settings": "settings",
+      "/admin/accounts": "accounts",
+      "/admin/audit": "audit",
+      "/admin/reports": "reports",
+      "/admin/account": "account",
+    };
+    return map[to] ?? "item";
+  };
+
   const navLinks = (isCollapsed: boolean, onNavigate?: () => void) =>
     PRIMARY_NAV.map((item) => (
       <NavLink
@@ -287,6 +343,7 @@ export default function AdminLayout() {
         title={isCollapsed ? item.label : undefined}
         aria-label={isCollapsed ? item.label : undefined}
         data-tooltip={isCollapsed ? item.label : undefined}
+        data-tour={`admin-sidebar-${adminNavTourKey(item.to)}`}
         className={`ctf-nav-item${itemActive(item, location.pathname) ? " active" : ""}`}
       >
         <Icon icon={item.icon as never} className="ctf-nav-icon" width={20} height={20} aria-hidden="true" />
@@ -307,6 +364,7 @@ export default function AdminLayout() {
             to={item.to}
             end={item.end}
             onClick={() => setSettingsOpen(false)}
+            data-tour={`admin-sidebar-${adminToolTourKey(item.to)}`}
             className={({ isActive }) => `ctf-account-link admin-settings-link${isActive || itemActive(item, location.pathname) ? " active" : ""}`}
           >
             <Icon icon={item.icon as never} width={17} height={17} aria-hidden="true" />
@@ -330,6 +388,7 @@ export default function AdminLayout() {
             title={!labelVisible ? "Settings" : undefined}
             aria-label={!labelVisible ? "Settings" : undefined}
             data-tooltip={!labelVisible ? "Settings" : undefined}
+            data-tour="admin-settings-trigger"
           >
             <Icon icon={settingsIcon} className="ctf-nav-icon" width={20} height={20} aria-hidden="true" />
             {labelVisible && <span>Settings</span>}
@@ -350,6 +409,7 @@ export default function AdminLayout() {
             title={!labelVisible ? "Log out" : undefined}
             aria-label={!labelVisible ? "Log out" : undefined}
             data-tooltip={!labelVisible ? "Log out" : undefined}
+            data-tour="admin-sidebar-logout"
           >
             <Icon icon={logOutIcon} className="ctf-nav-icon" width={20} height={20} aria-hidden="true" />
             {labelVisible && <span>Log out</span>}
@@ -428,7 +488,7 @@ export default function AdminLayout() {
     <div
       className={`ctf-app admin-shell${collapsed ? " is-collapsed" : ""}${logoutPhase !== "idle" ? " is-logging-out" : ""}`}
     >
-      <aside className="ctf-app-rail" id="admin-sidebar-navigation" aria-label="Administration navigation">
+      <aside className="ctf-app-rail" id="admin-sidebar-navigation" aria-label="Administration navigation" data-tour="admin-sidebar">
         <div className="ctf-rail-block ctf-rail-brand">
           {brandMarkup(collapsed)}
           <button
@@ -439,6 +499,7 @@ export default function AdminLayout() {
             aria-controls="admin-sidebar-navigation"
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             data-tooltip={collapsed ? "Expand sidebar" : undefined}
+            data-tour="admin-sidebar-collapse"
             onClick={toggleCollapsed}
           >
             <Icon
@@ -474,6 +535,7 @@ export default function AdminLayout() {
             aria-modal="true"
             aria-label="Administration navigation"
             tabIndex={-1}
+            data-tour="admin-sidebar"
           >
             <div className="ctf-rail-block ctf-rail-brand">
               {brandMarkup(false, () => setMobileOpen(false))}
@@ -539,6 +601,7 @@ export default function AdminLayout() {
               className="ctf-rail-block ctf-topbar-round ctf-topbar-bell"
               aria-label="Notifications"
               title="Notifications"
+              data-tour="admin-topbar-notifications"
             >
               <Icon icon={bellIcon as never} width={20} height={20} aria-hidden="true" />
               {unreadCount > 0 && (
@@ -556,12 +619,13 @@ export default function AdminLayout() {
                 title="Profile menu"
                 aria-haspopup="menu"
                 aria-expanded={accountOpen}
+                data-tour="admin-account-trigger"
                 onClick={() => setAccountOpen((open) => !open)}
               >
                 <ParticipantAvatar name={fullName} src={session?.user.avatar_url} variant={session?.user.avatar_variant} size="sm" />
               </button>
               {accountOpen && (
-                <div className="ctf-account-menu" role="menu">
+                <div className="ctf-account-menu" role="menu" data-tour="admin-account-menu">
                   <div className="ctf-account-meta">
                     <strong>{fullName}</strong>
                     {email && <span>{email}</span>}
@@ -588,6 +652,19 @@ export default function AdminLayout() {
                     <Icon icon={userRoundIcon as never} width={16} height={16} aria-hidden="true" />
                     <span>Account settings</span>
                   </Link>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ctf-account-link"
+                    data-tour="admin-account-help"
+                    onClick={() => {
+                      setAccountOpen(false);
+                      guidedTour.openHelp();
+                    }}
+                  >
+                    <Icon icon={circleHelpIcon as never} width={16} height={16} aria-hidden="true" />
+                    <span>Help &amp; walkthrough</span>
+                  </button>
                   <a href={DIGITAL_CLUB_URL} role="menuitem" className="ctf-account-link">
                     <Icon icon={externalLinkIcon as never} width={16} height={16} aria-hidden="true" />
                     <span>Digital Club website</span>
@@ -596,6 +673,7 @@ export default function AdminLayout() {
                     type="button"
                     role="menuitem"
                     className="ctf-account-link ctf-account-signout"
+                    data-tour="admin-account-logout"
                     onClick={handleLogout}
                   >
                     <Icon icon={logOutIcon as never} width={16} height={16} aria-hidden="true" />

@@ -25,15 +25,15 @@ export default function AdminSettingsPage() {
     };
   }, []);
 
-  if (loading) return <div className="admin-loading" role="status">Loading competition settings…</div>;
+  if (loading) return <div className="admin-loading" role="status" data-tour="admin-settings">Loading competition settings…</div>;
   if (error || !data?.event) {
-    return <div className="alert alert-error" role="alert">{error || "No settings available."}</div>;
+    return <div className="alert alert-error" role="alert" data-tour="admin-settings">{error || "No settings available."}</div>;
   }
 
   const event = data.event;
   return (
     <div className="admin-page">
-      <div className="section-head">
+      <div className="section-head" data-tour="admin-settings">
         <div>
           <p className="eyebrow">Administration</p>
           <h1>

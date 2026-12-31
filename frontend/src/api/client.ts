@@ -49,7 +49,9 @@ import type {
   SubmissionResult,
   TicketItem,
   TicketListResponse,
-  TicketStats,
+  TicketStats,
+  TourStateResponse,
+  TourStateUpdate,
   OfficialCertificate,
   ParticipantSearchResponse,
   ProfileData,
@@ -363,10 +365,17 @@ export const api = {
       method: "POST",
       body: JSON.stringify({}),
     }),
-  replayOnboarding: () =>
-    request<{ role: string; completed: boolean; completed_at: string | null }>("/onboarding/replay/", {
-      method: "POST",
-      body: JSON.stringify({}),
+  replayOnboarding: () =>
+    request<{ role: string; completed: boolean; completed_at: string | null }>("/onboarding/replay/", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  getTourState: (version: string) =>
+    request<TourStateResponse>(`/onboarding/tour/?version=${encodeURIComponent(version)}`),
+  updateTourState: (payload: TourStateUpdate) =>
+    request<TourStateResponse>("/onboarding/tour/", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
     }),
   getPublicCompetition: (eventSlug?: string) =>
     request<PublicCompetition>("/competition/public/" + (eventSlug ? `?event=${encodeURIComponent(eventSlug)}` : "")),

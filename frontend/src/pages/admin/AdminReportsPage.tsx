@@ -43,7 +43,7 @@ export default function AdminReportsPage() {
 
   return (
     <div className="admin-page">
-      <div className="section-head">
+      <div className="section-head" data-tour="admin-reports">
         <div>
           <p className="eyebrow">Administration</p>
           <h1>

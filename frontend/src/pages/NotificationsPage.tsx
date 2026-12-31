@@ -5,6 +5,7 @@ import checkCheckIcon from "@iconify-icons/lucide/check-check";
 import externalLinkIcon from "@iconify-icons/lucide/external-link";
 import { Link, useSearchParams } from "react-router-dom";
 import type { NotificationItem } from "../api/types";
+import { useAuth } from "../auth/AuthContext";
 import AppShell from "../components/AppShell";
 import ParticipantAvatar from "../components/ParticipantAvatar";
 import { errorMessage, formatDateTime, formatMessageTimestamps, labelFor, notificationCategoryLabels } from "../format";
@@ -31,6 +32,9 @@ function preview(message: string, max = 105): string {
 }
 
 export default function NotificationsPage() {
+  const { session } = useAuth();
+  const isGuest = session?.user.account_category === "GUEST";
+  const tourTarget = isGuest ? "guest-notification-center" : "competitor-notification-center";
   const { items, unreadCount, loading, error, refresh, markRead, markAllRead } = useNotifications();
   const [params, setParams] = useSearchParams();
   const openParam = params.get("open");
@@ -142,7 +146,7 @@ export default function NotificationsPage() {
         </div>
       )}
 
-      <div className="ctf-notif-toolbar">
+      <div className="ctf-notif-toolbar" data-tour={tourTarget}>
         <div className="ctf-notif-tabs" role="tablist" aria-label="Notification filter">
           {(["all", "unread", "read"] as FilterName[]).map((value) => (
             <button

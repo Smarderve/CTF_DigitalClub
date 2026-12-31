@@ -1,3 +1,5 @@
+import re
+
 from django.http import FileResponse
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -18,10 +20,9 @@ from apps.registrations.serializers import (
 )
 from common.exceptions import ApiError
 from common.policy import (
-    account_can_participate,
+    challenge_access_registrations,
     ensure_participant_access,
     event_is_playable,
-    registration_is_approved,
 )
 from common.permissions import (
     ActiveAccount,
@@ -151,6 +152,43 @@ class OnboardingReplayView(SecureAPIView):
         return Response(participant.set_onboarding_state(request.user, completed=False))
 
 
+TOUR_VERSION_RE = re.compile(r"^[A-Za-z0-9._-]{1,20}$")
+
+
+def _tour_version(value) -> str:
+    version = str(value or "1").strip()
+    if not TOUR_VERSION_RE.fullmatch(version):
+        raise ApiError("VALIDATION_ERROR", "A valid walkthrough version is required.", 400)
+    return version
+
+
+class OnboardingTourStateView(SecureAPIView):
+    """Per-user walkthrough state; ownership comes from the session only."""
+
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def get(self, request):
+        version = _tour_version(request.query_params.get("version"))
+        return Response(participant.get_onboarding_tour_state(request.user, version))
+
+    def patch(self, request):
+        version = _tour_version(request.data.get("version"))
+        changes = {}
+        for key in ("completed", "dismissed", "started"):
+            if key in request.data:
+                if not isinstance(request.data[key], bool):
+                    raise ApiError("VALIDATION_ERROR", f"{key} must be true or false.", 400)
+                changes[key] = request.data[key]
+        if "last_step" in request.data:
+            value = request.data["last_step"]
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ApiError("VALIDATION_ERROR", "last_step must be a non-negative integer.", 400)
+            changes["last_step"] = value
+        if not changes:
+            raise ApiError("VALIDATION_ERROR", "No walkthrough state fields were provided.", 400)
+        return Response(participant.set_onboarding_tour_state(request.user, version, changes))
+
+
 class CompetitionWorkspaceView(SecureAPIView):
     permission_classes = [IsAuthenticated, SessionAccount]
 
@@ -183,12 +221,26 @@ class ParticipantChallengeResultsView(SecureAPIView):
 
 
 def _require_approved_challenger(user):
+    """Legacy challenger gate: a completed competitor registration is enough.
+
+    Administrator approval is not a prerequisite for challenge access; guests
+    and rejected, cancelled or expired registrations stay excluded.
+    """
     role = participant.participant_role(user)
     if role != "CHALLENGER":
         raise ApiError("FORBIDDEN", "This area is only available to challengers.", 403)
-    registration = ensure_participant_access(user) or participant.primary_registration(user)
-    if not registration or not registration_is_approved(registration) or not account_can_participate(user):
-        raise ApiError("FORBIDDEN", "Your registration must be approved before you can access challenges.", 403)
+    ensure_participant_access(user)
+    registration = (
+        challenge_access_registrations(user)
+        .order_by("-submitted_at", "-id")
+        .first()
+    )
+    if registration is None:
+        raise ApiError(
+            "FORBIDDEN",
+            "You need an active challenger registration to access challenges.",
+            403,
+        )
     return registration
 
 

@@ -360,6 +360,10 @@ export default function DashboardPage() {
   if (!data) return null;
 
   const isGuest = data.role === "GUEST";
+  // Challenge participation does not wait for administrator approval: a
+  // completed competitor registration (pending review included) is enough.
+  const challengeAccess = data.challenge_access ?? data.approved;
+  const tourPrefix = isGuest ? "guest" : "competitor";
   const roleLabel = isGuest ? "Guest" : "Challenger";
   const registration = data.registration;
   const event = data.event;
@@ -409,7 +413,7 @@ export default function DashboardPage() {
           </div>
         ) : null}
 
-        <section className="ctf-home-hero" aria-labelledby="home-player-name">
+        <section className="ctf-home-hero" aria-labelledby="home-player-name" data-tour={`${tourPrefix}-dashboard-hero`}>
           <div className="ctf-home-hero-grid" aria-hidden="true" />
           <div className="ctf-home-hero-main">
             <div className="ctf-home-identity">
@@ -427,7 +431,7 @@ export default function DashboardPage() {
                   <span>@{data.username}</span>
                   {universityName ? <span>{universityName}</span> : null}
                   {progression ? <span>{progression.tier.label} · Level {progression.level}</span> : null}
-                  {!progression ? <span>{isGuest ? "Competition observer" : data.approved ? "Competitor" : "Application pending"}</span> : null}
+                  {!progression ? <span>{isGuest ? "Competition observer" : challengeAccess ? "Competitor" : "Application pending"}</span> : null}
                 </div>
                 <div className="ctf-home-hero-actions">
                   <Link to={profileLink} className="ctf-home-btn ctf-home-btn--primary">
@@ -436,7 +440,7 @@ export default function DashboardPage() {
                   </Link>
                   {event ? (
                     <Link to={workspaceLink} className="ctf-home-btn ctf-home-btn--ghost">
-                      {isGuest ? "Open workspace" : data.approved ? "Open workspace" : "View workspace"}
+                      {isGuest || challengeAccess ? "Open workspace" : "View workspace"}
                       <ShellIcon icon={arrowUpRightIcon} size={15} />
                     </Link>
                   ) : null}
@@ -450,7 +454,7 @@ export default function DashboardPage() {
             </div>
 
             {progression && performance ? (
-              <div className="ctf-home-rank-panel">
+              <div className="ctf-home-rank-panel" data-tour="competitor-dashboard-progression">
                 <div className="ctf-home-rank-art">
                   <RankEmblem rank={progression.tier.key} size={132} />
                 </div>
@@ -486,14 +490,16 @@ export default function DashboardPage() {
                   <img src={DIGITAL_CLUB_LOGO_TRANSPARENT} alt="" width={DIGITAL_CLUB_LOGO_WIDTH} height={DIGITAL_CLUB_LOGO_HEIGHT} className="ctf-home-guest-mark" />
                 </div>
                 <div className="ctf-home-rank-copy">
-                  <p className="ctf-home-rank-kicker">{isGuest ? "Guest access" : data.approved ? "Competition access" : "Application status"}</p>
-                  <h2>{isGuest ? "Observer" : data.approved ? "Competitor" : "Under review"}</h2>
+                  <p className="ctf-home-rank-kicker">{isGuest ? "Guest access" : challengeAccess ? "Competition access" : "Application status"}</p>
+                  <h2>{isGuest ? "Observer" : challengeAccess ? "Competitor" : registration ? "Under review" : "Not registered"}</h2>
                   <p className="ctf-home-rank-desc">
                     {isGuest
                       ? "Follow live standings, announcements and the public challenge lineup."
-                      : data.approved
+                      : challengeAccess
                         ? "Your progression starts with your first solved challenge."
-                        : "Challenge access opens after your registration is approved."}
+                        : registration
+                          ? "Challenge access opens once your challenger registration is active."
+                          : "Register for the competition to start competing."}
                   </p>
                 </div>
               </div>
@@ -519,7 +525,7 @@ export default function DashboardPage() {
         </section>
 
         {isGuest ? (
-          <div className="ctf-home-layout ctf-home-layout--guest">
+          <div className="ctf-home-layout ctf-home-layout--guest" data-tour="guest-dashboard-overview">
             <div className="ctf-home-main-col">
               <Panel
                 title="Competition standings"
@@ -551,7 +557,7 @@ export default function DashboardPage() {
                 <div className="ctf-home-guest-cta">
                   <div>
                     <strong>{challengeItems.length > 0 ? `${challengeItems.length} challenges are released.` : "Competition lineup"}</strong>
-                    <p>Browse challenge metadata. Flag submission and challenge details need an approved Challenger registration.</p>
+                    <p>Browse challenge metadata. Flag submission and challenge details need a Challenger registration.</p>
                   </div>
                   <Link to="/challenges" className="ctf-home-btn ctf-home-btn--primary">View challenges</Link>
                 </div>
@@ -582,7 +588,7 @@ export default function DashboardPage() {
           </div>
         ) : performance && progression ? (
           <>
-            <section className="ctf-home-stats" aria-label="Player performance">
+            <section className="ctf-home-stats" aria-label="Player performance" data-tour="competitor-dashboard-performance">
               <div className="ctf-home-stat ctf-home-stat--position">
                 <div className="ctf-home-stat-top">
                   <span className="ctf-home-stat-label">
@@ -790,7 +796,7 @@ export default function DashboardPage() {
                 <div className="ctf-home-status-actions">
                   {event ? (
                     <Link className="button" to={workspaceLink}>
-                      {data.approved ? "Open workspace" : "View workspace"}
+                      {challengeAccess ? "Open workspace" : "View workspace"}
                     </Link>
                   ) : null}
                   <Link className="button button-secondary" to={registration ? "/applications" : "/register"}>

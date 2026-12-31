@@ -153,7 +153,7 @@ export default function AdminScoringPage() {
   return (
     <>
       <div className="admin-page">
-        <div className="section-head">
+        <div className="section-head" data-tour="admin-scoring">
           <div>
             <p className="eyebrow">Administration</p>
             <h1>

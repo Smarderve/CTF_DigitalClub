@@ -197,9 +197,9 @@ export default function ChallengesPage() {
 
       {dashboard && isGuest && (
         <>
-          <p className="hint ctf-guest-note">
+          <p className="hint ctf-guest-note" data-tour="guest-challenge-metadata">
             Guest view shows challenge names, categories and difficulty only. Challenge descriptions, hints and files
-            need an approved competitor registration.
+            need a competitor registration.
           </p>
           {metadata.length === 0 ? (
             <div className="empty-state">No challenges yet.</div>
@@ -327,7 +327,7 @@ export default function ChallengesPage() {
                 ))}
               </div>
 
-              <div className="ctf-challenge-toolbar" aria-label="Challenge filters">
+              <div className="ctf-challenge-toolbar" aria-label="Challenge filters" data-tour="competitor-challenge-filters">
                 <input
                   aria-label="Search challenges"
                   placeholder="Search challenges"

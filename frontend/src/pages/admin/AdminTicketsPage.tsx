@@ -470,7 +470,7 @@ export default function AdminTicketsPage() {
 
   return (
     <div className="admin-page">
-      <div className="section-head">
+      <div className="section-head" data-tour="admin-tickets">
         <div>
           <p className="eyebrow">Venue operations</p>
           <h1>

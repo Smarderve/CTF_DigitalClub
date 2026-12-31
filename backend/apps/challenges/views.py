@@ -10,31 +10,42 @@ from apps.challenges import services
 from apps.challenges import timers as timer_services
 from apps.challenges.models import Challenge, ChallengeAttachment, Hint
 from apps.events.models import Event
-from apps.registrations.models import RegistrationStatus
 from apps.registrations.participant import participant_role
 from common.exceptions import ApiError
 from common.policy import (
-    account_can_participate,
-    approved_registration_statuses,
+    challenge_access_registrations,
     challenges_available,
     ensure_participant_access,
-    registration_is_approved,
 )
 from common.permissions import RequiresAnyAdminAccess, SessionAccount, SecureAPIView, require_permission
 
 
 def _eligible(user, event=None):
+    """Resolve the registration that authorises challenge participation.
+
+    A completed competitor registration is enough; approval is not a
+    prerequisite. Guests and decided-against registrations stay excluded.
+    """
     if participant_role(user) != "CHALLENGER":
         raise ApiError("FORBIDDEN", "This area is only available to challengers.", 403)
     ensure_participant_access(user, event=event)
-    queryset = user.event_registrations.select_related("event").filter(status__in=approved_registration_statuses())
-    if event is not None:
-        queryset = queryset.filter(event=event)
-    registration = queryset.order_by("-submitted_at", "-id").first()
-    if registration is None or not registration_is_approved(registration) or not account_can_participate(user):
+    registration = (
+        challenge_access_registrations(user, event=event)
+        .order_by("-submitted_at", "-id")
+        .first()
+    )
+    if registration is None:
         if event is not None:
-            raise ApiError("FORBIDDEN", "Your registration must be approved for this competition before you can access challenges.", 403)
-        raise ApiError("FORBIDDEN", "Your registration must be approved before you can access challenges.", 403)
+            raise ApiError(
+                "FORBIDDEN",
+                "You need an active challenger registration for this competition to access challenges.",
+                403,
+            )
+        raise ApiError(
+            "FORBIDDEN",
+            "You need an active challenger registration to access challenges.",
+            403,
+        )
     return registration
 
 

@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { AuthErrorScreen, RequireAuth } from "./components/Layout";
 import LoadingScreen from "./components/LoadingScreen";
+import GuidedTourProvider from "./tour/GuidedTourProvider";
 import LogoReveal from "./components/LogoReveal";
 import { ENTRY_REVEAL_STORAGE_KEY } from "./components/transitionTiming";
 import AuthExperience from "./pages/AuthExperience";
@@ -167,6 +168,8 @@ function AppRoutes() {
   const showBoot = bootOverlay || bootBlocking;
   const showError = !isPublicVerification && status === "error";
   const showRoutes = isPublicVerification || (!bootBlocking && status !== "error");
+  const tourActive =
+    status === "authenticated" && Boolean(session) && !playReveal && !isAuthEntryPath(location.pathname);
 
   return (
     <>
@@ -177,6 +180,7 @@ function AppRoutes() {
       ) : showRoutes ? (
         <>
           <EntrySurface active={playReveal}>
+            <GuidedTourProvider active={tourActive}>
             <Routes>
       <Route element={<AuthExperience />}>
         <Route path="/login" element={<LoginPage />} />
@@ -331,6 +335,7 @@ function AppRoutes() {
       </Route>
       <Route path="*" element={<NotFoundPage />} />
             </Routes>
+            </GuidedTourProvider>
           </EntrySurface>
           {playReveal && <LogoReveal onDone={handleRevealDone} />}
         </>

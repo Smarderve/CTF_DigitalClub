@@ -48,12 +48,12 @@ export default function AdminAccountsPage() {
     }
   };
 
-  if (loading) return <div className="admin-loading" role="status">Loading administrator accounts…</div>;
-  if (error) return <div className="alert alert-error" role="alert">{error}</div>;
+  if (loading) return <div className="admin-loading" role="status" data-tour="admin-accounts">Loading administrator accounts…</div>;
+  if (error) return <div className="alert alert-error" role="alert" data-tour="admin-accounts">{error}</div>;
 
   return (
     <div className="admin-page">
-      <div className="section-head">
+      <div className="section-head" data-tour="admin-accounts">
         <div>
           <p className="eyebrow">Administration</p>
           <h1>

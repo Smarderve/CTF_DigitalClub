@@ -9,6 +9,7 @@ urlpatterns = [
     path("events/<slug:slug>/workspace/", views.CompetitionWorkspaceView.as_view(), name="competition-workspace"),
     path("onboarding/complete/", views.OnboardingCompleteView.as_view(), name="onboarding-complete"),
     path("onboarding/replay/", views.OnboardingReplayView.as_view(), name="onboarding-replay"),
+    path("onboarding/tour/", views.OnboardingTourStateView.as_view(), name="onboarding-tour"),
     path("competition/public/", views.PublicCompetitionView.as_view(), name="competition-public"),
     path("competition/leaderboard/", views.ParticipantLeaderboardView.as_view(), name="competition-leaderboard"),
     path(

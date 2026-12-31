@@ -21,7 +21,10 @@ import xIcon from "@iconify-icons/lucide/x";
 import logOutIcon from "@iconify-icons/lucide/log-out";
 import userRoundIcon from "@iconify-icons/lucide/user-round";
 import externalLinkIcon from "@iconify-icons/lucide/external-link";
+import circleHelpIcon from "@iconify-icons/lucide/circle-help";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { useGuidedTour } from "../tour/GuidedTourContext";
+import { TOUR_ACCOUNT_MENU_EVENT, TOUR_MOBILE_NAV_EVENT } from "../tour/types";
 import LogoReveal from "./LogoReveal";
 import { logoutExitDelay, markLogoutReturn } from "./transitionTiming";
 import { api } from "../api/client";
@@ -117,6 +120,15 @@ const SETTINGS_ITEM: NavItem = {
   match: ["/settings"],
 };
 
+const TOUR_NAV_KEYS: Record<string, string> = {
+  "/": "home",
+  "/challenges": "challenges",
+  "/leaderboard": "leaderboard",
+  "/tickets": "tickets",
+  "/certificates": "certificates",
+  "/settings": "settings",
+};
+
 function itemActive(item: NavItem, pathname: string) {
   if (item.end) return pathname === item.to;
   return (item.match ?? [item.to]).some((path) => pathname === path || pathname.startsWith(`${path}/`));
@@ -149,6 +161,7 @@ function readCollapsedPreference(): boolean {
 
 export default function AppShell({ children }: { children: ReactNode }) {
     const { session, logout } = useAuth();
+  const guidedTour = useGuidedTour();
   const notificationState = useOptionalNotifications();
   const unreadCount = notificationState?.unreadCount ?? 0;
   const unreadBadge = unreadCount > 99 ? "99+" : String(unreadCount);
@@ -172,6 +185,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
       : session?.user.account_category === "GUEST"
         ? "Attendee"
         : "Competitor";
+  const tourPrefix = session?.is_administrator
+    ? "admin"
+    : session?.user.account_category === "GUEST"
+      ? "guest"
+      : "competitor";
 
   useEffect(() => {
     try {
@@ -188,6 +206,23 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   useEffect(() => {
+    const onMobileNav = (event: Event) => {
+      const detail = (event as CustomEvent<{ open?: boolean }>).detail;
+      if (typeof detail?.open === "boolean") setMobileOpen(detail.open);
+    };
+    const onAccountMenu = (event: Event) => {
+      const detail = (event as CustomEvent<{ open?: boolean }>).detail;
+      if (typeof detail?.open === "boolean") setAccountOpen(detail.open);
+    };
+    window.addEventListener(TOUR_MOBILE_NAV_EVENT, onMobileNav);
+    window.addEventListener(TOUR_ACCOUNT_MENU_EVENT, onAccountMenu);
+    return () => {
+      window.removeEventListener(TOUR_MOBILE_NAV_EVENT, onMobileNav);
+      window.removeEventListener(TOUR_ACCOUNT_MENU_EVENT, onAccountMenu);
+    };
+  }, []);
+
+  useEffect(() => {
     if (mobileOpen) {
       const onKeyDown = (event: KeyboardEvent) => {
         if (event.key === "Escape") setMobileOpen(false);
@@ -202,6 +237,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     if (!accountOpen) return undefined;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
+      if (target instanceof Element && target.closest(".guided-tour-root, .guided-tour-welcome-layer")) return;
       if (target && accountRef.current?.contains(target)) return;
       setAccountOpen(false);
     };
@@ -259,6 +295,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           title={isCollapsed ? item.label : undefined}
           aria-label={isCollapsed ? item.label : undefined}
           data-tooltip={isCollapsed ? item.label : undefined}
+          data-tour={`${tourPrefix}-sidebar-${TOUR_NAV_KEYS[item.to] ?? "item"}`}
           className={`ctf-nav-item${itemActive(item, pathname) ? " active" : ""}`}
         >
           <Icon className="ctf-nav-icon" />
@@ -276,6 +313,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         title={isCollapsed ? SETTINGS_ITEM.label : undefined}
         aria-label={isCollapsed ? SETTINGS_ITEM.label : undefined}
         data-tooltip={isCollapsed ? SETTINGS_ITEM.label : undefined}
+        data-tour={`${tourPrefix}-sidebar-settings`}
         className={`ctf-settings-link${itemActive(SETTINGS_ITEM, pathname) ? " active" : ""}`}
       >
         <Icon className="ctf-nav-icon" />
@@ -286,7 +324,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className={`ctf-app${collapsed ? " is-collapsed" : ""}${logoutPhase !== "idle" ? " is-logging-out" : ""}`}>
-      <aside className="ctf-app-rail" id="sidebar-navigation" aria-label="Cyber CTF navigation">
+      <aside className="ctf-app-rail" id="sidebar-navigation" aria-label="Cyber CTF navigation" data-tour={`${tourPrefix}-sidebar`}>
         <div className="ctf-rail-block ctf-rail-brand">
           <Link to="/" className="ctf-rail-brand-link" aria-label="Cyber CTF dashboard" title={collapsed ? "Cyber CTF dashboard" : undefined}>
             {collapsed ? (
@@ -312,6 +350,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             aria-controls="sidebar-navigation"
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             data-tooltip={collapsed ? "Expand sidebar" : undefined}
+            data-tour={`${tourPrefix}-sidebar-collapse`}
             onClick={toggleCollapsed}
           >
             <SidebarIcon collapsed={collapsed} />
@@ -332,7 +371,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       {mobileOpen && (
         <div className="ctf-drawer-layer">
           <button type="button" className="ctf-drawer-backdrop" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />
-          <aside className="ctf-drawer" role="dialog" aria-modal="true" aria-label="Cyber CTF navigation">
+          <aside className="ctf-drawer" role="dialog" aria-modal="true" aria-label="Cyber CTF navigation" data-tour={`${tourPrefix}-sidebar`}>
             <div className="ctf-rail-block ctf-rail-brand">
               <Link to="/" className="ctf-rail-brand-link" onClick={() => setMobileOpen(false)}>
                 <img src={DIGITAL_CLUB_LOGO_TRANSPARENT} alt="" width={DIGITAL_CLUB_LOGO_WIDTH} height={DIGITAL_CLUB_LOGO_HEIGHT} />
@@ -399,6 +438,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 aria-label={notificationState.settings.sound_enabled ? "Mute live announcement sounds" : "Enable live announcement sounds"}
                 aria-pressed={notificationState.settings.sound_enabled}
                 title={`Live announcement sounds: ${notificationState.settings.sound_enabled ? "on" : "off"}`}
+                data-tour={`${tourPrefix}-topbar-sound`}
                 onClick={() => {
                   void notificationState
                     .updateSettings({ sound_enabled: !notificationState.settings.sound_enabled })
@@ -409,7 +449,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               </button>
             )}
 
-            <Link to="/notifications" className="ctf-rail-block ctf-topbar-round ctf-topbar-bell" aria-label="Notifications" title="Notifications">
+            <Link to="/notifications" className="ctf-rail-block ctf-topbar-round ctf-topbar-bell" aria-label="Notifications" title="Notifications" data-tour={`${tourPrefix}-topbar-notifications`}>
               <BellIcon />
               {unreadCount > 0 && (
                 <span className="ctf-notification-badge" aria-hidden="true" data-unread={unreadCount}>
@@ -426,12 +466,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 title="Profile menu"
                 aria-haspopup="menu"
                 aria-expanded={accountOpen}
+                data-tour={`${tourPrefix}-account-trigger`}
                 onClick={() => setAccountOpen((open) => !open)}
               >
                 <ParticipantAvatar name={fullName} src={session?.user.avatar_url} variant={session?.user.avatar_variant} size="sm" />
               </button>
               {accountOpen && (
-                <div className="ctf-account-menu" role="menu">
+                <div className="ctf-account-menu" role="menu" data-tour={`${tourPrefix}-account-menu`}>
                   <div className="ctf-account-meta">
                     <strong>{fullName}</strong>
                     {email && <span>{email}</span>}
@@ -443,15 +484,28 @@ export default function AppShell({ children }: { children: ReactNode }) {
                       <span>Public profile</span>
                     </Link>
                   )}
-                  <Link to="/settings" role="menuitem" className="ctf-account-link" onClick={() => setAccountOpen(false)}>
+                  <Link to="/settings" role="menuitem" className="ctf-account-link" data-tour={`${tourPrefix}-account-settings-link`} onClick={() => setAccountOpen(false)}>
                     <ShellIcon icon={settingsIcon} size={16} />
                     <span>Account settings</span>
                   </Link>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ctf-account-link"
+                    data-tour={`${tourPrefix}-account-help`}
+                    onClick={() => {
+                      setAccountOpen(false);
+                      guidedTour.openHelp();
+                    }}
+                  >
+                    <ShellIcon icon={circleHelpIcon} size={16} />
+                    <span>Help &amp; walkthrough</span>
+                  </button>
                   <a href={DIGITAL_CLUB_URL} role="menuitem" className="ctf-account-link">
                     <ShellIcon icon={externalLinkIcon} size={16} />
                     <span>Digital Club website</span>
                   </a>
-                  <button type="button" role="menuitem" className="ctf-account-link ctf-account-signout" onClick={() => void handleLogout()}>
+                  <button type="button" role="menuitem" className="ctf-account-link ctf-account-signout" data-tour={`${tourPrefix}-account-logout`} onClick={() => void handleLogout()}>
                     <ShellIcon icon={logOutIcon} size={16} />
                     <span>Log out</span>
                   </button>

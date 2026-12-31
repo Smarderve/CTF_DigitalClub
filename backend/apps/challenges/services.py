@@ -18,16 +18,13 @@ from apps.audit import services as audit
 from apps.challenges.categories import CATEGORY_DEFINITIONS
 from apps.challenges.models import Challenge, ChallengeAttachment, Hint, HintAccess
 from apps.events.models import Event
-from apps.registrations.models import RegistrationStatus
 from apps.scoring import services as scoring
 from common.exceptions import ApiError
 from common.policy import (
-    account_can_participate,
-    approved_registration_statuses,
+    challenge_access_registrations,
     challenges_available,
     development_mode,
     ensure_participant_access,
-    registration_is_approved,
 )
 
 ALLOWED_ATTACHMENT_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".zip", ".txt", ".md", ".csv", ".json", ".py", ".pcap", ".wav", ".log"}
@@ -911,17 +908,32 @@ def update_hint(actor, hint_id: int, data: dict, *, request=None) -> Hint:
 
 
 def _approved_challenger(user, event: Event | None = None):
+    """Resolve the registration that authorises challenge participation.
+
+    Administrator approval is not a prerequisite: a completed competitor
+    registration (including one still under review) is enough. Guests,
+    rejected, cancelled and expired registrations stay excluded.
+    """
     if user.account_category == User.AccountCategory.GUEST and not development_mode():
         raise ApiError("FORBIDDEN", "Guests cannot access challenge content.", 403)
     ensure_participant_access(user, event=event)
-    queryset = user.event_registrations.select_related("event").filter(status__in=approved_registration_statuses())
-    if event is not None:
-        queryset = queryset.filter(event=event)
-    registration = queryset.order_by("-submitted_at", "-id").first()
-    if registration is None or not registration_is_approved(registration) or not account_can_participate(user):
+    registration = (
+        challenge_access_registrations(user, event=event)
+        .order_by("-submitted_at", "-id")
+        .first()
+    )
+    if registration is None:
         if event is not None:
-            raise ApiError("FORBIDDEN", "Your registration must be approved for this competition before you can access challenges.", 403)
-        raise ApiError("FORBIDDEN", "Your registration must be approved before you can access challenges.", 403)
+            raise ApiError(
+                "FORBIDDEN",
+                "You need an active challenger registration for this competition to access challenges.",
+                403,
+            )
+        raise ApiError(
+            "FORBIDDEN",
+            "You need an active challenger registration to access challenges.",
+            403,
+        )
     return registration
 
 

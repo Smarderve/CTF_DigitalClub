@@ -47,7 +47,7 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="admin-page">
-      <div className="section-head">
+      <div className="section-head" data-tour="admin-dashboard">
         <div>
           <p className="eyebrow">Administration</p>
           <h1>
@@ -58,7 +58,7 @@ export default function AdminDashboardPage() {
       </div>
 
       {data.event && (
-        <section className="admin-card" aria-labelledby="competition-status-heading">
+        <section className="admin-card" aria-labelledby="competition-status-heading" data-tour="admin-dashboard-status">
           <h2 id="competition-status-heading">Competition status</h2>
           <div className="admin-grid cols-3">
             <div><strong>{data.event.name}</strong><br />{data.event.state_label}</div>
@@ -71,7 +71,7 @@ export default function AdminDashboardPage() {
         </section>
       )}
 
-      <section className="admin-card" aria-labelledby="key-numbers-heading">
+      <section className="admin-card" aria-labelledby="key-numbers-heading" data-tour="admin-dashboard-metrics">
         <h2 id="key-numbers-heading">Key numbers</h2>
         <div className="admin-grid cols-4">
           {stat("Registered users", data.users.total, `${data.users.competitors} competitors · ${data.users.guests} guests`)}

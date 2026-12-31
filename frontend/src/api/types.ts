@@ -640,6 +640,8 @@ export interface DashboardCompetition {
     can_cancel: boolean;
   };
   approved: boolean;
+  /** Challenge participation does not wait for administrator approval. */
+  challenge_access?: boolean;
   competition_status: "UPCOMING" | "ACTIVE" | "COMPLETED" | "NOT_STARTED";
   competition_active: boolean;
   countdown_target: string | null;
@@ -754,6 +756,8 @@ export interface DashboardData {
   } | null;
   competitions?: DashboardCompetition[];
   approved: boolean;
+  /** Challenge participation does not wait for administrator approval. */
+  challenge_access?: boolean;
   competition_status: "UPCOMING" | "ACTIVE" | "COMPLETED" | "NOT_STARTED";
   competition_active: boolean;
   countdown_target: string | null;
@@ -774,6 +778,25 @@ export interface DashboardData {
   certificate?: { available: boolean; message: string };
 }
 
+export interface TourStateResponse {
+  role: "COMPETITOR" | "GUEST" | "ADMIN";
+  version: string;
+  completed: boolean;
+  dismissed: boolean;
+  started: boolean;
+  last_step: number;
+  updated_at: string | null;
+  completed_at: string | null;
+}
+
+export interface TourStateUpdate {
+  version: string;
+  completed?: boolean;
+  dismissed?: boolean;
+  started?: boolean;
+  last_step?: number;
+}
+
 export interface WorkspaceChallengeMetadata {
   id: number;
   title: string;
@@ -789,6 +812,8 @@ export interface CompetitionWorkspace {
   workspace_message: string;
   registration: DashboardData["registration"];
   approved: boolean;
+  /** Challenge participation does not wait for administrator approval. */
+  challenge_access?: boolean;
   competition_status: "UPCOMING" | "ACTIVE" | "COMPLETED" | "NOT_STARTED";
   competition_active: boolean;
   countdown_target: string | null;

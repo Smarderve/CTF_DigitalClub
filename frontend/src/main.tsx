@@ -13,6 +13,7 @@ import "./boot.css";
 import "./dashboard.css";
 import "./admin.css";
 import "./home.css";
+import "./tour/tour.css";
 
 initPreferences();
 

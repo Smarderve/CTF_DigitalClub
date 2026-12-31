@@ -18,6 +18,16 @@ ALL_REGISTRATION_STATUSES = [
     "EXPIRED",
 ]
 
+# A completed competitor registration is enough for challenge participation.
+# Approval stays a separate review decision and never blocks the challenge
+# workspace for an otherwise eligible competitor.
+CHALLENGE_ACCESS_REGISTRATION_STATUSES = (
+    "SUBMITTED",
+    "SLOT_RESERVED",
+    "UNDER_REVIEW",
+    "APPROVED",
+)
+
 
 def development_mode() -> bool:
     return bool(getattr(settings, "DEVELOPMENT_MODE", False))
@@ -53,6 +63,79 @@ def approved_registration_statuses() -> list[str]:
 
 def active_account_statuses() -> list[str]:
     return ["ACTIVE", "PENDING_VERIFICATION"]
+
+
+def challenge_access_statuses() -> list[str]:
+    """Registration statuses that may use competitor challenge features."""
+    return list(CHALLENGE_ACCESS_REGISTRATION_STATUSES)
+
+
+def registration_is_challenge_eligible(registration) -> bool:
+    """True when a registration permits competitor challenge participation.
+
+    Pending review is not an approval gate for challenge access, but guest,
+    rejected, cancelled and expired registrations remain ineligible. The stored
+    registration is never changed by this decision.
+    """
+    if registration is None:
+        return False
+    if getattr(registration, "audience", None) != "COMPETITOR":
+        return False
+    return getattr(registration, "status", None) in CHALLENGE_ACCESS_REGISTRATION_STATUSES
+
+
+def registration_can_view_challenge_results(registration) -> bool:
+    """Challenge solve results remain visible to approved guests as well."""
+    if registration is None:
+        return False
+    return registration_is_approved(registration) or registration_is_challenge_eligible(registration)
+
+
+def registration_permits_challenge_access(registration) -> bool:
+    """Challenge participation decision for one registration.
+
+    Production: a completed competitor registration (pending review included)
+    is enough; approval stays a separate review decision. Development mode
+    keeps the historic testing policy where any completed registration
+    (including guest registrations) grants the challenger experience.
+    """
+    if registration is None:
+        return False
+    if development_mode():
+        return registration_is_approved(registration)
+    return registration_is_challenge_eligible(registration)
+
+
+def challenge_access_registrations(user, event=None):
+    """Queryset of challenge-eligible registrations for a user.
+
+    In production only competitor registrations with a completed status may
+    use challenge features. Development mode keeps the historic behaviour of
+    accepting any completed registration regardless of audience, because
+    development testing gives every participant account the challenger
+    experience.
+    """
+    from apps.accounts.models import User
+    from apps.registrations.models import Registration
+
+    if user is None or not getattr(user, "is_authenticated", False):
+        return Registration.objects.none()
+    if not account_can_participate(user):
+        return Registration.objects.none()
+    if not development_mode() and user.account_category != User.AccountCategory.COMPETITOR:
+        return Registration.objects.none()
+    queryset = Registration.objects.filter(user=user)
+    if development_mode():
+        queryset = queryset.filter(status__in=approved_registration_statuses())
+    else:
+        queryset = queryset.filter(
+            audience="COMPETITOR",
+            status__in=CHALLENGE_ACCESS_REGISTRATION_STATUSES,
+        )
+    queryset = queryset.select_related("event", "university")
+    if event is not None:
+        queryset = queryset.filter(event=event)
+    return queryset
 
 
 def event_is_playable(event) -> bool:

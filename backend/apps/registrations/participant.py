@@ -1,7 +1,9 @@
 """Separate Challenger and Guest dashboard payloads, onboarding and public standings."""
 
 from collections import Counter
+from copy import deepcopy
 
+from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -11,12 +13,13 @@ from apps.registrations.models import Registration, RegistrationStatus
 from common.policy import (
     account_can_participate,
     active_account_statuses,
-    approved_registration_statuses,
     challenges_available,
     development_mode,
     ensure_participant_access,
     event_is_playable,
+    registration_can_view_challenge_results,
     registration_is_approved,
+    registration_permits_challenge_access,
 )
 
 
@@ -142,12 +145,18 @@ def _competition_entry(user: User, registration: Registration) -> dict:
     approved = bool(
         registration_is_approved(registration) and account_can_participate(user)
     )
+    # Challenge participation does not wait for administrator approval: a
+    # completed competitor registration (pending review included) is enough.
+    challenge_access = bool(
+        registration_permits_challenge_access(registration) and account_can_participate(user)
+    )
     now = timezone.now()
     active = event_is_playable(event)
     return {
         "event": _event_payload(event),
         "registration": _registration_payload(registration),
         "approved": approved,
+        "challenge_access": challenge_access,
         "competition_status": _competition_status(event, now),
         "competition_active": active,
         "countdown_target": (
@@ -186,6 +195,14 @@ def workspace_payload(user: User, slug: str) -> dict:
         and registration_is_approved(registration)
         and account_can_participate(user)
     )
+    # Challenge participation does not wait for administrator approval: a
+    # completed competitor registration (pending review included) is enough.
+    challenge_access = bool(
+        role == "CHALLENGER"
+        and registration is not None
+        and registration_permits_challenge_access(registration)
+        and account_can_participate(user)
+    )
     now = timezone.now()
     competition_active = event_is_playable(event)
     competition_status = _competition_status(event, now)
@@ -216,22 +233,22 @@ def workspace_payload(user: User, slug: str) -> dict:
     if role == "GUEST":
         challenge_available = False
         if approved:
-            challenge_message = "Guest accounts can view released challenge metadata only. Challenge details and flag submission need an approved Challenger registration."
+            challenge_message = "Guest accounts can view released challenge metadata only. Challenge details and flag submission need a Challenger registration."
         else:
             challenge_message = "Challenge metadata becomes available after your Guest registration is approved."
         if not approved:
             challenge_metadata = []
-    elif not approved:
+    elif not challenge_access:
         challenge_available = False
         challenge_metadata = []
         if registration is None:
-            challenge_message = "Join this competition and receive approval to access challenges."
+            challenge_message = "Join this competition with a challenger registration to access challenges."
         elif registration.status == RegistrationStatus.REJECTED:
             challenge_message = "Your application was not approved. Challenges are not available for this registration."
         elif registration.status in (RegistrationStatus.CANCELLED, RegistrationStatus.EXPIRED):
             challenge_message = "This registration is no longer active. Challenges are not available."
         else:
-            challenge_message = "Challenges become available after your registration is approved."
+            challenge_message = "Challenges need an active competitor registration for this competition."
     elif not challenges_available(event):
         challenge_available = False
         challenge_message = "Challenges are not available for this event."
@@ -247,7 +264,7 @@ def workspace_payload(user: User, slug: str) -> dict:
 
     progress = None
     submission_history: list[dict] = []
-    if approved and role == "CHALLENGER":
+    if challenge_access:
         solve_count = Solve.objects.filter(event=event, user=user).count()
         progress = {
             "released_challenges": released_total,
@@ -265,21 +282,23 @@ def workspace_payload(user: User, slug: str) -> dict:
         if item.status == Announcement.Status.PUBLISHED
     ]
 
-    workspace_message = (
-        "Compete, submit flags and track your progress."
-        if approved and role == "CHALLENGER" and challenges_available(event)
-        else "Your competition workspace is ready."
-        if approved
-        else "This workspace opens after your registration is approved."
-    )
+    if challenge_access and challenges_available(event):
+        workspace_message = "Compete, submit flags and track your progress."
+    elif role == "GUEST" and not approved:
+        workspace_message = "This workspace opens after your guest registration is approved."
+    elif approved or challenge_access:
+        workspace_message = "Your competition workspace is ready."
+    else:
+        workspace_message = "This workspace opens once you have an active challenger registration."
     return {
         "event": _event_payload(event),
         "role": role,
         "username": user.username,
-        "workspace_access": approved,
+        "workspace_access": bool(approved or challenge_access),
         "workspace_message": workspace_message,
         "registration": _registration_payload(registration),
         "approved": approved,
+        "challenge_access": challenge_access,
         "competition_status": competition_status,
         "competition_active": competition_active,
         "countdown_target": (
@@ -373,7 +392,7 @@ def leaderboard_payload(user: User, event_slug: str | None = None) -> dict:
 
 
 def challenge_results_payload(user: User, challenge_id: int) -> dict:
-    """Public solve results for one challenge, for approved participants only."""
+    """Public solve results for one challenge, for eligible participants only."""
     from apps.challenges.models import Challenge
     from apps.events.models import Event
     from apps.submissions.models import Solve
@@ -384,13 +403,16 @@ def challenge_results_payload(user: User, challenge_id: int) -> dict:
         raise ApiError("NOT_FOUND", "Challenge not found.", 404)
     event = challenge.event
     ensure_participant_access(user, event=event)
-    approved = Registration.objects.filter(
-        event=event,
-        user=user,
-        status__in=approved_registration_statuses(),
-    ).exists()
-    if not approved or not account_can_participate(user):
-        raise ApiError("FORBIDDEN", "Your registration must be approved to view challenge results.", 403)
+    registration = (
+        Registration.objects.filter(event=event, user=user)
+        .select_related("event", "university")
+        .order_by("-submitted_at", "-id")
+        .first()
+    )
+    # Challenge results stay visible to approved guests and to competitors
+    # whose registration permits challenge access (pending review included).
+    if registration is None or not registration_can_view_challenge_results(registration) or not account_can_participate(user):
+        raise ApiError("FORBIDDEN", "You need an active registration for this competition to view challenge results.", 403)
     from common.policy import challenges_available
 
     if not challenges_available(event):
@@ -474,6 +496,14 @@ def dashboard_payload(user: User) -> dict:
         and registration_is_approved(registration)
         and account_can_participate(user)
     )
+    # Challenge participation does not wait for administrator approval: a
+    # completed competitor registration (pending review included) is enough.
+    challenge_access = bool(
+        role == "CHALLENGER"
+        and registration
+        and registration_permits_challenge_access(registration)
+        and account_can_participate(user)
+    )
     competition_active = bool(event and event_is_playable(event))
     starts_at = event.starts_at if event else None
     countdown_target = (
@@ -536,6 +566,7 @@ def dashboard_payload(user: User) -> dict:
         "registration": _registration_payload(registration),
         "competitions": [_competition_entry(user, item) for item in registrations],
         "approved": approved,
+        "challenge_access": challenge_access,
         "competition_status": competition_status,
         "competition_active": competition_active,
         "countdown_target": countdown_target,
@@ -572,29 +603,31 @@ def dashboard_payload(user: User) -> dict:
         return base
 
     # Challenger-only fields. Guests never receive challenge content.
-    catalogue_available = bool(approved and challenges_available(event))
-    if not approved:
-        challenge_message = "Challenges become available after your registration is approved."
+    catalogue_available = bool(challenge_access and challenges_available(event))
+    if not challenge_access:
+        challenge_message = "Challenges become available once you have an active challenger registration."
     elif not challenges_available(event):
         challenge_message = "Challenges are not available for this event."
     else:
         challenge_message = "Challenges are now available."
-    if not approved:
-        dashboard_message = (
-            "Your registration is under review. Challenges and competition privileges "
-            "become available after your application is approved."
-        )
-    elif not challenges_available(event):
-        dashboard_message = "Your competition workspace is ready."
-    else:
+    if challenge_access and challenges_available(event):
         dashboard_message = "Compete, submit flags and track your progress."
+    elif challenge_access:
+        dashboard_message = "Your competition workspace is ready."
+    elif registration is None:
+        dashboard_message = "Register for the competition to start competing."
+    else:
+        dashboard_message = (
+            "Challenges and competition privileges need an active challenger registration. "
+            "Check your application status for details."
+        )
     challenge_items = []
     solve_history = []
     performance = None
     recommended_challenges = []
     new_challenges = []
     activity = []
-    if approved and event is not None and role == "CHALLENGER":
+    if challenge_access and event is not None and role == "CHALLENGER":
         from datetime import timedelta
 
         from apps.announcements.models import Announcement
@@ -755,3 +788,90 @@ def set_onboarding_state(user: User, *, completed: bool) -> dict:
         "completed": completed,
         "completed_at": getattr(user, field).isoformat() if getattr(user, field) else None,
     }
+
+
+def onboarding_tour_role(user: User) -> str:
+    """Return the stable role key for the guided walkthrough."""
+    if user.is_administrator:
+        return "ADMIN"
+    if user.account_category == User.AccountCategory.GUEST:
+        return "GUEST"
+    return "COMPETITOR"
+
+
+def _tour_bucket(user: User, version: str) -> dict:
+    tours = user.onboarding_tours if isinstance(user.onboarding_tours, dict) else {}
+    role_map = tours.get(onboarding_tour_role(user))
+    if not isinstance(role_map, dict):
+        return {}
+    bucket = role_map.get(version)
+    return bucket if isinstance(bucket, dict) else {}
+
+
+def _tour_payload(role: str, version: str, bucket: dict) -> dict:
+    return {
+        "role": role,
+        "version": version,
+        "completed": bool(bucket.get("completed", False)),
+        "dismissed": bool(bucket.get("dismissed", False)),
+        "started": bool(bucket.get("started", False)),
+        "last_step": int(bucket.get("last_step", 0) or 0),
+        "updated_at": bucket.get("updated_at"),
+        "completed_at": bucket.get("completed_at"),
+    }
+
+
+def get_onboarding_tour_state(user: User, version: str = "1") -> dict:
+    role = onboarding_tour_role(user)
+    return _tour_payload(role, version, _tour_bucket(user, version))
+
+
+def set_onboarding_tour_state(user: User, version: str, changes: dict) -> dict:
+    """Update only the signed-in user's tour state for one role and version."""
+    # Lock the owner's row so concurrent PATCH requests cannot overwrite each
+    # other's tour progress or legacy onboarding flag.
+    with transaction.atomic():
+        locked = User.objects.select_for_update().get(pk=user.pk)
+        role = onboarding_tour_role(locked)
+        tours = deepcopy(locked.onboarding_tours) if isinstance(locked.onboarding_tours, dict) else {}
+        role_map = tours.setdefault(role, {})
+        if not isinstance(role_map, dict):
+            role_map = {}
+            tours[role] = role_map
+        bucket = role_map.get(version)
+        bucket = dict(bucket) if isinstance(bucket, dict) else {}
+        now = timezone.now()
+
+        if "last_step" in changes:
+            bucket["last_step"] = max(0, int(changes["last_step"]))
+        if "started" in changes:
+            bucket["started"] = bool(changes["started"])
+        if "dismissed" in changes:
+            bucket["dismissed"] = bool(changes["dismissed"])
+        if "completed" in changes:
+            completed = bool(changes["completed"])
+            bucket["completed"] = completed
+            if completed:
+                bucket["completed_at"] = now.isoformat()
+                bucket["dismissed"] = False
+                bucket["started"] = True
+            else:
+                bucket["completed_at"] = None
+        bucket["updated_at"] = now.isoformat()
+        role_map[version] = bucket
+        locked.onboarding_tours = tours
+        update_fields = ["onboarding_tours", "updated_at"]
+
+        # Keep the legacy participant onboarding flags aligned with the tour.
+        if role in ("COMPETITOR", "GUEST") and "completed" in changes:
+            field = (
+                "onboarding_guest_completed_at"
+                if role == "GUEST"
+                else "onboarding_challenger_completed_at"
+            )
+            setattr(locked, field, now if bucket.get("completed") else None)
+            update_fields.append(field)
+
+        locked.save(update_fields=update_fields)
+        return _tour_payload(role, version, bucket)
+

@@ -162,7 +162,7 @@ export default function ChallengeDetailPage() {
 
       {!loading && !error && challenge && (
         <>
-          <header className="ctf-page-head ctf-challenge-head">
+          <header className="ctf-page-head ctf-challenge-head" data-tour="competitor-challenge-detail">
             <div>
               <p className="ctf-challenge-category">
                 <CategoryGlyph category={challenge.category} size={15} />
@@ -317,7 +317,7 @@ export default function ChallengeDetailPage() {
               </div>
             </article>
 
-            <aside className="ctf-card ctf-challenge-submit">
+            <aside className="ctf-card ctf-challenge-submit" data-tour="competitor-challenge-workflow">
               <div className="ctf-card-head">
                 <h2 className="ctf-card-heading">
                   <Icon icon={flagIcon as never} className="ctf-card-heading-icon" width={18} height={18} aria-hidden="true" />
@@ -329,6 +329,7 @@ export default function ChallengeDetailPage() {
                 {!challenge.solved && challenge.timer_status === "PAUSED" ? (
                   <p className="ctf-muted">Resume the challenge timer before submitting a flag.</p>
                 ) : (
+                  <div data-tour="competitor-flag-input">
                   <FlagSubmissionForm
                     challenge={challenge}
                     inputId="flag-input"
@@ -337,10 +338,11 @@ export default function ChallengeDetailPage() {
                       setChallenge(refreshed);
                     }}
                   />
+                  </div>
                 )}
 
                 {!challenge.solved && challenge.timer_status !== "RUNNING" && (
-                  <div className="ctf-challenge-start-block">
+                  <div className="ctf-challenge-start-block" data-tour="competitor-challenge-start">
                     <button
                       type="button"
                       className="button button-full button-start"

@@ -17,7 +17,9 @@ import { usePolling } from "../hooks/usePolling";
 
 export default function LeaderboardPage() {
   const { session } = useAuth();
-  const intervalMs = session?.user.account_category === "GUEST" ? 10000 : 5000;
+  const isGuest = session?.user.account_category === "GUEST";
+  const tourTarget = isGuest ? "guest-leaderboard" : "competitor-leaderboard";
+  const intervalMs = isGuest ? 10000 : 5000;
   const { data, loading, error, refresh } = usePolling(() => api.getLeaderboard(), intervalMs);
 
   return (
@@ -60,7 +62,7 @@ export default function LeaderboardPage() {
       )}
 
       {data?.event && (
-        <section className="ctf-card ctf-leaderboard-card" aria-labelledby="leaderboard-heading">
+        <section className="ctf-card ctf-leaderboard-card" aria-labelledby="leaderboard-heading" data-tour={tourTarget}>
           <div className="ctf-card-head">
             <div>
               <h2 id="leaderboard-heading">{data.event.name}</h2>

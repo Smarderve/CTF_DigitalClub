@@ -138,10 +138,12 @@ export default function AdminUniversitiesPage() {
     <>
       <div className="admin-page">
         {!canManage ? (
-          <AccessDenied message="University management needs the university.manage permission." />
+          <div data-tour="admin-universities">
+            <AccessDenied message="University management needs the university.manage permission." />
+          </div>
         ) : (
           <>
-            <section className="landing-head">
+            <section className="landing-head" data-tour="admin-universities">
               <p className="eyebrow">Administration</p>
               <h1>
                 <Icon icon={buildingIcon as never} className="admin-heading-icon" width={24} height={24} aria-hidden="true" />

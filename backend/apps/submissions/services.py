@@ -19,35 +19,47 @@ from apps.challenges.models import Challenge
 from apps.events.models import Event
 from apps.notifications import live as live_notifications
 from apps.progression import services as progression
-from apps.registrations.models import RegistrationStatus
 from apps.scoring import services as scoring
 from apps.scoring.models import ScoreLedger
 from apps.submissions.models import Solve, Submission
 from common.exceptions import ApiError
 from common.policy import (
-    account_can_participate,
-    approved_registration_statuses,
+    challenge_access_registrations,
     challenges_available,
     development_mode,
     ensure_participant_access,
-    registration_is_approved,
 )
 
 logger = logging.getLogger(__name__)
 
 
 def _eligible_registration(user, *, event=None, require_active_event=True):
+    """Resolve the registration that authorises flag submission.
+
+    A completed competitor registration (pending review included) is enough;
+    approval is not a prerequisite. Guests and rejected, cancelled or expired
+    registrations stay excluded.
+    """
     if user.account_category == User.AccountCategory.GUEST and not development_mode():
         raise ApiError("FORBIDDEN", "Guests cannot submit flags.", 403)
     ensure_participant_access(user, event=event)
-    queryset = user.event_registrations.select_related("event").filter(status__in=approved_registration_statuses())
-    if event is not None:
-        queryset = queryset.filter(event=event)
-    registration = queryset.order_by("-submitted_at", "-id").first()
-    if registration is None or not registration_is_approved(registration) or not account_can_participate(user):
+    registration = (
+        challenge_access_registrations(user, event=event)
+        .order_by("-submitted_at", "-id")
+        .first()
+    )
+    if registration is None:
         if event is not None:
-            raise ApiError("FORBIDDEN", "Your registration must be approved for this competition before you can submit flags.", 403)
-        raise ApiError("FORBIDDEN", "Your registration must be approved before you can submit flags.", 403)
+            raise ApiError(
+                "FORBIDDEN",
+                "You need an active challenger registration for this competition before you can submit flags.",
+                403,
+            )
+        raise ApiError(
+            "FORBIDDEN",
+            "You need an active challenger registration before you can submit flags.",
+            403,
+        )
     if require_active_event and not challenges_available(registration.event):
         raise ApiError("COMPETITION_NOT_ACTIVE", "Challenges are not available for this event.", 409)
     return registration
@@ -145,7 +157,7 @@ def submit_flag(user, *, challenge_id, flag: str, request=None) -> dict:
     if cid is not None:
         candidate = Challenge.objects.select_related("event").filter(pk=cid).first()
     if candidate is not None:
-        # Select the approved registration for the challenge's own competition.
+        # Select the eligible registration for the challenge's own competition.
         registration = _eligible_registration(user, event=candidate.event)
         event = registration.event
         challenge = _find_challenge(registration, challenge_id)

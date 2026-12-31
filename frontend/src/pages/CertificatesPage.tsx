@@ -6,6 +6,7 @@ import externalLinkIcon from "@iconify-icons/lucide/external-link";
 import eyeIcon from "@iconify-icons/lucide/eye";
 import { api } from "../api/client";
 import type { CertificateType, OfficialCertificate, OfficialCertificateState } from "../api/types";
+import { useAuth } from "../auth/AuthContext";
 import AppShell from "../components/AppShell";
 import {
   SAMPLE_CERTIFICATE_TYPES,
@@ -17,6 +18,8 @@ import { errorMessage } from "../format";
 type Mode = "sample" | "official";
 
 export default function CertificatesPage() {
+  const { session } = useAuth();
+  const tourTarget = session?.user.account_category === "GUEST" ? "guest-certificates" : "competitor-certificates";
   const [mode, setMode] = useState<Mode>("sample");
   const [sampleType, setSampleType] = useState<CertificateType>("COMPETITOR_PARTICIPATION");
   const [samplePosition, setSamplePosition] = useState<1 | 2 | 3>(1);
@@ -76,7 +79,7 @@ export default function CertificatesPage() {
         </h1>
       </header>
 
-      <div className="ctf-mode-tabs" role="tablist" aria-label="Certificate modes">
+      <div className="ctf-mode-tabs" role="tablist" aria-label="Certificate modes" data-tour={tourTarget}>
         <button
           type="button"
           role="tab"

@@ -53,7 +53,7 @@ export default function AdminUsersPage() {
 
   return (
     <div className="admin-page">
-      <div className="section-head">
+      <div className="section-head" data-tour="admin-participants">
         <div>
           <p className="eyebrow">Participants</p>
           <h1>

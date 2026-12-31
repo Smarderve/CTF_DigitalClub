@@ -228,6 +228,94 @@ class DashboardAndPrivacyTests(Phase2TestMixin, APITestCase):
         self.assertIsNotNone(self.guest.onboarding_guest_completed_at)
         self.assertIsNone(self.guest.onboarding_challenger_completed_at)
 
+    def test_versioned_role_tour_state_persists_for_owner_only(self):
+        client = self.participant_client(self.challenger)
+        initial = client.get("/api/v1/onboarding/tour/?version=1")
+        self.assertEqual(initial.status_code, 200, initial.content)
+        self.assertEqual(
+            initial.json(),
+            {
+                "role": "COMPETITOR",
+                "version": "1",
+                "completed": False,
+                "dismissed": False,
+                "started": False,
+                "last_step": 0,
+                "updated_at": None,
+                "completed_at": None,
+            },
+        )
+
+        saved = client.patch(
+            "/api/v1/onboarding/tour/",
+            {"version": "1", "started": True, "last_step": 4, "dismissed": True},
+            format="json",
+            HTTP_X_CSRFTOKEN=self.csrf_token(client),
+        )
+        self.assertEqual(saved.status_code, 200, saved.content)
+        self.assertTrue(saved.json()["dismissed"])
+        self.assertEqual(saved.json()["last_step"], 4)
+        self.assertIsNotNone(saved.json()["updated_at"])
+
+        completed = client.patch(
+            "/api/v1/onboarding/tour/",
+            {"version": "1", "completed": True},
+            format="json",
+            HTTP_X_CSRFTOKEN=self.csrf_token(client),
+        )
+        self.assertTrue(completed.json()["completed"])
+        self.assertFalse(completed.json()["dismissed"])
+        self.assertIsNotNone(completed.json()["completed_at"])
+        self.challenger.refresh_from_db()
+        self.assertIsNotNone(self.challenger.onboarding_challenger_completed_at)
+
+        # Another version and another role do not share state.
+        next_version = client.get("/api/v1/onboarding/tour/?version=2").json()
+        self.assertFalse(next_version["completed"])
+        guest_client = self.participant_client(self.guest)
+        guest_state = guest_client.get("/api/v1/onboarding/tour/?version=1").json()
+        self.assertEqual(guest_state["role"], "GUEST")
+        self.assertFalse(guest_state["completed"])
+
+        # The client cannot choose another role or user id.
+        forged = client.patch(
+            "/api/v1/onboarding/tour/",
+            {"version": "1", "completed": False, "role": "ADMIN", "user_id": self.guest.pk},
+            format="json",
+            HTTP_X_CSRFTOKEN=self.csrf_token(client),
+        )
+        self.assertEqual(forged.status_code, 200, forged.content)
+        self.assertEqual(forged.json()["role"], "COMPETITOR")
+        self.guest.refresh_from_db()
+        self.assertEqual(self.guest.onboarding_tours, {})
+
+        bad_version = client.get("/api/v1/onboarding/tour/?version=bad version!")
+        self.assertEqual(bad_version.status_code, 400)
+        bad_step = client.patch(
+            "/api/v1/onboarding/tour/",
+            {"version": "1", "last_step": -1},
+            format="json",
+            HTTP_X_CSRFTOKEN=self.csrf_token(client),
+        )
+        self.assertEqual(bad_step.status_code, 400)
+
+    def test_administrator_tour_state_is_separate(self):
+        admin = self.make_admin(email="tour-admin@example.ac.tz", role=RoleName.REGISTRATION_APPROVER)
+        admin_client = self.admin_client(admin)
+        initial = admin_client.get("/api/v1/onboarding/tour/?version=1")
+        self.assertEqual(initial.status_code, 200, initial.content)
+        self.assertEqual(initial.json()["role"], "ADMIN")
+        saved = admin_client.patch(
+            "/api/v1/onboarding/tour/",
+            {"version": "1", "started": True, "last_step": 11},
+            format="json",
+            HTTP_X_CSRFTOKEN=self.csrf_token(admin_client),
+        )
+        self.assertEqual(saved.status_code, 200, saved.content)
+        self.assertEqual(saved.json()["last_step"], 11)
+        admin.refresh_from_db()
+        self.assertIn("ADMIN", admin.onboarding_tours)
+
     def test_pending_challenger_is_not_shown_unavailable_challenges_as_solvable(self):
         pending = self.make_participant(
             "pending@example.ac.tz",

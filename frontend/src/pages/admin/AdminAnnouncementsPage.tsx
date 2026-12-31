@@ -261,7 +261,7 @@ export default function AdminAnnouncementsPage() {
   return (
     <>
       <div className="admin-page">
-        <div className="section-head">
+        <div className="section-head" data-tour="admin-announcements">
           <div>
             <p className="eyebrow">Administration</p>
             <h1>

@@ -123,7 +123,7 @@ export default function AdminAuditPage() {
   return (
     <>
       <div className="admin-page">
-        <div className="section-head">
+        <div className="section-head" data-tour="admin-audit">
           <div>
             <p className="eyebrow">Oversight</p>
             <h1>

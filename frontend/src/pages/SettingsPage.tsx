@@ -17,6 +17,7 @@ import paletteIcon from "@iconify-icons/lucide/palette";
 import saveIcon from "@iconify-icons/lucide/save";
 import settingsIcon from "@iconify-icons/lucide/settings";
 import userRoundIcon from "@iconify-icons/lucide/user-round";
+import circleHelpIcon from "@iconify-icons/lucide/circle-help";
 import { api, ApiError, fieldErrors } from "../api/client";
 import type { Gender, ProfileData, University, UsernameAvailability } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -38,8 +39,9 @@ import {
   type PhoneCountry,
 } from "../phone";
 import { usePreferences } from "../theme";
+import { TourHelpContent } from "../tour/GuidedTourHelp";
 
-type Section = "general" | "appearance" | "account" | "notifications" | "privacy" | "security";
+type Section = "general" | "appearance" | "account" | "notifications" | "privacy" | "security" | "help";
 
 const SECTIONS: Array<{ id: Section; label: string; icon: ReactNode }> = [
   { id: "general", label: "General", icon: <Icon icon={settingsIcon as never} width={18} height={18} aria-hidden="true" /> },
@@ -48,6 +50,7 @@ const SECTIONS: Array<{ id: Section; label: string; icon: ReactNode }> = [
   { id: "notifications", label: "Notifications", icon: <Icon icon={bellIcon as never} width={18} height={18} aria-hidden="true" /> },
   { id: "privacy", label: "Privacy", icon: <Icon icon={lockIcon as never} width={18} height={18} aria-hidden="true" /> },
   { id: "security", label: "Security", icon: <Icon icon={keyRoundIcon as never} width={18} height={18} aria-hidden="true" /> },
+  { id: "help", label: "Help", icon: <Icon icon={circleHelpIcon as never} width={18} height={18} aria-hidden="true" /> },
 ];
 
 const APPROVED_UNIVERSITIES = ["kiut", "udsm", "dit", "cbe", "ifm", "uniqueacademy"];
@@ -489,10 +492,16 @@ export default function SettingsPage() {
     typeof Intl !== "undefined"
       ? Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ")
       : "UTC";
+  const settingsTourTarget =
+    session?.is_administrator || profile?.account_category === "ADMINISTRATOR"
+      ? "admin-account-settings"
+      : profile?.account_category === "GUEST"
+        ? "guest-settings"
+        : "competitor-settings";
 
   return (
     <AppShell>
-      <header className="ctf-page-head">
+      <header className="ctf-page-head" data-tour={settingsTourTarget}>
         <h1>
           <Icon icon={settingsIcon as never} className="ctf-page-heading-icon" width={24} height={24} aria-hidden="true" />
           Settings
@@ -1019,6 +1028,19 @@ export default function SettingsPage() {
                     <p className="ctf-muted ctf-settings-note">
                       Email, phone number, ticket credentials and registration details are never shown on your public profile.
                     </p>
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {section === "help" && (
+              <div id="settings-panel-help" className="ctf-settings-stack">
+                <section className="ctf-card" aria-labelledby="settings-help-title">
+                  <div className="ctf-card-head">
+                    <h2 id="settings-help-title">Help &amp; walkthrough</h2>
+                  </div>
+                  <div className="ctf-card-body">
+                    <TourHelpContent />
                   </div>
                 </section>
               </div>

@@ -70,6 +70,8 @@ class User(AbstractBaseUser):
     is_anonymized = models.BooleanField(default=False)
     onboarding_challenger_completed_at = models.DateTimeField(null=True, blank=True)
     onboarding_guest_completed_at = models.DateTimeField(null=True, blank=True)
+    # Versioned, role-scoped walkthrough state. Contains no sensitive data.
+    onboarding_tours = models.JSONField(default=dict, blank=True)
 
     # MFA (administrator accounts). The TOTP secret is stored encrypted.
     mfa_secret_encrypted = models.TextField(blank=True, default="")

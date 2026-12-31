@@ -3,10 +3,14 @@ import { Icon } from "@iconify/react";
 import megaphoneIcon from "@iconify-icons/lucide/megaphone";
 import { api } from "../api/client";
 import type { OfficialAnnouncement } from "../api/types";
+import { useAuth } from "../auth/AuthContext";
 import AppShell from "../components/AppShell";
 import { errorMessage, formatDateTime, formatMessageTimestamps } from "../format";
 
 export default function AnnouncementsPage() {
+  const { session } = useAuth();
+  const isGuest = session?.user.account_category === "GUEST";
+  const tourTarget = isGuest ? "guest-announcements" : "competitor-announcements";
   const [items, setItems] = useState<OfficialAnnouncement[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +38,7 @@ export default function AnnouncementsPage() {
 
   return (
     <AppShell>
-      <header className="ctf-page-head">
+      <header className="ctf-page-head" data-tour={tourTarget}>
         <h1>
           <Icon icon={megaphoneIcon as never} className="ctf-page-heading-icon" width={24} height={24} aria-hidden="true" />
           Announcements
