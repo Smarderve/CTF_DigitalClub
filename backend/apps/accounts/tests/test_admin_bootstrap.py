@@ -168,8 +168,8 @@ class AdminBootstrapAndRecoveryTests(ApiTestMixin, APITestCase):
             "/api/v1/auth/password/change/",
             {
                 "current_password": temporary_password,
-                "new_password": "New-Admin-Pass-2026!",
-                "new_password_confirm": "New-Admin-Pass-2026!",
+                "new_password": "New-Secure-Pass-2026!",
+                "new_password_confirm": "New-Secure-Pass-2026!",
             },
         )
         self.assertEqual(changed.status_code, 204, changed.content)

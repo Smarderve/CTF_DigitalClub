@@ -79,6 +79,19 @@ describe("LoginPage validation and errors", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Incorrect username, email or password.");
     expect(screen.queryByText(/not registered/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Password")).toHaveValue("");
+    expect(screen.getByLabelText("Email or username")).toHaveValue("amina@example.ac.tz");
+  });
+
+  it("provides a working password visibility control and forgot-password link", () => {
+    renderPage();
+    const password = screen.getByLabelText("Password");
+    expect(password).toHaveAttribute("type", "password");
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+    fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(password).toHaveAttribute("type", "password");
+    expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
   });
 
   it("shows a retry message instead of invalid credentials when the network fails", async () => {

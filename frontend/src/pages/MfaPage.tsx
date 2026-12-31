@@ -47,7 +47,7 @@ export default function MfaPage() {
 
   async function handleEnrollConfirm(event: FormEvent) {
     event.preventDefault();
-    if (!mfaChallenge) return;
+    if (!mfaChallenge || submitting) return;
     setError(null);
     setErrors({});
     setSubmitting(true);
@@ -56,6 +56,7 @@ export default function MfaPage() {
       setRecoveryCodes(result.recovery_codes ?? []);
       completeMfa(result);
     } catch (err) {
+      setCode("");
       if (err instanceof ApiError) {
         setErrors(fieldErrors(err));
         setError(err.message);
@@ -69,7 +70,7 @@ export default function MfaPage() {
 
   async function handleVerify(event: FormEvent) {
     event.preventDefault();
-    if (!mfaChallenge) return;
+    if (!mfaChallenge || submitting) return;
     setError(null);
     setErrors({});
     setSubmitting(true);
@@ -80,6 +81,8 @@ export default function MfaPage() {
       completeMfa(result);
       navigate(result.session?.is_administrator ? "/admin" : "/", { replace: true });
     } catch (err) {
+      setCode("");
+      setRecoveryCode("");
       if (err instanceof ApiError) {
         setErrors(fieldErrors(err));
         setError(err.message);

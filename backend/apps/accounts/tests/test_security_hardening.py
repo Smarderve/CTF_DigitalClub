@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+from django.core import mail
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient, APITestCase
@@ -49,19 +50,54 @@ class AccessAndAuditHardeningTests(Phase2TestMixin, APITestCase):
             registration_number_normalized="KIUT/HARD1",
         )
 
-    def test_email_change_clears_email_verification(self):
+    def test_email_change_requires_password_verification_and_keeps_old_email_until_confirmed(self):
+        import re
+
         self.assertIsNotNone(self.participant.email_verified_at)
         client = self.participant_client(self.participant)
-        response = client.patch(
+        mail.outbox = []
+        missing_password = client.patch(
             "/api/v1/auth/profile/",
             {"email": "new-address@example.ac.tz"},
             format="json",
             HTTP_X_CSRFTOKEN=self.csrf_token(client),
         )
+        self.assertEqual(missing_password.status_code, 400, missing_password.content)
+        self.assertIn("current_password", missing_password.json()["error"]["details"]["fields"])
+
+        response = client.patch(
+            "/api/v1/auth/profile/",
+            {"email": "new-address@example.ac.tz", "current_password": "Correct-Horse-Battery-9"},
+            format="json",
+            HTTP_X_CSRFTOKEN=self.csrf_token(client),
+        )
         self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["email"], "participant@example.ac.tz")
+        self.assertEqual(response.json()["pending_email"], "new-address@example.ac.tz")
+        self.participant.refresh_from_db()
+        self.assertEqual(self.participant.email, "participant@example.ac.tz")
+        self.assertIsNotNone(self.participant.email_verified_at)
+
+        verification_mail = next(message for message in mail.outbox if "/verify-email" in message.body)
+        token = re.search(r"token=([^\s]+)", verification_mail.body).group(1)
+        self.assertTrue(any("Email change requested" in message.subject for message in mail.outbox))
+        confirmed = self.api_post(
+            APIClient(),
+            "/api/v1/auth/email/verify/confirm/",
+            {"token": token},
+        )
+        self.assertEqual(confirmed.status_code, 200, confirmed.content)
         self.participant.refresh_from_db()
         self.assertEqual(self.participant.email, "new-address@example.ac.tz")
-        self.assertIsNone(self.participant.email_verified_at)
+        self.assertIsNotNone(self.participant.email_verified_at)
+
+        reused = self.api_post(
+            APIClient(),
+            "/api/v1/auth/email/verify/confirm/",
+            {"token": token},
+        )
+        self.assertEqual(reused.status_code, 400, reused.content)
+        self.assertEqual(reused.json()["error"]["code"], "INVALID_VERIFICATION_TOKEN")
 
     def test_announcement_recipient_emails_require_publish_permission(self):
         verifier = self.make_admin(email="verifier@example.ac.tz", role=RoleName.REGISTRATION_VERIFIER)

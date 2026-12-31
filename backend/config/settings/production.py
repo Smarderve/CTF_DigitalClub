@@ -52,6 +52,12 @@ if str(_database_options.get("sslmode", "")).lower() not in {"require", "verify-
     _database_options["sslmode"] = "require"
 _database["OPTIONS"] = _database_options
 
+# Use SMTP in production when an email host is configured and no backend was
+# explicitly selected. A configured provider is required for password recovery
+# and email verification emails to reach users.
+if not os.environ.get("DJANGO_EMAIL_BACKEND", "").strip() and EMAIL_HOST:  # noqa: F405
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+
 SESSION_COOKIE_SECURE = env_bool("DJANGO_SECURE_COOKIES", True)  # noqa: F405
 CSRF_COOKIE_SECURE = env_bool("DJANGO_SECURE_COOKIES", True)  # noqa: F405
 if not SESSION_COOKIE_SECURE or not CSRF_COOKIE_SECURE:  # noqa: F405

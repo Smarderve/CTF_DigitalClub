@@ -89,6 +89,7 @@ class ProfileAndParticipantLookupTests(Phase2TestMixin, APITestCase):
                 "last_name": " Name ",
                 "username": "new_handle",
                 "email": "new@example.ac.tz",
+                "current_password": "Correct-Horse-Battery-9",
                 "phone_number": "+255 712 345 678",
                 "gender": "FEMALE",
             },
@@ -99,6 +100,9 @@ class ProfileAndParticipantLookupTests(Phase2TestMixin, APITestCase):
         body = updated.json()
         self.assertEqual(body["full_name"], "New Name")
         self.assertEqual(body["username"], "new_handle")
+        self.assertEqual(body["email"], "profileuser@example.ac.tz")
+        self.assertEqual(body["pending_email"], "new@example.ac.tz")
+        self.assertTrue(body["email_verified"])
         self.assertEqual(body["phone_number"], "+255712345678")
         self.assertEqual(body["gender"], "FEMALE")
         self.assertEqual(body["gender_label"], "Female")

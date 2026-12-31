@@ -59,13 +59,24 @@ class SessionIdleTimeoutMiddleware:
             now = timezone.now()
             started_raw = request.session.get("session_started_at")
             last_raw = request.session.get("last_activity")
+            privileged = bool(user.is_administrator or request.session.get("mfa_verified"))
+            max_age = (
+                getattr(settings, "ADMIN_SESSION_COOKIE_AGE", settings.SESSION_COOKIE_AGE)
+                if privileged
+                else settings.SESSION_COOKIE_AGE
+            )
+            idle_timeout = (
+                getattr(settings, "ADMIN_SESSION_IDLE_TIMEOUT_SECONDS", settings.SESSION_IDLE_TIMEOUT_SECONDS)
+                if privileged
+                else settings.SESSION_IDLE_TIMEOUT_SECONDS
+            )
             expired = False
             try:
                 started = timezone.datetime.fromisoformat(started_raw) if started_raw else None
                 last = timezone.datetime.fromisoformat(last_raw) if last_raw else None
-                if started and now - started > timedelta(seconds=settings.SESSION_COOKIE_AGE):
+                if started and now - started > timedelta(seconds=max_age):
                     expired = True
-                if last and now - last > timedelta(seconds=settings.SESSION_IDLE_TIMEOUT_SECONDS):
+                if last and now - last > timedelta(seconds=idle_timeout):
                     expired = True
             except (TypeError, ValueError):
                 expired = True

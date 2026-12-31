@@ -145,17 +145,25 @@ PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.ScryptPasswordHasher",
 ]
 
-# Password acceptance stays minimal: at least 8 characters and not a common
-# password. Composition and numeric-only rules are not enabled so weak but
-# personal passwords still work. The frontend shows strength as non-blocking
-# feedback.
+# NIST SP 800-63B-4 aligned password policy: single-factor passwords need at
+# least 15 characters; no arbitrary composition rules. Common, breached,
+# repetitive, sequential and account-derived passwords are rejected.
+PASSWORD_MIN_LENGTH = env_int("DJANGO_PASSWORD_MIN_LENGTH", 15)
+PASSWORD_MAX_LENGTH = 1024
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
-        "OPTIONS": {"min_length": 8},
+        "OPTIONS": {"min_length": PASSWORD_MIN_LENGTH},
     },
     {
         "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
+    },
+    {
+        "NAME": "apps.accounts.validators.KiutPasswordValidator",
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+        "OPTIONS": {"max_similarity": 0.7},
     },
 ]
 
@@ -168,6 +176,12 @@ SESSION_COOKIE_SECURE = env_bool("DJANGO_SECURE_COOKIES", False)
 SESSION_COOKIE_AGE = env_int("DJANGO_SESSION_COOKIE_AGE_SECONDS", 12 * 60 * 60)
 SESSION_SAVE_EVERY_REQUEST = True
 SESSION_IDLE_TIMEOUT_SECONDS = env_int("DJANGO_SESSION_IDLE_TIMEOUT_SECONDS", 12 * 60 * 60)
+# Administrators get stricter session limits than ordinary participants.
+ADMIN_SESSION_COOKIE_AGE = env_int("DJANGO_ADMIN_SESSION_COOKIE_AGE_SECONDS", 4 * 60 * 60)
+ADMIN_SESSION_IDLE_TIMEOUT_SECONDS = env_int(
+    "DJANGO_ADMIN_SESSION_IDLE_TIMEOUT_SECONDS", 30 * 60
+)
+REQUIRE_EMAIL_VERIFICATION = env_bool("REQUIRE_EMAIL_VERIFICATION", False)
 
 CSRF_COOKIE_NAME = "kiut_csrftoken"
 CSRF_COOKIE_HTTPONLY = False  # The SPA must read it to send X-CSRFToken.
@@ -205,6 +219,11 @@ REST_FRAMEWORK = {
         "ticket_lookup": f"{env_int('TICKET_LOOKUP_RATE_LIMIT_PER_MINUTE', 120)}/minute",
         "ticket_checkin": f"{env_int('TICKET_CHECKIN_RATE_LIMIT_PER_MINUTE', 300)}/minute",
         "report_export": f"{env_int('REPORT_EXPORT_RATE_LIMIT_PER_MINUTE', 30)}/minute",
+        "password_reset": f"{env_int('PASSWORD_RESET_RATE_LIMIT_PER_MINUTE', 10)}/minute",
+        "password_reset_confirm": f"{env_int('PASSWORD_RESET_CONFIRM_RATE_LIMIT_PER_MINUTE', 20)}/minute",
+        "email_verification": f"{env_int('EMAIL_VERIFICATION_RATE_LIMIT_PER_MINUTE', 10)}/minute",
+        "email_verification_confirm": f"{env_int('EMAIL_VERIFICATION_CONFIRM_RATE_LIMIT_PER_MINUTE', 20)}/minute",
+        "mfa_management": f"{env_int('MFA_MANAGEMENT_RATE_LIMIT_PER_MINUTE', 10)}/minute",
     },
     "EXCEPTION_HANDLER": "common.exceptions.api_exception_handler",
     "UNAUTHENTICATED_USER": "django.contrib.auth.models.AnonymousUser",
@@ -215,6 +234,7 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 SECURE_REFERRER_POLICY = "same-origin"
 SESSION_COOKIE_DOMAIN = None
+SESSION_COOKIE_PATH = "/"
 
 # --- Application policy ---------------------------------------------------
 DEVELOPMENT_MODE = env_bool("KIUT_DEVELOPMENT_MODE", False)
@@ -226,6 +246,27 @@ LOGIN_LOCKOUT_SECONDS = env_int("DJANGO_LOGIN_LOCKOUT_SECONDS", 15 * 60)
 TRUST_X_FORWARDED_FOR = env_bool("DJANGO_TRUST_X_FORWARDED_FOR", False)
 MFA_ISSUER = os.environ.get("MFA_ISSUER", "KIUT Cyber CTF")
 MFA_ENCRYPTION_KEY = os.environ.get("MFA_ENCRYPTION_KEY", "")
+
+# --- Security email (password recovery, email verification, alerts) --------
+EMAIL_BACKEND = os.environ.get(
+    "DJANGO_EMAIL_BACKEND",
+    "django.core.mail.backends.console.EmailBackend",
+)
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = env_int("EMAIL_PORT", 587)
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
+EMAIL_TIMEOUT = env_int("EMAIL_TIMEOUT", 10)
+DEFAULT_FROM_EMAIL = os.environ.get(
+    "DEFAULT_FROM_EMAIL", "KIUT Cyber Competition <no-reply@kiut-cyber.local>"
+)
+FRONTEND_BASE_URL = os.environ.get("FRONTEND_BASE_URL", "http://127.0.0.1:5173").strip().rstrip("/")
+PASSWORD_RESET_TIMEOUT_SECONDS = env_int("PASSWORD_RESET_TIMEOUT_SECONDS", 30 * 60)
+PASSWORD_RESET_RESEND_COOLDOWN_SECONDS = env_int("PASSWORD_RESET_RESEND_COOLDOWN_SECONDS", 60)
+EMAIL_VERIFICATION_TIMEOUT_SECONDS = env_int("EMAIL_VERIFICATION_TIMEOUT_SECONDS", 24 * 60 * 60)
+EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS = env_int("EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS", 60)
 SUBMISSION_RATE_LIMIT_PER_MINUTE = env_int("SUBMISSION_RATE_LIMIT_PER_MINUTE", 30)
 # --- Independent player progression ---------------------------------------
 # Progression XP is separate from competition score. These values can be

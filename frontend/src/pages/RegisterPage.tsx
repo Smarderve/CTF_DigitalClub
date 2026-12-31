@@ -209,6 +209,7 @@ function RegisterForm() {
   }
 
   async function submitRegistration() {
+    if (submitting) return;
     setError(null);
     const next = validateForm();
     setLocalErrors(next);
@@ -234,6 +235,10 @@ function RegisterForm() {
         audience: audience as Audience,
         consent,
       });
+      setPassword("");
+      setPasswordConfirm("");
+      setShowPassword(false);
+      setShowPasswordConfirm(false);
       if (result.session) {
         signInWithSession(result.session);
         navigate("/", { replace: true });
@@ -602,7 +607,8 @@ function RegisterForm() {
                 type={showPassword ? "text" : "password"}
                 autoComplete="new-password"
                 required
-                minLength={8}
+                minLength={15}
+                maxLength={1024}
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
@@ -633,7 +639,8 @@ function RegisterForm() {
                 type={showPasswordConfirm ? "text" : "password"}
                 autoComplete="new-password"
                 required
-                minLength={8}
+                minLength={15}
+                maxLength={1024}
                 value={passwordConfirm}
                 onChange={(e) => {
                   setPasswordConfirm(e.target.value);

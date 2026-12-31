@@ -23,8 +23,8 @@ def public_payload(**overrides):
         "username": "shadow",
         "email": "shadow@example.ac.tz",
         "phone_number": "+255 700 000 000",
-        "password": "abcdfghi",
-        "password_confirm": "abcdfghi",
+        "password": "Long-Test-Password-2026",
+        "password_confirm": "Long-Test-Password-2026",
         "consent": True,
     }
     data.update(overrides)
@@ -193,7 +193,7 @@ class PublicRegistrationTests(Phase2TestMixin, APITestCase):
         self.assertEqual(allocation.competitor_reserved, 1)
 
         participant = APIClient()
-        self.assertEqual(self.login(participant, "shadow", "abcdfghi").status_code, 200)
+        self.assertEqual(self.login(participant, "shadow", "Long-Test-Password-2026").status_code, 200)
         cancelled = self.api_post(participant, f"/api/v1/registrations/{registration.pk}/cancel/", {})
         self.assertEqual(cancelled.status_code, 200, cancelled.content)
         self.assertEqual(cancelled.json()["status"], "CANCELLED")
@@ -226,7 +226,7 @@ class PublicRegistrationTests(Phase2TestMixin, APITestCase):
         self.assertEqual(registration.status, "UNDER_REVIEW")
 
         client = APIClient()
-        login_response = self.login(client, "shadow", "abcdfghi")
+        login_response = self.login(client, "shadow", "Long-Test-Password-2026")
         self.assertEqual(login_response.status_code, 200, login_response.content)
         self.assertEqual(login_response.json()["session"]["user"]["account_status"], "ACTIVE")
         self.assertEqual(client.get("/api/v1/auth/session/").status_code, 200)
@@ -292,7 +292,7 @@ class ConcurrentPublicRegistrationTests(Phase2TestMixin, TransactionTestCase):
                     username=f"racer{index}",
                     email=f"racer{index}@example.ac.tz",
                     phone_number="+255 700 000 000",
-                    password="abcdfghi",
+                    password="Long-Test-Password-2026",
                     university=kiut,
                     audience="COMPETITOR",
                     consent=True,

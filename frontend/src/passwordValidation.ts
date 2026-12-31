@@ -1,4 +1,5 @@
-export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MIN_LENGTH = 15;
+export const PASSWORD_MAX_LENGTH = 1024;
 
 export type PasswordStrengthLevel = 1 | 2 | 3 | 4 | 5;
 
@@ -81,8 +82,11 @@ export function validatePasswordClient(password: string): string[] {
   if (password.length < PASSWORD_MIN_LENGTH) {
     return [`This password is too short. It must contain at least ${PASSWORD_MIN_LENGTH} characters.`];
   }
+  if (password.length > PASSWORD_MAX_LENGTH) {
+    return [`This password is too long. It must contain at most ${PASSWORD_MAX_LENGTH} characters.`];
+  }
   return [];
 }
 
 export const PASSWORD_HINT =
-  "Use at least 8 characters. Any mix of letters, numbers or symbols is accepted. Longer passwords are stronger.";
+  "Use at least 15 characters. Any mix of letters, numbers or symbols is accepted. Common, breached or predictable passwords are rejected.";

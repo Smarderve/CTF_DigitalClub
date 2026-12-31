@@ -199,8 +199,8 @@ class CompetitorChallengeAccessPolicyTests(Phase2TestMixin, APITestCase):
                 "username": "newcomer",
                 "email": "newcomer@example.ac.tz",
                 "phone_number": "+255 700 000 123",
-                "password": "abcdfghi",
-                "password_confirm": "abcdfghi",
+                "password": "Long-Test-Password-2026",
+                "password_confirm": "Long-Test-Password-2026",
                 "consent": True,
                 "university": self.kiut.pk,
             },
@@ -223,7 +223,7 @@ class CompetitorChallengeAccessPolicyTests(Phase2TestMixin, APITestCase):
         self.assertEqual(logout.status_code, 204, logout.content)
 
         fresh = APIClient()
-        login = self.login(fresh, "newcomer", "abcdfghi")
+        login = self.login(fresh, "newcomer", "Long-Test-Password-2026")
         self.assertEqual(login.status_code, 200, login.content)
         self.assertEqual(fresh.get("/api/v1/auth/session/").status_code, 200)
         logged_in_dashboard = fresh.get("/api/v1/dashboard/")

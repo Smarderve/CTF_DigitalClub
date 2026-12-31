@@ -44,6 +44,7 @@ export interface SessionUser {
   account_category: AccountCategory;
   account_status: string;
   public_listing_opt_out: boolean;
+  email_verified?: boolean;
 }
 
 export interface ProfileData {
@@ -61,6 +62,8 @@ export interface ProfileData {
   public_listing_opt_out: boolean;
   account_category: AccountCategory;
   account_status: string;
+  email_verified?: boolean;
+  pending_email?: string | null;
   university: { id: number; name: string; short_name: string; is_unlisted?: boolean } | null;
 }
 
@@ -73,6 +76,7 @@ export interface ProfileUpdatePayload {
   gender?: Gender;
   university?: number | null;
   other_university?: string;
+  current_password?: string;
 }
 
 export interface ParticipantSearchResult {
@@ -175,6 +179,7 @@ export interface RegisterResponse {
   application: ParticipantRegistration;
   session: Session;
   message: string;
+  email_verification_sent?: boolean;
 }
 
 export interface UsernameAvailability {

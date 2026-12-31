@@ -1,26 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { assessPasswordStrength, PASSWORD_MIN_LENGTH, validatePasswordClient } from "./passwordValidation";
+import {
+  assessPasswordStrength,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  validatePasswordClient,
+} from "./passwordValidation";
 
 describe("password acceptance", () => {
-  it("uses a minimum length of 8 characters", () => {
-    expect(PASSWORD_MIN_LENGTH).toBe(8);
-    expect(validatePasswordClient("abcdefgh")).toEqual([]);
-    expect(validatePasswordClient("abcdefg").some((message) => message.includes("at least 8"))).toBe(true);
+  it("uses a minimum length of 15 characters and a maximum of 1024", () => {
+    expect(PASSWORD_MIN_LENGTH).toBe(15);
+    expect(PASSWORD_MAX_LENGTH).toBe(1024);
+    expect(validatePasswordClient("abcdefghijklmno")).toEqual([]);
+    expect(validatePasswordClient("abcdefghijklmn").some((message) => message.includes("at least 15"))).toBe(true);
+    expect(
+      validatePasswordClient("a".repeat(1025)).some((message) => message.includes("at most 1024")),
+    ).toBe(true);
   });
 
-  it("accepts common, numeric-only, lowercase-only and long mixed passwords", () => {
-    expect(validatePasswordClient("password")).toEqual([]);
-    expect(validatePasswordClient("password123")).toEqual([]);
-    expect(validatePasswordClient("12345678")).toEqual([]);
-    expect(validatePasswordClient("abcdefgh")).toEqual([]);
+  it("accepts long passphrases without composition rules", () => {
     expect(validatePasswordClient("correct horse battery staple")).toEqual([]);
     expect(validatePasswordClient("Strong-Pass-2026!")).toEqual([]);
+    expect(validatePasswordClient("this is a passphrase with spaces")).toEqual([]);
   });
 
-  it("only rejects passwords that are too short", () => {
-    expect(validatePasswordClient("").some((message) => message.includes("at least 8"))).toBe(true);
-    expect(validatePasswordClient("short").some((message) => message.includes("at least 8"))).toBe(true);
-    expect(validatePasswordClient("1234567").some((message) => message.includes("at least 8"))).toBe(true);
+  it("rejects short passwords regardless of complexity", () => {
+    expect(validatePasswordClient("").some((message) => message.includes("at least 15"))).toBe(true);
+    expect(validatePasswordClient("Short-Pass-1!").some((message) => message.includes("at least 15"))).toBe(true);
+  });
+
+  it("keeps spaces and capitalization exactly as entered", () => {
+    const passphrase = "  Mixed Case Passphrase 2026  ";
+    expect(validatePasswordClient(passphrase)).toEqual([]);
   });
 });
 
@@ -57,7 +67,7 @@ describe("password strength assessment", () => {
     });
   });
 
-  it("rates common and numeric-only passwords as very weak without blocking them", () => {
+  it("rates common and numeric-only passwords as very weak", () => {
     expect(assessPasswordStrength("12345678")?.level).toBe(1);
     expect(assessPasswordStrength("password123")?.level).toBe(1);
     expect(assessPasswordStrength("aaaaaaaa")?.level).toBe(1);

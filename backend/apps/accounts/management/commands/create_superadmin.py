@@ -59,8 +59,13 @@ class Command(BaseCommand):
             password = generate_temporary_password()
         else:
             password = os.environ.get("KIUT_ADMIN_PASSWORD") or getpass.getpass("Admin password: ")
-        if len(password) < 12:
-            raise CommandError("Use a password of at least 12 characters.")
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        try:
+            validate_password(password, user=User(email=email, username=username, full_name=full_name))
+        except DjangoValidationError as exc:
+            raise CommandError(" ".join(exc.messages))
         user = User.objects.create_user(
             email=email,
             password=password,

@@ -75,9 +75,23 @@ function LoginForm() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<LoginFieldErrors>({});
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const notice = window.sessionStorage.getItem("kiut-ctf-session-notice");
+      if (notice) {
+        setSessionNotice(notice);
+        window.sessionStorage.removeItem("kiut-ctf-session-notice");
+      }
+    } catch {
+      // Session storage may be unavailable.
+    }
+  }, []);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (submitting) return;
     setError(null);
     const nextErrors = validateLogin(identifier, password);
     setErrors(nextErrors);
@@ -95,6 +109,10 @@ function LoginForm() {
       }
     } catch (err) {
       if (err instanceof ApiError) {
+        if (err.status >= 400 && err.status < 500) {
+          setPassword("");
+          setShowPassword(false);
+        }
         if (err.status === 0 || err.code === "NETWORK_ERROR") {
           setError("Unable to connect. Please try again.");
         } else if (err.status >= 500 || err.code === "SERVICE_UNAVAILABLE") {
@@ -133,9 +151,9 @@ function LoginForm() {
     <>
       {error && <LoginToast message={error} onDismiss={() => setError(null)} />}
       <form className="ctf-form ctf-login" onSubmit={handleSubmit} noValidate>
-        {incoming.notice && !error && (
+        {(incoming.notice || sessionNotice) && !error && (
           <div className="ctf-login-notice" role="status">
-            {incoming.notice}
+            {incoming.notice || sessionNotice}
           </div>
         )}
 
@@ -175,6 +193,7 @@ function LoginForm() {
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               required
+              maxLength={1024}
               aria-invalid={Boolean(errors.password)}
               aria-describedby={errors.password ? "login_password_error" : undefined}
               value={password}
@@ -204,6 +223,10 @@ function LoginForm() {
         <button className="ctf-submit ctf-submit-full" type="submit" disabled={submitting}>
           {submitting ? "Logging in…" : "Login"}
         </button>
+
+        <p className="ctf-auth-forgot">
+          <Link to="/forgot-password">Forgot password?</Link>
+        </p>
 
         <p className="ctf-auth-switch-bottom">
           Don't have an account? <Link to="/register">Register</Link>

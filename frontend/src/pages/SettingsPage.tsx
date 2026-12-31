@@ -147,6 +147,20 @@ export default function SettingsPage() {
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordErrors, setPasswordErrors] = useState<Record<string, string[]>>({});
   const [passwordNotice, setPasswordNotice] = useState<string | null>(null);
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [emailCurrentPassword, setEmailCurrentPassword] = useState("");
+  const [verificationBusy, setVerificationBusy] = useState(false);
+  const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
+  const [verificationError, setVerificationError] = useState<string | null>(null);
+  const [recoveryPassword, setRecoveryPassword] = useState("");
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
+  const [deactivatePassword, setDeactivatePassword] = useState("");
+  const [deactivateConfirm, setDeactivateConfirm] = useState(false);
+  const [deactivating, setDeactivating] = useState(false);
+  const [deactivateError, setDeactivateError] = useState<string | null>(null);
 
   const selectSection = (next: Section) => {
     const nextParams = new URLSearchParams(params);
@@ -270,6 +284,7 @@ export default function SettingsPage() {
         usernameState.message.toLowerCase().includes("reserved")),
   );
   const usernameChanged = Boolean(profile && username.trim().replace(/^@/, "").toLowerCase() !== profile.username);
+  const emailChanging = Boolean(profile && email.trim().toLowerCase() !== profile.email.toLowerCase());
 
   async function saveProfile(event: FormEvent) {
     event.preventDefault();
@@ -285,6 +300,9 @@ export default function SettingsPage() {
       next.username = usernameState.message || "Choose an available username.";
     }
     if (!EMAIL_RE.test(email.trim())) next.email = "Enter a valid email address.";
+    else if (emailChanging && !emailCurrentPassword) {
+      next.email = "Enter your current password to change your email address.";
+    }
     const phoneProblem = validateNationalPhone(phoneCountry, phoneDigits);
     if (phoneProblem) next.phone_number = phoneProblem;
     if (!universityChoice) {
@@ -309,10 +327,16 @@ export default function SettingsPage() {
         gender,
         university: isOther ? null : Number(universityChoice),
         other_university: isOther ? otherUniversity.trim() : "",
+        ...(emailChanging ? { current_password: emailCurrentPassword } : {}),
       });
       applyProfile(updated);
       applyUniversitySelection(updated, universities);
-      setProfileNotice("Profile saved.");
+      setEmailCurrentPassword("");
+      setProfileNotice(
+        updated.pending_email
+          ? "Profile saved. Check the new email address to verify it. Your current email stays active until then."
+          : "Profile saved.",
+      );
       await refreshSession?.();
     } catch (err) {
       if (err instanceof ApiError) {
@@ -438,6 +462,7 @@ export default function SettingsPage() {
 
   async function handlePasswordChange(event: FormEvent) {
     event.preventDefault();
+    if (changingPassword) return;
     setChangingPassword(true);
     setPasswordError(null);
     setPasswordErrors({});
@@ -458,6 +483,10 @@ export default function SettingsPage() {
       setCurrentPassword("");
       setNewPassword("");
       setNewPasswordConfirm("");
+      setShowCurrentPassword(false);
+      setShowNewPassword(false);
+      setShowConfirmPassword(false);
+      setPasswordErrors({});
       setPasswordNotice("Password changed. Your other sessions were signed out.");
     } catch (err) {
       if (err instanceof ApiError) {
@@ -474,6 +503,87 @@ export default function SettingsPage() {
   async function handleSignOut() {
     await logout();
     navigate("/login", { replace: true });
+  }
+
+  async function handleResendVerification() {
+    if (verificationBusy) return;
+    setVerificationBusy(true);
+    setVerificationNotice(null);
+    setVerificationError(null);
+    try {
+      const result = await api.requestEmailVerification();
+      setVerificationNotice(
+        result.message || "If your email is not verified, a new verification link has been sent.",
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "RATE_LIMITED") {
+        setVerificationError("Too many requests. Wait a few minutes before trying again.");
+      } else {
+        setVerificationError(
+          err instanceof ApiError ? err.message : "The verification email could not be sent. Try again.",
+        );
+      }
+    } finally {
+      setVerificationBusy(false);
+    }
+  }
+
+  async function handleRegenerateRecoveryCodes(event: FormEvent) {
+    event.preventDefault();
+    if (recoveryBusy) return;
+    setRecoveryBusy(true);
+    setRecoveryError(null);
+    setRecoveryNotice(null);
+    setRecoveryCodes([]);
+    if (!recoveryPassword) {
+      setRecoveryError("Enter your current password.");
+      setRecoveryBusy(false);
+      return;
+    }
+    try {
+      const result = await api.regenerateMfaRecoveryCodes(recoveryPassword);
+      setRecoveryPassword("");
+      setRecoveryCodes(result.recovery_codes ?? []);
+      setRecoveryNotice("New recovery codes were created. Old codes no longer work. Save these codes now; they are shown once.");
+    } catch (err) {
+      setRecoveryError(
+        err instanceof ApiError ? err.message : "Recovery codes could not be regenerated. Try again.",
+      );
+    } finally {
+      setRecoveryBusy(false);
+    }
+  }
+
+  async function handleDeactivate(event: FormEvent) {
+    event.preventDefault();
+    if (deactivating) return;
+    setDeactivateError(null);
+    if (!deactivatePassword) {
+      setDeactivateError("Enter your current password.");
+      return;
+    }
+    if (!deactivateConfirm) {
+      setDeactivateError("Confirm that you want to deactivate your account.");
+      return;
+    }
+    setDeactivating(true);
+    try {
+      await api.deactivateAccount(deactivatePassword, true);
+      setDeactivatePassword("");
+      setDeactivateConfirm(false);
+      await logout();
+      navigate("/login", {
+        replace: true,
+        state: { notice: "Your account was deactivated and all sessions were signed out." },
+      });
+    } catch (err) {
+      setDeactivatePassword("");
+      setDeactivateError(
+        err instanceof ApiError ? err.message : "Your account could not be deactivated. Try again.",
+      );
+    } finally {
+      setDeactivating(false);
+    }
   }
 
   const avatarPreview = useMemo(() => {
@@ -780,6 +890,30 @@ export default function SettingsPage() {
                             aria-invalid={Boolean(localErrors.email || fieldErrorMap.email?.length)}
                           />
                           <FieldError messages={localErrors.email ? [localErrors.email] : fieldErrorMap.email} />
+                          {profile?.pending_email && (
+                            <p className="field-success" role="status">
+                              Pending verification: {profile.pending_email}. Your current email stays active until the new address is verified.
+                            </p>
+                          )}
+                          {emailChanging && (
+                            <div className="ctf-field">
+                              <label htmlFor="settings_email_current_password">Current password (to change email)</label>
+                              <input
+                                id="settings_email_current_password"
+                                type="password"
+                                autoComplete="current-password"
+                                required
+                                maxLength={1024}
+                                value={emailCurrentPassword}
+                                onChange={(event) => {
+                                  setEmailCurrentPassword(event.target.value);
+                                  clearFieldError("email");
+                                }}
+                                aria-invalid={Boolean(localErrors.email || fieldErrorMap.current_password?.length)}
+                              />
+                              <FieldError messages={fieldErrorMap.current_password} />
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -1066,14 +1200,26 @@ export default function SettingsPage() {
                       )}
                       <div className="ctf-field">
                         <label htmlFor="settings_current_password">Current password</label>
-                        <input
-                          id="settings_current_password"
-                          type="password"
-                          autoComplete="current-password"
-                          required
-                          value={currentPassword}
-                          onChange={(event) => setCurrentPassword(event.target.value)}
-                        />
+                        <div className="ctf-password">
+                          <input
+                            id="settings_current_password"
+                            type={showCurrentPassword ? "text" : "password"}
+                            autoComplete="current-password"
+                            required
+                            maxLength={1024}
+                            value={currentPassword}
+                            onChange={(event) => setCurrentPassword(event.target.value)}
+                          />
+                          <button
+                            type="button"
+                            className="ctf-password-toggle"
+                            onClick={() => setShowCurrentPassword((value) => !value)}
+                            aria-label={showCurrentPassword ? "Hide current password" : "Show current password"}
+                            aria-pressed={showCurrentPassword}
+                          >
+                            <EyeIcon off={showCurrentPassword} />
+                          </button>
+                        </div>
                         <FieldError messages={passwordErrors.current_password} />
                       </div>
                       <div className="ctf-field">
@@ -1084,7 +1230,8 @@ export default function SettingsPage() {
                             type={showNewPassword ? "text" : "password"}
                             autoComplete="new-password"
                             required
-                            minLength={8}
+                            minLength={15}
+                            maxLength={1024}
                             value={newPassword}
                             onChange={(event) => setNewPassword(event.target.value)}
                           />
@@ -1109,7 +1256,8 @@ export default function SettingsPage() {
                             type={showConfirmPassword ? "text" : "password"}
                             autoComplete="new-password"
                             required
-                            minLength={8}
+                            minLength={15}
+                            maxLength={1024}
                             value={newPasswordConfirm}
                             onChange={(event) => setNewPasswordConfirm(event.target.value)}
                           />
@@ -1129,6 +1277,143 @@ export default function SettingsPage() {
                         <button className="button" type="submit" disabled={changingPassword}>
                           <Icon icon={keyRoundIcon as never} width={16} height={16} aria-hidden="true" />
                           {changingPassword ? "Changing password…" : "Change password"}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </section>
+
+                <section className="ctf-card" aria-labelledby="settings-email-verify-title">
+                  <div className="ctf-card-head">
+                    <h2 id="settings-email-verify-title">Email verification</h2>
+                  </div>
+                  <div className="ctf-card-body ctf-settings-fields">
+                    {verificationNotice && (
+                      <div className="alert alert-success" role="status">
+                        {verificationNotice}
+                      </div>
+                    )}
+                    {verificationError && (
+                      <div className="alert alert-error" role="alert">
+                        {verificationError}
+                      </div>
+                    )}
+                    {profile?.email_verified ? (
+                      <p className="muted">Your email address {profile.email} is verified.</p>
+                    ) : (
+                      <>
+                        <p className="muted">
+                          Verify {profile?.email ?? "your email address"} so we can confirm you control it and send security notices.
+                        </p>
+                        <div className="ctf-settings-form-actions">
+                          <button
+                            type="button"
+                            className="button button-secondary button-small"
+                            disabled={verificationBusy}
+                            onClick={() => void handleResendVerification()}
+                          >
+                            {verificationBusy ? "Sending…" : "Resend verification email"}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                    {profile?.pending_email && (
+                      <p className="field-success" role="status">
+                        Pending email change: {profile.pending_email}. Verify the new address to finish the change.
+                      </p>
+                    )}
+                  </div>
+                </section>
+
+                {session?.is_administrator && (
+                  <section className="ctf-card" aria-labelledby="settings-mfa-recovery-title">
+                    <div className="ctf-card-head">
+                      <h2 id="settings-mfa-recovery-title">Administrator recovery codes</h2>
+                    </div>
+                    <div className="ctf-card-body ctf-settings-fields">
+                      <p className="muted">
+                        Generate new single-use recovery codes for your administrator account. Previous codes stop working immediately.
+                      </p>
+                      {recoveryNotice && (
+                        <div className="alert alert-success" role="status">
+                          {recoveryNotice}
+                        </div>
+                      )}
+                      {recoveryError && (
+                        <div className="alert alert-error" role="alert">
+                          {recoveryError}
+                        </div>
+                      )}
+                      {recoveryCodes.length > 0 && (
+                        <ul className="code-list" aria-label="New MFA recovery codes">
+                          {recoveryCodes.map((item) => (
+                            <li key={item}>
+                              <code>{item}</code>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <form className="ctf-settings-fields" onSubmit={handleRegenerateRecoveryCodes} noValidate>
+                        <div className="ctf-field">
+                          <label htmlFor="settings_recovery_password">Current password</label>
+                          <input
+                            id="settings_recovery_password"
+                            type="password"
+                            autoComplete="current-password"
+                            required
+                            maxLength={1024}
+                            value={recoveryPassword}
+                            onChange={(event) => setRecoveryPassword(event.target.value)}
+                          />
+                        </div>
+                        <div className="ctf-settings-form-actions">
+                          <button className="button button-secondary button-small" type="submit" disabled={recoveryBusy}>
+                            {recoveryBusy ? "Generating…" : "Generate new recovery codes"}
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  </section>
+                )}
+
+                <section className="ctf-card" aria-labelledby="settings-deactivate-title">
+                  <div className="ctf-card-head">
+                    <h2 id="settings-deactivate-title">Deactivate account</h2>
+                  </div>
+                  <div className="ctf-card-body ctf-settings-fields">
+                    <p className="muted">
+                      Deactivating signs you out on every device and prevents login. Competition records and scores are kept according to retention rules. Contact the organisers if you need recovery.
+                    </p>
+                    {deactivateError && (
+                      <div className="alert alert-error" role="alert">
+                        {deactivateError}
+                      </div>
+                    )}
+                    <form className="ctf-settings-fields" onSubmit={handleDeactivate} noValidate>
+                      <div className="ctf-field">
+                        <label htmlFor="settings_deactivate_password">Current password</label>
+                        <input
+                          id="settings_deactivate_password"
+                          type="password"
+                          autoComplete="current-password"
+                          required
+                          maxLength={1024}
+                          value={deactivatePassword}
+                          onChange={(event) => setDeactivatePassword(event.target.value)}
+                        />
+                      </div>
+                      <label className="ctf-radio-row" htmlFor="settings_deactivate_confirm">
+                        <input
+                          id="settings_deactivate_confirm"
+                          type="checkbox"
+                          checked={deactivateConfirm}
+                          onChange={(event) => setDeactivateConfirm(event.target.checked)}
+                        />
+                        <span>I understand that I cannot login again until the organisers restore my account.</span>
+                      </label>
+                      <div className="ctf-settings-form-actions">
+                        <button className="button button-secondary button-small" type="submit" disabled={deactivating}>
+                          {deactivating ? "Deactivating…" : "Deactivate my account"}
                         </button>
                       </div>
                     </form>

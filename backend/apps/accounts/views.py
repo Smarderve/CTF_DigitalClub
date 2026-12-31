@@ -13,14 +13,19 @@ from rest_framework.throttling import ScopedRateThrottle
 from apps.accounts import services, usernames
 from apps.accounts.models import User
 from apps.accounts.serializers import (
+    AccountDeactivateSerializer,
+    EmailVerificationConfirmSerializer,
+    ForgotPasswordSerializer,
     LoginSerializer,
     MfaEnrollConfirmSerializer,
     MfaEnrollSerializer,
+    MfaRecoveryCodesSerializer,
     MfaVerifySerializer,
     PasswordChangeSerializer,
     ProfileUpdateSerializer,
     PublicListingPreferenceSerializer,
     RegisterSerializer,
+    ResetPasswordSerializer,
 )
 from common.exceptions import ApiError
 from common.permissions import ActiveAccount, SessionAccount, SecureAPIView
@@ -84,6 +89,7 @@ class RegisterView(SecureAPIView):
         )
         user = registration.user
         services.complete_login(request, user, mfa_verified=False)
+        verification = services.issue_email_verification(user, request=request)
         from apps.audit import services as audit
 
         audit.record(
@@ -106,6 +112,7 @@ class RegisterView(SecureAPIView):
                 "account_category": user.account_category,
                 "account_status": user.account_status,
                 "application": registration_services.participant_payload(registration),
+                "email_verification_sent": bool(verification.get("sent")),
                 "session": services.session_payload(user, request),
                 "message": ("Account created and approved for development testing." if __import__("common.policy", fromlist=["development_mode"]).development_mode() else "Account created. You can access the competition while the organisers review your registration."),
             },
@@ -252,7 +259,12 @@ class LogoutView(SecureAPIView):
     def post(self, request):
         services.logout_user(request)
         response = Response(status=status.HTTP_204_NO_CONTENT)
-        response.delete_cookie(settings.SESSION_COOKIE_NAME, path="/")
+        response.delete_cookie(
+            settings.SESSION_COOKIE_NAME,
+            path=getattr(settings, "SESSION_COOKIE_PATH", "/"),
+            domain=getattr(settings, "SESSION_COOKIE_DOMAIN", None),
+            samesite=getattr(settings, "SESSION_COOKIE_SAMESITE", "Lax"),
+        )
         return response
 
 
@@ -322,3 +334,95 @@ class MfaVerifyView(SecureAPIView):
         return Response(
             {"mfa_required": False, "session": services.session_payload(user, request)}
         )
+
+
+class PasswordForgotView(SecureAPIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_reset"
+
+    def post(self, request):
+        serializer = ForgotPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        message = services.request_password_reset(
+            serializer.validated_data["identifier"], request=request
+        )
+        return Response({"message": message}, status=status.HTTP_200_OK)
+
+
+class PasswordResetView(SecureAPIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_reset_confirm"
+
+    def post(self, request):
+        serializer = ResetPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        services.reset_password(request, data["token"], data["new_password"])
+        return Response(
+            {"message": "Password reset. Log in with your new password."},
+            status=status.HTTP_200_OK,
+        )
+
+
+class EmailVerificationRequestView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "email_verification"
+
+    def post(self, request):
+        message = services.resend_email_verification(request.user, request=request)
+        return Response({"message": message}, status=status.HTTP_200_OK)
+
+
+class EmailVerificationConfirmView(SecureAPIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "email_verification_confirm"
+
+    def post(self, request):
+        serializer = EmailVerificationConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = services.verify_email_token(
+            request, serializer.validated_data["token"]
+        )
+        return Response(result, status=status.HTTP_200_OK)
+
+
+class AccountDeactivateView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def post(self, request):
+        serializer = AccountDeactivateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        services.deactivate_account(
+            request, request.user, data["current_password"], data["confirm"]
+        )
+        services.logout_user(request)
+        response = Response(status=status.HTTP_204_NO_CONTENT)
+        response.delete_cookie(
+            settings.SESSION_COOKIE_NAME,
+            path=getattr(settings, "SESSION_COOKIE_PATH", "/"),
+            domain=getattr(settings, "SESSION_COOKIE_DOMAIN", None),
+            samesite=getattr(settings, "SESSION_COOKIE_SAMESITE", "Lax"),
+        )
+        return response
+
+
+class MfaRecoveryCodesView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "mfa_management"
+
+    def post(self, request):
+        serializer = MfaRecoveryCodesSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        codes = services.regenerate_mfa_recovery_codes(
+            request, request.user, serializer.validated_data["current_password"]
+        )
+        return Response({"recovery_codes": codes}, status=status.HTTP_200_OK)

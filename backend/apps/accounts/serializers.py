@@ -35,7 +35,7 @@ def normalize_phone_number(value: str) -> str:
     digits = re.sub(r"\D", "", cleaned)
     if digits.startswith("00"):
         digits = digits[2:]
-    if not (7 <= len(digits) <= 15):
+    if not re.fullmatch(r"[1-9]\d{7,14}", digits):
         raise serializers.ValidationError("Enter a valid phone number with country code.")
     return f"+{digits}"
 
@@ -155,6 +155,9 @@ class ProfileUpdateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
     username = serializers.CharField(max_length=30, required=False)
     email = serializers.EmailField(max_length=254, required=False)
     phone_number = serializers.CharField(max_length=32, required=False)
+    current_password = serializers.CharField(
+        write_only=True, max_length=1024, trim_whitespace=False, required=False
+    )
     gender = serializers.ChoiceField(choices=User.Gender.choices, required=False)
     university = serializers.PrimaryKeyRelatedField(
         queryset=University.objects.filter(active=True),
@@ -179,7 +182,7 @@ class ProfileUpdateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
     def validate_email(self, value):
         cleaned = (value or "").strip().lower()
         user = self.context.get("user")
-        if user is not None and User.objects.filter(email=cleaned).exclude(pk=user.pk).exists():
+        if user is not None and User.objects.filter(email__iexact=cleaned).exclude(pk=user.pk).exists():
             raise serializers.ValidationError("An account with this email address already exists.")
         return cleaned
 
@@ -206,6 +209,12 @@ class ProfileUpdateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
             if bool(university) == bool(other_university):
                 raise serializers.ValidationError(
                     {"university": ["Choose a university, or choose Other and enter its name."]}
+                )
+        user = self.context.get("user")
+        if user is not None and "email" in attrs:
+            if attrs["email"] != (user.email or "").strip().lower() and not attrs.get("current_password"):
+                raise serializers.ValidationError(
+                    {"current_password": ["Enter your current password to change your email address."]}
                 )
         return attrs
 
@@ -273,3 +282,43 @@ class AccessRevokeSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
         if bool(role) == bool(code):
             raise serializers.ValidationError("Provide either a role or a permission_code.")
         return attrs
+
+
+class ForgotPasswordSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    identifier = serializers.CharField(
+        max_length=254,
+        error_messages={
+            "required": "Enter your email address or username.",
+            "blank": "Enter your email address or username.",
+        },
+    )
+
+    def validate_identifier(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("Enter your email address or username.")
+        return cleaned
+
+
+class ResetPasswordSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    token = serializers.CharField(max_length=512, trim_whitespace=True)
+    new_password = serializers.CharField(max_length=1024, trim_whitespace=False)
+    new_password_confirm = serializers.CharField(max_length=1024, trim_whitespace=False)
+
+    def validate(self, attrs):
+        if attrs["new_password"] != attrs["new_password_confirm"]:
+            raise serializers.ValidationError({"new_password_confirm": ["The passwords do not match."]})
+        return attrs
+
+
+class EmailVerificationConfirmSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    token = serializers.CharField(max_length=512, trim_whitespace=True)
+
+
+class AccountDeactivateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    current_password = serializers.CharField(max_length=1024, trim_whitespace=False)
+    confirm = serializers.BooleanField()
+
+
+class MfaRecoveryCodesSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    current_password = serializers.CharField(max_length=1024, trim_whitespace=False)

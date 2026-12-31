@@ -713,6 +713,22 @@ def set_admin_user_status(actor, user_id: int, status_value: str, *, reason: str
         target_type="user", target_id=user.pk, request=request, reason=reason[:255],
         before=before, after={"account_status": user.account_status, "is_active": user.is_active, "sessions_revoked": revoked},
     )
+    from apps.accounts.emails import send_security_email
+
+    if status_value == User.AccountStatus.ACTIVE:
+        subject = "Your KIUT Cyber Competition account was reactivated"
+        body = "Your account was reactivated. You can sign in again."
+    else:
+        subject = "Your KIUT Cyber Competition account was restricted"
+        body = (
+            f"Your account status changed to {status_value.lower()} and all sessions were signed out. "
+            "Contact the competition organisers if you need help."
+        )
+    send_security_email(
+        to_email=user.email,
+        subject=subject,
+        message=f"Hello {user.full_name or user.username},\n\n{body}\n\nKIUT Cyber Competition",
+    )
     return user
 
 
@@ -725,7 +741,7 @@ def reset_admin_user_password(actor, user_id: int, *, request=None) -> dict:
     if RoleAssignment.objects.filter(user=user, role="Super Administrator", revoked_at__isnull=True).exists():
         if not RoleAssignment.objects.filter(user=actor, role="Super Administrator", revoked_at__isnull=True).exists():
             raise ApiError("FORBIDDEN", "Only a Super Administrator can reset another Super Administrator password.", 403)
-    temporary_password = f"{secrets.token_urlsafe(9)}!Aa1"
+    temporary_password = f"{secrets.token_urlsafe(12)}!Aa1"
     user.set_password(temporary_password)
     user.must_change_password = True
     user.save(update_fields=["password", "must_change_password"])
@@ -734,6 +750,18 @@ def reset_admin_user_password(actor, user_id: int, *, request=None) -> dict:
         actor=actor, action_code="admin.user_password_reset", target_type="user", target_id=user.pk,
         request=request, reason="Administrator-issued temporary password",
         after={"password_reset": True, "must_change_password": True, "sessions_revoked": revoked},
+    )
+    from apps.accounts.emails import send_security_email
+
+    send_security_email(
+        to_email=user.email,
+        subject="Your KIUT Cyber Competition password was reset",
+        message=(
+            f"Hello {user.full_name or user.username},\n\n"
+            "An administrator reset your password and all sessions were signed out. "
+            "Sign in with the temporary password from the organisers and choose a new password.\n\n"
+            "KIUT Cyber Competition"
+        ),
     )
     return {"temporary_password": temporary_password, "sessions_revoked": revoked}
 

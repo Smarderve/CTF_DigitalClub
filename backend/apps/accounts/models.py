@@ -114,6 +114,10 @@ class User(AbstractBaseUser):
                 name="uniq_username_case_insensitive",
             ),
             models.UniqueConstraint(
+                Lower("email"),
+                name="uniq_email_case_insensitive",
+            ),
+            models.UniqueConstraint(
                 fields=["avatar_variant"],
                 condition=Q(avatar_variant__isnull=False),
                 name="uniq_avatar_variant",
@@ -204,6 +208,10 @@ class User(AbstractBaseUser):
         )
 
     @property
+    def is_email_verified(self) -> bool:
+        return self.email_verified_at is not None
+
+    @property
     def has_confirmed_mfa(self) -> bool:
         return bool(self.mfa_enabled and self.mfa_confirmed_at and self.mfa_secret_encrypted)
 
@@ -271,6 +279,38 @@ class PermissionGrant(models.Model):
                 name="uniq_active_permission_per_user",
             )
         ]
+
+
+class PasswordResetToken(models.Model):
+    """Single-use password reset token. Only a keyed hash is stored."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="password_reset_tokens")
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(db_index=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class EmailVerificationToken(models.Model):
+    """Single-use email ownership token for verification or email change."""
+
+    class Purpose(models.TextChoices):
+        VERIFY = "VERIFY", "Verify current email"
+        CHANGE = "CHANGE", "Verify new email for account change"
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="email_verification_tokens")
+    email = models.EmailField(max_length=254)
+    purpose = models.CharField(max_length=16, choices=Purpose.choices, default=Purpose.VERIFY)
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(db_index=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
 
 
 class LoginAttempt(models.Model):

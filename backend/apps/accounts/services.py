@@ -5,8 +5,10 @@ All rules live here; views and serializers only translate HTTP.
 
 import io
 import logging
+import secrets
 import uuid
 from datetime import timedelta
+from urllib.parse import quote
 
 import qrcode
 import qrcode.image.svg
@@ -22,9 +24,12 @@ from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from apps.accounts import emails as account_emails
 from apps.accounts import mfa as mfa_utils
 from apps.accounts.models import (
+    EmailVerificationToken,
     LoginAttempt,
+    PasswordResetToken,
     PermissionGrant,
     RoleAssignment,
     User,
@@ -403,6 +408,23 @@ def authenticate_password(request, identifier: str, password: str) -> dict:
         )
         raise ApiError("ACCOUNT_INACTIVE", "This account is not active. Contact the organisers.", 403)
 
+    if getattr(settings, "REQUIRE_EMAIL_VERIFICATION", False) and not user.email_verified_at:
+        _record_attempt(identifier, ip, LoginAttempt.Outcome.INACTIVE)
+        audit.record(
+            actor=user,
+            action_code="auth.login_failed",
+            target_type="user",
+            target_id=user.pk,
+            request=request,
+            outcome=AuditLog.Outcome.REFUSED,
+            reason="email_unverified",
+        )
+        raise ApiError(
+            "EMAIL_NOT_VERIFIED",
+            "Verify your email address before logging in.",
+            403,
+        )
+
     # Production keeps the mandatory TOTP second factor for administrators.
     # Development mode explicitly exempts administrators from the unconfigured
     # authenticator flow so the local development account can log in directly.
@@ -511,6 +533,20 @@ def confirm_mfa_enrollment(challenge_token: str, code: str, request=None) -> dic
             request=request,
             outcome=AuditLog.Outcome.SUCCESS,
         )
+    _notify_security(
+        user=user,
+        title="Multi-factor authentication enabled",
+        message=(
+            "Multi-factor authentication was enabled on your administrator account. "
+            "If you did not make this change, contact the competition organisers immediately."
+        ),
+        email_subject="MFA enabled on your KIUT Cyber Competition account",
+        email_body=(
+            "Multi-factor authentication was enabled on your administrator account. "
+            "If you did not make this change, contact the competition organisers immediately."
+        ),
+        request=request,
+    )
     return {"recovery_codes": plain_codes}
 
 
@@ -574,6 +610,21 @@ def verify_mfa_login(
             request=request,
             outcome=AuditLog.Outcome.SUCCESS,
         )
+    if used_recovery:
+        _notify_security(
+            user=user,
+            title="MFA recovery code used",
+            message=(
+                "A recovery code was used to sign in to your administrator account. "
+                "If this was not you, contact the competition organisers immediately."
+            ),
+            email_subject="MFA recovery code used",
+            email_body=(
+                "A recovery code was used to sign in to your administrator account. "
+                "If this was not you, contact the competition organisers immediately."
+            ),
+            request=request,
+        )
 
 
 def logout_user(request) -> None:
@@ -609,7 +660,10 @@ def change_password(request, user: User, current_password: str, new_password: st
         user.set_password(new_password)
         user.must_change_password = False
         user.save(update_fields=["password", "must_change_password", "updated_at"])
-        update_session_auth_hash(getattr(request, "_request", request), user)
+        django_request = getattr(request, "_request", request)
+        update_session_auth_hash(django_request, user)
+        current_key = getattr(getattr(django_request, "session", None), "session_key", None)
+        revoked = revoke_user_sessions(user, except_session_key=current_key)
         audit.record(
             actor=user,
             action_code="auth.password_change",
@@ -617,20 +671,629 @@ def change_password(request, user: User, current_password: str, new_password: st
             target_id=user.pk,
             request=request,
             outcome=AuditLog.Outcome.SUCCESS,
+            after={"other_sessions_revoked": revoked},
         )
-        from apps.notifications import services as notification_services
-
-        notification_services.notify(
+        _notify_security(
             user=user,
-            kind="SECURITY",
-            category="SECURITY",
             title="Password changed",
             message=(
                 "Your account password was changed. If you did not make this change, "
                 "contact the competition organisers immediately."
             ),
-            action_url="/settings?section=security",
+            email_subject="Your KIUT Cyber Competition password was changed",
+            email_body=(
+                "Your account password was changed and other signed-in sessions were revoked. "
+                "If you did not make this change, contact the competition organisers immediately."
+            ),
+            request=request,
         )
+
+
+# ---------------------------------------------------------------------------
+# Security email notifications and session revocation
+# ---------------------------------------------------------------------------
+
+def _notify_security(
+    *,
+    user: User,
+    title: str,
+    message: str,
+    email_subject: str,
+    email_body: str,
+    request=None,
+) -> None:
+    """Create an in-app security notice and send the matching email safely."""
+    from apps.notifications import services as notification_services
+
+    notification_services.notify(
+        user=user,
+        kind="SECURITY",
+        category="SECURITY",
+        title=title,
+        message=message,
+        action_url="/settings?section=security",
+    )
+    account_emails.send_security_email(
+        to_email=user.email,
+        subject=email_subject,
+        message=f"Hello {user.full_name or user.username},\n\n{email_body}\n\nKIUT Cyber Competition",
+    )
+
+
+def _request_session_key(request) -> str | None:
+    if request is None:
+        return None
+    django_request = getattr(request, "_request", request)
+    session = getattr(django_request, "session", None)
+    return getattr(session, "session_key", None)
+
+
+def revoke_user_sessions(user: User, *, except_session_key: str | None = None) -> int:
+    """Delete every active server-side session for a user except an optional current one."""
+    from django.contrib.sessions.models import Session
+
+    removed = 0
+    sessions = list(Session.objects.filter(expire_date__gte=timezone.now()))
+    for session in sessions:
+        if except_session_key and session.session_key == except_session_key:
+            continue
+        try:
+            data = session.get_decoded()
+        except Exception:  # noqa: BLE001 - corrupt session rows can be removed safely
+            continue
+        if str(data.get("_auth_user_id")) == str(user.pk):
+            session.delete()
+            removed += 1
+    return removed
+
+
+def _revoke_for_permission_change(target: User, request) -> int:
+    except_key = _request_session_key(request)
+    return revoke_user_sessions(target, except_session_key=except_key)
+
+
+# ---------------------------------------------------------------------------
+# Password recovery, email verification and account deactivation
+# ---------------------------------------------------------------------------
+
+PASSWORD_RESET_GENERIC_MESSAGE = (
+    "If an account matches those details, we sent password reset instructions to its email address."
+)
+EMAIL_VERIFICATION_GENERIC_MESSAGE = (
+    "If your email address needs verification, we sent a new verification link."
+)
+
+
+def _token_hash(token: str) -> str:
+    return audit.hash_identifier("account-token:" + (token or "").strip())
+
+
+def _frontend_token_link(path: str, token: str) -> str:
+    base = getattr(settings, "FRONTEND_BASE_URL", "http://127.0.0.1:5173").rstrip("/")
+    return f"{base}{path}?token={quote(token, safe='')}"
+
+
+def _password_reset_email_body(user: User, link: str) -> str:
+    minutes = max(1, int(settings.PASSWORD_RESET_TIMEOUT_SECONDS) // 60)
+    return (
+        f"Hello {user.full_name or user.username},\n\n"
+        "We received a request to reset the password for your KIUT Cyber Competition account.\n"
+        f"Use this link within {minutes} minutes:\n{link}\n\n"
+        "If you did not ask for a password reset, ignore this email. Your password has not changed.\n\n"
+        "KIUT Cyber Competition"
+    )
+
+
+def _verification_email_body(user: User, link: str) -> str:
+    hours = max(1, int(settings.EMAIL_VERIFICATION_TIMEOUT_SECONDS) // 3600)
+    return (
+        f"Hello {user.full_name or user.username},\n\n"
+        "Confirm this email address for your KIUT Cyber Competition account:\n"
+        f"{link}\n\n"
+        f"This link expires in {hours} hour(s) and can be used once.\n\n"
+        "KIUT Cyber Competition"
+    )
+
+
+def request_password_reset(identifier: str, request=None) -> str:
+    """Start password recovery with a single-use hashed token and generic response."""
+    from django.db.models import Q
+
+    cleaned = (identifier or "").strip().lower()
+    now = timezone.now()
+    user = None
+    if cleaned:
+        user = (
+            User.objects.filter(Q(email__iexact=cleaned) | Q(username__iexact=cleaned))
+            .filter(is_active=True, account_status__in=[User.AccountStatus.ACTIVE, User.AccountStatus.PENDING_VERIFICATION])
+            .first()
+        )
+    if user is None:
+        audit.record(
+            action_code="auth.password_reset_requested",
+            target_type="account",
+            target_id=_identifier_hash(cleaned)[:16],
+            request=request,
+            outcome=AuditLog.Outcome.REFUSED,
+            reason="no_matching_active_account",
+        )
+        return PASSWORD_RESET_GENERIC_MESSAGE
+
+    cooldown = timedelta(seconds=settings.PASSWORD_RESET_RESEND_COOLDOWN_SECONDS)
+    latest = PasswordResetToken.objects.filter(user=user, used_at__isnull=True).order_by("-created_at").first()
+    if latest is not None and latest.created_at and now - latest.created_at < cooldown:
+        return PASSWORD_RESET_GENERIC_MESSAGE
+
+    token = secrets.token_urlsafe(32)
+    PasswordResetToken.objects.filter(user=user, used_at__isnull=True).update(used_at=now)
+    record = PasswordResetToken.objects.create(
+        user=user,
+        token_hash=_token_hash(token),
+        expires_at=now + timedelta(seconds=settings.PASSWORD_RESET_TIMEOUT_SECONDS),
+    )
+    link = _frontend_token_link("/reset-password", token)
+    sent = account_emails.send_security_email(
+        to_email=user.email,
+        subject="Reset your KIUT Cyber Competition password",
+        message=_password_reset_email_body(user, link),
+    )
+    if not sent:
+        record.used_at = now
+        record.save(update_fields=["used_at"])
+    audit.record(
+        actor=None,
+        action_code="auth.password_reset_requested",
+        target_type="user",
+        target_id=user.pk,
+        request=request,
+        outcome=AuditLog.Outcome.SUCCESS if sent else AuditLog.Outcome.FAILED,
+        after={"email_sent": sent},
+    )
+    return PASSWORD_RESET_GENERIC_MESSAGE
+
+
+def reset_password(request, token: str, new_password: str) -> None:
+    """Consume a single-use reset token and set a new password."""
+    cleaned_token = (token or "").strip()
+    if not cleaned_token or len(cleaned_token) > 512:
+        raise ApiError(
+            "INVALID_RESET_TOKEN",
+            "This password reset link is invalid or has expired. Request a new link.",
+            400,
+        )
+    now = timezone.now()
+    record = (
+        PasswordResetToken.objects.select_related("user")
+        .filter(token_hash=_token_hash(cleaned_token))
+        .first()
+    )
+    if (
+        record is None
+        or record.used_at is not None
+        or record.expires_at <= now
+        or not record.user.is_active
+        or record.user.account_status not in (User.AccountStatus.ACTIVE, User.AccountStatus.PENDING_VERIFICATION)
+    ):
+        raise ApiError(
+            "INVALID_RESET_TOKEN",
+            "This password reset link is invalid or has expired. Request a new link.",
+            400,
+        )
+    _validate_password_or_error(new_password, record.user, field="new_password")
+
+    with transaction.atomic():
+        locked = (
+            PasswordResetToken.objects.select_for_update()
+            .select_related("user")
+            .get(pk=record.pk)
+        )
+        if locked.used_at is not None or locked.expires_at <= now:
+            raise ApiError(
+                "INVALID_RESET_TOKEN",
+                "This password reset link is invalid or has expired. Request a new link.",
+                400,
+            )
+        user = User.objects.select_for_update().get(pk=locked.user_id)
+        if not user.is_active or user.account_status not in (
+            User.AccountStatus.ACTIVE,
+            User.AccountStatus.PENDING_VERIFICATION,
+        ):
+            raise ApiError(
+                "INVALID_RESET_TOKEN",
+                "This password reset link is invalid or has expired. Request a new link.",
+                400,
+            )
+        user.set_password(new_password)
+        user.must_change_password = False
+        user.save(update_fields=["password", "must_change_password", "updated_at"])
+        locked.used_at = now
+        locked.save(update_fields=["used_at"])
+        PasswordResetToken.objects.filter(user=user, used_at__isnull=True).exclude(pk=locked.pk).update(used_at=now)
+        revoked = revoke_user_sessions(user)
+        audit.record(
+            actor=user,
+            action_code="auth.password_reset",
+            target_type="user",
+            target_id=user.pk,
+            request=request,
+            outcome=AuditLog.Outcome.SUCCESS,
+            after={"sessions_revoked": revoked},
+        )
+    _notify_security(
+        user=user,
+        title="Password reset completed",
+        message=(
+            "Your password was reset and all previous sessions were signed out. "
+            "If you did not make this change, contact the competition organisers immediately."
+        ),
+        email_subject="Your KIUT Cyber Competition password was reset",
+        email_body=(
+            "Your password was reset and all previous sessions were signed out. "
+            "If you did not make this change, contact the competition organisers immediately."
+        ),
+        request=request,
+    )
+
+
+def issue_email_verification(
+    user: User,
+    request=None,
+    *,
+    raise_on_failure: bool = False,
+    force: bool = False,
+) -> dict:
+    """Create or resend a single-use email ownership verification link."""
+    if user.email_verified_at is not None:
+        return {"sent": False, "already_verified": True}
+    now = timezone.now()
+    cooldown = timedelta(seconds=settings.EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS)
+    latest = (
+        EmailVerificationToken.objects.filter(
+            user=user, purpose=EmailVerificationToken.Purpose.VERIFY, used_at__isnull=True
+        )
+        .order_by("-created_at")
+        .first()
+    )
+    if not force and latest is not None and latest.created_at and now - latest.created_at < cooldown:
+        return {"sent": False, "cooldown": True, "already_verified": False}
+
+    token = secrets.token_urlsafe(32)
+    EmailVerificationToken.objects.filter(
+        user=user, purpose=EmailVerificationToken.Purpose.VERIFY, used_at__isnull=True
+    ).update(used_at=now)
+    record = EmailVerificationToken.objects.create(
+        user=user,
+        email=user.email,
+        purpose=EmailVerificationToken.Purpose.VERIFY,
+        token_hash=_token_hash(token),
+        expires_at=now + timedelta(seconds=settings.EMAIL_VERIFICATION_TIMEOUT_SECONDS),
+    )
+    link = _frontend_token_link("/verify-email", token)
+    sent = account_emails.send_security_email(
+        to_email=user.email,
+        subject="Verify your KIUT Cyber Competition email address",
+        message=_verification_email_body(user, link),
+    )
+    if not sent:
+        record.used_at = now
+        record.save(update_fields=["used_at"])
+        if raise_on_failure:
+            raise ApiError(
+                "EMAIL_DELIVERY_FAILED",
+                "We could not send the verification email. Try again later.",
+                503,
+            )
+    audit.record(
+        actor=user,
+        action_code="account.email_verification_requested",
+        target_type="user",
+        target_id=user.pk,
+        request=request,
+        outcome=AuditLog.Outcome.SUCCESS if sent else AuditLog.Outcome.FAILED,
+        after={"email_sent": sent},
+    )
+    return {"sent": sent, "already_verified": False}
+
+
+def resend_email_verification(user: User, request=None) -> str:
+    if user.email_verified_at is not None:
+        raise ApiError("EMAIL_ALREADY_VERIFIED", "This email address is already verified.", 400)
+    issue_email_verification(user, request=request, raise_on_failure=True)
+    return EMAIL_VERIFICATION_GENERIC_MESSAGE
+
+
+def request_email_change(user: User, current_password: str, new_email: str, request=None) -> dict:
+    """Start an email change: reauthenticate, verify the new address, notify the old one."""
+    normalized = _normalize_email(new_email)
+    if not user.check_password(current_password or ""):
+        raise ApiError(
+            "VALIDATION_ERROR",
+            "Some fields are invalid.",
+            400,
+            {"fields": {"current_password": ["The current password is not correct."]}},
+        )
+    if normalized == _normalize_email(user.email):
+        raise ApiError(
+            "VALIDATION_ERROR",
+            "Some fields are invalid.",
+            400,
+            {"fields": {"email": ["This is already your email address."]}},
+        )
+    if User.objects.filter(email__iexact=normalized).exclude(pk=user.pk).exists():
+        raise ApiError(
+            "VALIDATION_ERROR",
+            "Some fields are invalid.",
+            400,
+            {"fields": {"email": ["An account with this email address already exists."]}},
+        )
+
+    now = timezone.now()
+    cooldown = timedelta(seconds=settings.EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS)
+    latest = (
+        EmailVerificationToken.objects.filter(
+            user=user,
+            purpose=EmailVerificationToken.Purpose.CHANGE,
+            email__iexact=normalized,
+            used_at__isnull=True,
+        )
+        .order_by("-created_at")
+        .first()
+    )
+    if latest is not None and latest.created_at and now - latest.created_at < cooldown:
+        return {"pending_email": normalized, "sent": False, "message": "Email change verification is already pending."}
+
+    token = secrets.token_urlsafe(32)
+    EmailVerificationToken.objects.filter(
+        user=user, purpose=EmailVerificationToken.Purpose.CHANGE, used_at__isnull=True
+    ).update(used_at=now)
+    record = EmailVerificationToken.objects.create(
+        user=user,
+        email=normalized,
+        purpose=EmailVerificationToken.Purpose.CHANGE,
+        token_hash=_token_hash(token),
+        expires_at=now + timedelta(seconds=settings.EMAIL_VERIFICATION_TIMEOUT_SECONDS),
+    )
+    link = _frontend_token_link("/verify-email", token)
+    sent = account_emails.send_security_email(
+        to_email=normalized,
+        subject="Verify your new KIUT Cyber Competition email address",
+        message=_verification_email_body(user, link),
+    )
+    if not sent:
+        record.used_at = now
+        record.save(update_fields=["used_at"])
+        raise ApiError(
+            "EMAIL_DELIVERY_FAILED",
+            "We could not send the verification email. Try again later.",
+            503,
+        )
+    account_emails.send_security_email(
+        to_email=user.email,
+        subject="Email change requested for your KIUT Cyber Competition account",
+        message=(
+            f"Hello {user.full_name or user.username},\n\n"
+            f"A request was made to change your account email address to {normalized}.\n"
+            "Your current address stays active until the new address is verified.\n"
+            "If you did not request this, change your password and contact the competition organisers immediately.\n\n"
+            "KIUT Cyber Competition"
+        ),
+    )
+    audit.record(
+        actor=user,
+        action_code="account.email_change_requested",
+        target_type="user",
+        target_id=user.pk,
+        request=request,
+        outcome=AuditLog.Outcome.SUCCESS,
+        after={"new_email_domain": normalized.rsplit("@", 1)[-1]},
+    )
+    return {"pending_email": normalized, "sent": True, "message": "Verification email sent to the new address."}
+
+
+def verify_email_token(request, token: str) -> dict:
+    cleaned_token = (token or "").strip()
+    if not cleaned_token or len(cleaned_token) > 512:
+        raise ApiError(
+            "INVALID_VERIFICATION_TOKEN",
+            "This verification link is invalid or has expired. Request a new link.",
+            400,
+        )
+    now = timezone.now()
+    record = (
+        EmailVerificationToken.objects.select_related("user")
+        .filter(token_hash=_token_hash(cleaned_token))
+        .first()
+    )
+    if record is None or record.used_at is not None or record.expires_at <= now:
+        raise ApiError(
+            "INVALID_VERIFICATION_TOKEN",
+            "This verification link is invalid or has expired. Request a new link.",
+            400,
+        )
+
+    with transaction.atomic():
+        locked = (
+            EmailVerificationToken.objects.select_for_update()
+            .select_related("user")
+            .get(pk=record.pk)
+        )
+        if locked.used_at is not None or locked.expires_at <= now:
+            raise ApiError(
+                "INVALID_VERIFICATION_TOKEN",
+                "This verification link is invalid or has expired. Request a new link.",
+                400,
+            )
+        user = User.objects.select_for_update().get(pk=locked.user_id)
+        if not user.is_active or user.account_status not in (
+            User.AccountStatus.ACTIVE,
+            User.AccountStatus.PENDING_VERIFICATION,
+        ):
+            raise ApiError(
+                "INVALID_VERIFICATION_TOKEN",
+                "This verification link is invalid or has expired. Request a new link.",
+                400,
+            )
+        if locked.purpose == EmailVerificationToken.Purpose.VERIFY:
+            if _normalize_email(locked.email) != _normalize_email(user.email):
+                raise ApiError(
+                    "INVALID_VERIFICATION_TOKEN",
+                    "This verification link does not match your current email address.",
+                    400,
+                )
+            if user.email_verified_at is None:
+                user.email_verified_at = now
+                user.save(update_fields=["email_verified_at", "updated_at"])
+            locked.used_at = now
+            locked.save(update_fields=["used_at"])
+            audit.record(
+                actor=user,
+                action_code="account.email_verified",
+                target_type="user",
+                target_id=user.pk,
+                request=request,
+                outcome=AuditLog.Outcome.SUCCESS,
+                after={"email_verified": True},
+            )
+            _notify_security(
+                user=user,
+                title="Email address verified",
+                message="Your email address is now verified.",
+                email_subject="Your KIUT Cyber Competition email address is verified",
+                email_body="Your email address is now verified.",
+                request=request,
+            )
+            return {
+                "email": user.email,
+                "email_verified": True,
+                "message": "Your email address is verified.",
+            }
+
+        new_email = _normalize_email(locked.email)
+        if User.objects.filter(email__iexact=new_email).exclude(pk=user.pk).exists():
+            raise ApiError(
+                "EMAIL_ACCOUNT_EXISTS",
+                "An account with this email address already exists.",
+                409,
+            )
+        old_domain = old_email_domain = _normalize_email(user.email).rsplit("@", 1)[-1]
+        user.email = new_email
+        user.email_verified_at = now
+        user.save(update_fields=["email", "email_verified_at", "updated_at"])
+        locked.used_at = now
+        locked.save(update_fields=["used_at"])
+        EmailVerificationToken.objects.filter(
+            user=user, purpose=EmailVerificationToken.Purpose.CHANGE, used_at__isnull=True
+        ).exclude(pk=locked.pk).update(used_at=now)
+        audit.record(
+            actor=user,
+            action_code="account.email_changed",
+            target_type="user",
+            target_id=user.pk,
+            request=request,
+            outcome=AuditLog.Outcome.SUCCESS,
+            before={"email_domain": old_domain},
+            after={"email_domain": new_email.rsplit("@", 1)[-1]},
+        )
+        _notify_security(
+            user=user,
+            title="Email address changed",
+            message="Your account email address was changed and verified.",
+            email_subject="Your KIUT Cyber Competition email address was changed",
+            email_body="Your account email address was changed and verified.",
+            request=request,
+        )
+        return {
+            "email": user.email,
+            "email_verified": True,
+            "message": "Your email address was verified and updated.",
+        }
+
+
+def deactivate_account(request, user: User, current_password: str, confirm: bool) -> None:
+    if not confirm:
+        raise ApiError(
+            "VALIDATION_ERROR",
+            "Some fields are invalid.",
+            400,
+            {"fields": {"confirm": ["Confirm that you want to deactivate your account."]}},
+        )
+    if not user.check_password(current_password or ""):
+        raise ApiError(
+            "VALIDATION_ERROR",
+            "Some fields are invalid.",
+            400,
+            {"fields": {"current_password": ["The current password is not correct."]}},
+        )
+    with transaction.atomic():
+        locked = User.objects.select_for_update().get(pk=user.pk)
+        if not locked.is_active or locked.account_status != User.AccountStatus.ACTIVE:
+            raise ApiError("ACCOUNT_INACTIVE", "This account is not active.", 403)
+        locked.account_status = User.AccountStatus.DEACTIVATED
+        locked.is_active = False
+        locked.save(update_fields=["account_status", "is_active", "updated_at"])
+        revoked = revoke_user_sessions(locked)
+        audit.record(
+            actor=user,
+            action_code="account.deactivated",
+            target_type="user",
+            target_id=user.pk,
+            request=request,
+            outcome=AuditLog.Outcome.SUCCESS,
+            after={"account_status": locked.account_status, "sessions_revoked": revoked},
+        )
+        account_emails.send_security_email(
+            to_email=locked.email,
+            subject="Your KIUT Cyber Competition account was deactivated",
+            message=(
+                f"Hello {locked.full_name or locked.username},\n\n"
+                "Your account was deactivated and all sessions were signed out.\n"
+                "Contact the competition organisers if you need help with recovery.\n\n"
+                "KIUT Cyber Competition"
+            ),
+        )
+
+
+def regenerate_mfa_recovery_codes(request, user: User, current_password: str) -> list[str]:
+    if not user.is_administrator or not user.has_confirmed_mfa:
+        raise ApiError("MFA_NOT_ENROLLED", "MFA is not enrolled for this account.", 400)
+    if not user.check_password(current_password or ""):
+        raise ApiError(
+            "VALIDATION_ERROR",
+            "Some fields are invalid.",
+            400,
+            {"fields": {"current_password": ["The current password is not correct."]}},
+        )
+    mfa_verified = bool(getattr(getattr(request, "_request", request), "session", {}).get("mfa_verified"))
+    if not mfa_verified and not development_mode():
+        raise ApiError("MFA_REQUIRED", "Multi-factor authentication is required.", 403)
+    plain_codes, hashed_codes = mfa_utils.generate_recovery_codes()
+    with transaction.atomic():
+        locked = User.objects.select_for_update().get(pk=user.pk)
+        locked.mfa_recovery_codes = hashed_codes
+        locked.save(update_fields=["mfa_recovery_codes", "updated_at"])
+        audit.record(
+            actor=user,
+            action_code="auth.mfa_recovery_codes_regenerated",
+            target_type="user",
+            target_id=user.pk,
+            request=request,
+            outcome=AuditLog.Outcome.SUCCESS,
+        )
+    _notify_security(
+        user=user,
+        title="MFA recovery codes replaced",
+        message=(
+            "New MFA recovery codes were generated and old codes no longer work. "
+            "If you did not make this change, contact the competition organisers immediately."
+        ),
+        email_subject="MFA recovery codes replaced",
+        email_body=(
+            "New MFA recovery codes were generated and old codes no longer work. "
+            "If you did not make this change, contact the competition organisers immediately."
+        ),
+        request=request,
+    )
+    return plain_codes
 
 
 # ---------------------------------------------------------------------------
@@ -682,6 +1345,17 @@ def university_display_payload(user, registration=None) -> dict | None:
 
 def account_profile_payload(user: User) -> dict:
     university = user.university
+    pending_email = (
+        EmailVerificationToken.objects.filter(
+            user=user,
+            purpose=EmailVerificationToken.Purpose.CHANGE,
+            used_at__isnull=True,
+            expires_at__gt=timezone.now(),
+        )
+        .order_by("-created_at")
+        .values_list("email", flat=True)
+        .first()
+    )
     return {
         "id": user.pk,
         "username": user.username,
@@ -695,6 +1369,8 @@ def account_profile_payload(user: User) -> dict:
         "avatar_url": avatar_url_for(user),
         "avatar_variant": avatar_variant_for(user),
         "public_listing_opt_out": user.public_listing_opt_out,
+        "email_verified": user.email_verified_at is not None,
+        "pending_email": pending_email,
         "account_category": user.effective_category,
         "account_status": user.account_status,
         "university": (
@@ -715,15 +1391,25 @@ def update_account_profile(user: User, data: dict, *, request=None) -> dict:
         "gender": user.gender,
         "university_id": user.university_id,
     }
+    pending_email = None
+    requested_email = _normalize_email(data.get("email")) if "email" in data else ""
+    email_change_requested = bool(requested_email and requested_email != before["email"])
+    if email_change_requested:
+        current_password = data.get("current_password") or ""
+        if not current_password:
+            raise ApiError(
+                "VALIDATION_ERROR",
+                "Some fields are invalid.",
+                400,
+                {"fields": {"current_password": ["Enter your current password to change your email address."]}},
+            )
+        result = request_email_change(user, current_password, requested_email, request=request)
+        pending_email = result["pending_email"]
     updatable = []
-    for field in ("first_name", "last_name", "username", "email", "phone_number", "gender"):
+    for field in ("first_name", "last_name", "username", "phone_number", "gender"):
         if field in data:
             setattr(user, field, data[field])
             updatable.append(field)
-    if "email" in data and _normalize_email(data["email"]) != before["email"]:
-        # A changed email address must be verified again before it is treated as confirmed.
-        user.email_verified_at = None
-        updatable.append("email_verified_at")
     if "first_name" in data or "last_name" in data:
         first = data.get("first_name", user.first_name)
         last = data.get("last_name", user.last_name)
@@ -731,7 +1417,9 @@ def update_account_profile(user: User, data: dict, *, request=None) -> dict:
         updatable.append("full_name")
     university_provided = "university" in data or "other_university" in data
     if not updatable and not university_provided:
-        return account_profile_payload(user)
+        payload = account_profile_payload(user)
+        payload["pending_email"] = pending_email or payload.get("pending_email")
+        return payload
 
     def _registration_number_conflict(university: University) -> bool:
         if not user.registration_number_normalized or user.account_category != User.AccountCategory.COMPETITOR:
@@ -808,7 +1496,7 @@ def update_account_profile(user: User, data: dict, *, request=None) -> dict:
             "university_id": user.university_id,
         },
     )
-    if before.get("email") != user.email or before.get("username") != user.username:
+    if before.get("username") != user.username or email_change_requested:
         from apps.notifications import services as notification_services
 
         notification_services.notify(
@@ -817,12 +1505,15 @@ def update_account_profile(user: User, data: dict, *, request=None) -> dict:
             category="ACCOUNT",
             title="Account details updated",
             message=(
-                "Your sign-in email or username was updated. If you did not make this change, "
+                "Your account details or email change request were updated. If you did not make this change, "
                 "contact the competition organisers immediately."
             ),
             action_url="/settings?section=account",
         )
-    return account_profile_payload(user)
+    payload = account_profile_payload(user)
+    if pending_email:
+        payload["pending_email"] = pending_email
+    return payload
 
 
 def _detect_image_extension(content: bytes) -> tuple[str, str] | None:
@@ -1130,6 +1821,7 @@ def session_payload(user: User, request=None) -> dict:
             "account_category": user.effective_category,
             "account_status": user.account_status,
             "public_listing_opt_out": user.public_listing_opt_out,
+            "email_verified": user.email_verified_at is not None,
         },
         "university": (
             {"id": university.pk, "name": university.name, "short_name": university.short_name}
@@ -1232,6 +1924,7 @@ def grant_access(
         )
 
     target.clear_permission_cache()
+    _revoke_for_permission_change(target, request)
     return target
 
 
@@ -1289,6 +1982,7 @@ def revoke_access(
             after={"permission_code": permission_code, "revoked_at": now.isoformat()},
         )
     target.clear_permission_cache()
+    _revoke_for_permission_change(target, request)
     return target
 
 

@@ -160,6 +160,18 @@ async function rawRequest<T>(path: string, options: RequestInit = {}): Promise<T
   }
 
   if (!response.ok) {
+    const skipSessionExpiry = [
+      "/auth/login/",
+      "/auth/logout/",
+      "/auth/session/",
+      "/auth/mfa/",
+      "/auth/password/forgot/",
+      "/auth/password/reset/",
+      "/auth/email/verify/confirm/",
+    ].some((prefix) => path.startsWith(prefix));
+    if (response.status === 401 && !skipSessionExpiry && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("kiut:session-expired"));
+    }
     const envelope = (payload ?? {}) as ErrorEnvelope;
     const err = envelope.error;
     if (err?.code || err?.message) {
@@ -286,6 +298,36 @@ export const api = {
         new_password: newPassword,
         new_password_confirm: newPasswordConfirm,
       }),
+    }),
+  forgotPassword: (identifier: string) =>
+    request<{ message: string }>("/auth/password/forgot/", {
+      method: "POST",
+      body: JSON.stringify({ identifier }),
+    }),
+  resetPassword: (token: string, newPassword: string, newPasswordConfirm: string) =>
+    request<{ message: string }>("/auth/password/reset/", {
+      method: "POST",
+      body: JSON.stringify({ token, new_password: newPassword, new_password_confirm: newPasswordConfirm }),
+    }),
+  requestEmailVerification: () =>
+    request<{ message: string }>("/auth/email/verify/request/", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  confirmEmailVerification: (token: string) =>
+    request<{ message: string; email_verified: boolean }>("/auth/email/verify/confirm/", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    }),
+  deactivateAccount: (currentPassword: string, confirm: boolean) =>
+    request<{ message: string }>("/auth/account/deactivate/", {
+      method: "POST",
+      body: JSON.stringify({ current_password: currentPassword, confirm }),
+    }),
+  regenerateMfaRecoveryCodes: (currentPassword: string) =>
+    request<{ recovery_codes: string[]; message?: string }>("/auth/mfa/recovery-codes/", {
+      method: "POST",
+      body: JSON.stringify({ current_password: currentPassword }),
     }),
   getAdminOverview: () => request<AdminOverview>("/admin/overview/"),
   getAdminRoles: () => request<any>("/admin/roles/"),

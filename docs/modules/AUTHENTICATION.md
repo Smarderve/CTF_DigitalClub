@@ -160,7 +160,7 @@ Account state and registration status are different things. An `ACTIVE` account 
 ## 11. Security rules
 
 1. Tokens, session identifiers and passwords never appear in logs.
-2. Password policy: minimum length, no forced composition rules that push users to weak patterns, and a check against a common-password list if practical.
+2. Password policy: minimum 15 characters for single-factor passwords (maximum 1024), no forced composition rules that push users to weak patterns, no trimming or case changes, and rejection of common, breached, repetitive, sequential and account-derived passwords (implemented in [AUTH_IMPLEMENTATION_NOTES.md](../security/AUTH_IMPLEMENTATION_NOTES.md)).
 3. Email verification is required before competing, so that recovery is possible.
 4. Login attempts are not recorded with the attempted password, ever.
 5. Failed login audit entries contain the account identifier (or hashed IP) as needed, not the credential.

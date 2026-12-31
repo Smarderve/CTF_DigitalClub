@@ -9,6 +9,9 @@ import { ENTRY_REVEAL_STORAGE_KEY } from "./components/transitionTiming";
 import AuthExperience from "./pages/AuthExperience";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
+import VerifyEmailPage from "./pages/VerifyEmailPage";
 import CheckinPage from "./pages/CheckinPage";
 import ChallengeDetailPage from "./pages/ChallengeDetailPage";
 import ChallengesPage from "./pages/ChallengesPage";
@@ -74,6 +77,9 @@ function isAuthEntryPath(pathname: string): boolean {
     pathname === "/register" ||
     pathname === "/mfa" ||
     pathname === "/change-password" ||
+    pathname === "/forgot-password" ||
+    pathname === "/reset-password" ||
+    pathname === "/verify-email" ||
     pathname === "/denied" ||
     pathname.startsWith("/verify/certificate/")
   );
@@ -188,6 +194,9 @@ function AppRoutes() {
       </Route>
       <Route path="/verify/certificate/:reference" element={<CertificateVerifyPage />} />
       <Route path="/mfa" element={<MfaPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/denied" element={<DeniedPage />} />
       <Route
         path="/change-password"

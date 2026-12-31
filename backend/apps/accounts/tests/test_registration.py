@@ -181,7 +181,7 @@ class RegistrationTests(ApiTestMixin, APITestCase):
 
         # Non-common passwords without composition rules are still accepted.
         passwords = (
-            "aminahassan",  # lowercase only
+            "lowercaseonlylongpassphrase",  # lowercase only
             "this is a long passphrase with spaces and no uppercase or numbers",
             "Strong-Pass-2026!",
         )
@@ -214,7 +214,7 @@ class RegistrationTests(ApiTestMixin, APITestCase):
         )
         self.assertEqual(response.status_code, 400, response.content)
         messages = " ".join(response.json()["error"]["details"]["fields"]["password"]).lower()
-        self.assertIn("at least 8", messages)
+        self.assertIn("at least 15", messages)
 
     def test_duplicate_email_is_rejected(self):
         self.assertEqual(self.register(self.client).status_code, 201)
