@@ -251,7 +251,12 @@ class RoleAssignment(models.Model):
                 fields=["user", "role"],
                 condition=Q(revoked_at__isnull=True),
                 name="uniq_active_role_per_user",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["role"],
+                condition=Q(role="Super Administrator", revoked_at__isnull=True),
+                name="uniq_active_super_administrator",
+            ),
         ]
 
 

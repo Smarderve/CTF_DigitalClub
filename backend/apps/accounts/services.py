@@ -1901,9 +1901,12 @@ def grant_access(
         existing = RoleAssignment.objects.filter(user=target, role=role, revoked_at__isnull=True).first()
         if existing:
             return target
-        assignment = RoleAssignment.objects.create(
-            user=target, role=role, granted_by=actor, reason=reason.strip()[:255]
-        )
+        try:
+            assignment = RoleAssignment.objects.create(
+                user=target, role=role, granted_by=actor, reason=reason.strip()[:255]
+            )
+        except IntegrityError:
+            raise ApiError("VALIDATION_ERROR", "A Super Administrator already exists.", 400, {"fields": {"role": ["Only one Super Administrator is allowed."]}})
         audit.record(
             actor=actor,
             action_code="admin.role_assigned",
