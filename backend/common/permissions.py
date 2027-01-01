@@ -96,8 +96,6 @@ class RequiresPermission(permissions.BasePermission):
         code = getattr(view, "required_permission", None) or self.permission_code
         if not code or not user.has_permission(code):
             raise ApiError("FORBIDDEN", "You do not have permission to perform this action.", 403)
-        if not development_mode() and not request.session.get("mfa_verified"):
-            raise ApiError("MFA_REQUIRED", "Multi-factor authentication is required for administrative access.", 403)
         return True
 
 
@@ -116,8 +114,6 @@ class RequiresAnyPermission(permissions.BasePermission):
         codes = getattr(view, "required_permissions", None) or self.permission_codes
         if not any(user.has_permission(code) for code in codes):
             raise ApiError("FORBIDDEN", "You do not have permission to perform this action.", 403)
-        if not development_mode() and not request.session.get("mfa_verified"):
-            raise ApiError("MFA_REQUIRED", "Multi-factor authentication is required for administrative access.", 403)
         return True
 
 
@@ -133,8 +129,6 @@ class RequiresAnyAdminAccess(permissions.BasePermission):
         if not user.is_administrator:
             raise ApiError("FORBIDDEN", "Administrator access is required.", 403)
         _require_password_changed(user)
-        if not development_mode() and not request.session.get("mfa_verified"):
-            raise ApiError("MFA_REQUIRED", "Multi-factor authentication is required for administrative access.", 403)
         return True
 
 

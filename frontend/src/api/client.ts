@@ -336,6 +336,8 @@ export const api = {
 
   // New administration endpoints
   getAdminDashboard: () => request<AdminDashboard>("/admin/dashboard/"),
+  createAdministrator: (payload: { full_name: string; username: string; email: string; password: string; role: string }) =>
+    request<any>("/admin/administrators/", { method: "POST", body: JSON.stringify(payload) }),
   getAdminUsers: (params: Record<string, string | number | undefined> = {}) => {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {

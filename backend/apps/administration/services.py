@@ -47,8 +47,6 @@ def _require(actor, code: str) -> None:
         raise ApiError("ACCOUNT_INACTIVE", "This account is not active.", 403)
     if not actor.has_permission(code):
         raise ApiError("FORBIDDEN", "You do not have permission to perform this action.", 403)
-    if not actor.has_confirmed_mfa and not development_mode():
-        raise ApiError("MFA_REQUIRED", "Multi-factor authentication is required for administrative access.", 403)
 
 
 def _has_any(actor, *codes: str) -> bool:
@@ -675,6 +673,92 @@ def update_admin_user(actor, user_id: int, data: dict, request=None) -> User:
     return user
 
 
+@transaction.atomic
+def create_administrator(actor, data: dict, request=None) -> User:
+    _require(actor, PermissionCode.ADMIN_MANAGE)
+    from django.contrib.auth.password_validation import validate_password
+    from django.core.exceptions import ValidationError as DjangoValidationError
+
+    errors = {}
+    full_name = " ".join(str((data or {}).get("full_name") or "").split())
+    if not full_name:
+        errors.setdefault("full_name", []).append("Enter the full name.")
+    raw_username = str((data or {}).get("username") or "").strip()
+    from apps.accounts import usernames
+
+    normalized_username = usernames.normalize_username(raw_username)
+    username_validation_errors = usernames.username_errors(normalized_username)
+    if username_validation_errors:
+        errors.setdefault("username", []).append(username_validation_errors[0])
+    email = str((data or {}).get("email") or "").strip().lower()
+    if not email:
+        errors.setdefault("email", []).append("Enter an email address.")
+    password = str((data or {}).get("password") or "")
+    if not password:
+        errors.setdefault("password", []).append("Enter a password.")
+    role = str((data or {}).get("role") or "").strip()
+    from apps.accounts.roles import ROLE_BUNDLES as _ROLE_BUNDLES
+
+    if role not in _ROLE_BUNDLES:
+        errors.setdefault("role", []).append("Select a valid administrator role.")
+    if role == "Super Administrator":
+        errors.setdefault("role", []).append("The Super Administrator account cannot be created here.")
+
+    if full_name and User.objects.filter(full_name__iexact=full_name).exists() and False:
+        pass
+    if normalized_username and User.objects.filter(username__iexact=normalized_username).exists():
+        errors.setdefault("username", []).append("This username is already taken.")
+    if email and User.objects.filter(email__iexact=email).exists():
+        errors.setdefault("email", []).append("This email address is already registered.")
+
+    if password and not errors.get("password"):
+        candidate = User(
+            username=normalized_username or "pending",
+            email=email or "pending@example.ac.tz",
+            full_name=full_name or "Administrator",
+            account_category=User.AccountCategory.ADMINISTRATOR,
+        )
+        try:
+            validate_password(password, user=candidate)
+        except DjangoValidationError as exc:
+            errors.setdefault("password", []).extend(exc.messages)
+
+    if errors:
+        raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": errors})
+
+    user = User(
+        username=normalized_username,
+        email=email,
+        full_name=full_name,
+        account_category=User.AccountCategory.ADMINISTRATOR,
+        account_status=User.AccountStatus.ACTIVE,
+        is_active=True,
+        is_staff=True,
+        is_superuser=False,
+        must_change_password=False,
+    )
+    user.set_password(password)
+    user.save()
+    from apps.accounts.roles import RoleName
+
+    RoleAssignment.objects.create(
+        user=user,
+        role=role,
+        granted_by=actor,
+        reason="Administrator account created from the administration dashboard",
+    )
+    user.clear_permission_cache()
+    audit.record(
+        actor=actor,
+        action_code="admin.administrator_created",
+        target_type="user",
+        target_id=user.pk,
+        request=request,
+        after={"username": user.username, "email": user.email, "role": role},
+    )
+    return user
+
+
 def _revoke_user_sessions(user: User) -> int:
     removed = 0
     for session in Session.objects.filter(expire_date__gte=timezone.now()):
@@ -696,6 +780,8 @@ def set_admin_user_status(actor, user_id: int, status_value: str, *, reason: str
         raise ApiError("NOT_FOUND", "User not found.", 404)
     if user.pk == actor.pk and status_value != User.AccountStatus.ACTIVE:
         raise ApiError("SELF_ACTION_FORBIDDEN", "You cannot suspend or deactivate your own account.", 403)
+    if RoleAssignment.objects.filter(user=user, role="Super Administrator", revoked_at__isnull=True).exists():
+        raise ApiError("FORBIDDEN", "The Super Administrator account cannot be deactivated or suspended.", 403)
     if RoleAssignment.objects.filter(user=user, role="Super Administrator", revoked_at__isnull=True).exists():
         if not RoleAssignment.objects.filter(user=actor, role="Super Administrator", revoked_at__isnull=True).exists():
             raise ApiError("FORBIDDEN", "Only a Super Administrator can change another Super Administrator account.", 403)

@@ -140,24 +140,7 @@ class AdminBootstrapAndRecoveryTests(ApiTestMixin, APITestCase):
         client = APIClient()
         step = self.login(client, admin.email, temporary_password)
         self.assertEqual(step.status_code, 200, step.content)
-        body = step.json()
-        self.assertTrue(body["mfa_required"])
-        self.assertTrue(body["enrollment_required"])
-
-        enroll = self.api_post(client, "/api/v1/auth/mfa/enroll/", {"challenge_token": body["challenge_token"]})
-        self.assertEqual(enroll.status_code, 200, enroll.content)
-        enrollment = enroll.json()
-        self.assertIn("<svg", enrollment["qr_svg"])
-        code = pyotp.TOTP(enrollment["secret"]).now()
-        confirm = self.api_post(
-            client,
-            "/api/v1/auth/mfa/enroll/confirm/",
-            {"challenge_token": body["challenge_token"], "code": code},
-        )
-        self.assertEqual(confirm.status_code, 200, confirm.content)
-        confirmed = confirm.json()
-        self.assertEqual(len(confirmed["recovery_codes"]), 8)
-        self.assertTrue(confirmed["session"]["must_change_password"])
+        self.assertFalse(step.json()["mfa_required"])
 
         blocked = client.get("/api/v1/admin/overview/")
         self.assertEqual(blocked.status_code, 403, blocked.content)

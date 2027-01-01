@@ -42,107 +42,32 @@ class AuthorizationTests(ApiTestMixin, APITestCase):
         self.assertEqual(guest_client.get("/api/v1/admin/audit/").status_code, 403)
         self.assertEqual(guest_client.get("/api/v1/admin/roles/").status_code, 403)
 
-    def test_admin_access_requires_confirmed_mfa_and_privileged_session(self):
-        admin = self.make_admin(email="admin@example.ac.tz", role=RoleName.SUPER_ADMINISTRATOR, mfa_enabled=True)
-        # Password login alone does not create a session for an admin.
+    def test_admin_access_requires_no_mfa_and_grants_privileged_session(self):
+        admin = self.make_admin(email="admin@example.ac.tz", role=RoleName.SUPER_ADMINISTRATOR, mfa_enabled=False)
         step = self.login(self.client, admin.email, "Admin-Password-2026!")
         self.assertEqual(step.status_code, 200)
-        self.assertTrue(step.json()["mfa_required"])
-        self.assertFalse(step.json()["enrollment_required"])
-        self.assertEqual(self.client.get("/api/v1/auth/session/").status_code, 401)
-        self.assertEqual(self.client.get("/api/v1/admin/overview/").status_code, 401)
+        self.assertFalse(step.json()["mfa_required"])
+        self.assertEqual(self.client.get("/api/v1/auth/session/").status_code, 200)
+        overview = self.client.get("/api/v1/admin/overview/")
+        self.assertEqual(overview.status_code, 200, overview.content)
+        self.assertEqual(overview.json()["users_total"] is not None, True)
 
-        # A session that lacks the MFA marker is refused even with a permission.
+        # A forced session without password login is still allowed when permissions exist.
         session_client = APIClient()
         session_client.force_login(admin)
-        denied = session_client.get("/api/v1/admin/overview/")
-        self.assertEqual(denied.status_code, 403, denied.content)
-        self.assertEqual(denied.json()["error"]["code"], "MFA_REQUIRED")
-
-        # Full MFA login grants the privileged session.
-        verified = self.login_admin(self.client, admin)
-        self.assertEqual(verified.json()["session"]["user"]["account_category"], "ADMINISTRATOR")
-        self.assertIn("admin.manage", verified.json()["session"]["permissions"])
-        self.assertTrue(verified.json()["session"]["mfa_verified"])
+        allowed = session_client.get("/api/v1/admin/overview/")
+        self.assertEqual(allowed.status_code, 200, allowed.content)
 
     def test_admin_password_step_clears_an_existing_session(self):
         self.register(self.client, email="comp@example.ac.tz")
         self.assertEqual(self.login(self.client, "comp@example.ac.tz", "Correct-Horse-Battery-9").status_code, 200)
         self.assertEqual(self.client.get("/api/v1/auth/session/").status_code, 200)
 
-        admin = self.make_admin(email="admin@example.ac.tz", role=RoleName.SUPER_ADMINISTRATOR, mfa_enabled=True)
+        admin = self.make_admin(email="admin@example.ac.tz", role=RoleName.SUPER_ADMINISTRATOR, mfa_enabled=False)
         step = self.login(self.client, admin.email, "Admin-Password-2026!")
         self.assertEqual(step.status_code, 200)
-        self.assertTrue(step.json()["mfa_required"])
-        self.assertEqual(self.client.get("/api/v1/auth/session/").status_code, 401)
-
-    def test_wrong_mfa_code_is_refused(self):
-        admin = self.make_admin(email="admin@example.ac.tz", role=RoleName.AUDITOR, mfa_enabled=True)
-        step = self.login(self.client, admin.email, "Admin-Password-2026!")
-        challenge = step.json()["challenge_token"]
-        wrong = self.api_post(
-            self.client,
-            "/api/v1/auth/mfa/verify/",
-            {"challenge_token": challenge, "code": "000000"},
-        )
-        self.assertEqual(wrong.status_code, 400, wrong.content)
-        self.assertEqual(wrong.json()["error"]["code"], "INVALID_MFA_CODE")
-        self.assertEqual(self.client.get("/api/v1/auth/session/").status_code, 401)
-
-    def test_admin_enrollment_and_recovery_code_flow(self):
-        admin = self.make_admin(email="newadmin@example.ac.tz", role=RoleName.AUDITOR, mfa_enabled=False)
-        step = self.login(self.client, admin.email, "Admin-Password-2026!")
-        body = step.json()
-        self.assertTrue(body["mfa_required"])
-        self.assertTrue(body["enrollment_required"])
-        challenge = body["challenge_token"]
-
-        enroll = self.api_post(self.client, "/api/v1/auth/mfa/enroll/", {"challenge_token": challenge})
-        self.assertEqual(enroll.status_code, 200, enroll.content)
-        enrollment = enroll.json()
-        self.assertIn("secret", enrollment)
-        self.assertIn("otpauth_uri", enrollment)
-        self.assertIn("<svg", enrollment["qr_svg"])
-
-        code = pyotp.TOTP(enrollment["secret"]).now()
-        confirm = self.api_post(
-            self.client,
-            "/api/v1/auth/mfa/enroll/confirm/",
-            {"challenge_token": challenge, "code": code},
-        )
-        self.assertEqual(confirm.status_code, 200, confirm.content)
-        confirmed = confirm.json()
-        self.assertFalse(confirmed["mfa_required"])
-        self.assertEqual(len(confirmed["recovery_codes"]), 8)
+        self.assertFalse(step.json()["mfa_required"])
         self.assertEqual(self.client.get("/api/v1/auth/session/").status_code, 200)
-        admin.refresh_from_db()
-        self.assertTrue(admin.mfa_enabled)
-        self.assertIsNotNone(admin.mfa_confirmed_at)
-        # Secret is encrypted at rest, not stored as plaintext base32.
-        self.assertNotEqual(admin.mfa_secret_encrypted, enrollment["secret"])
-        self.assertNotIn(enrollment["secret"], admin.mfa_secret_encrypted)
-        # Recovery codes are stored hashed.
-        self.assertTrue(all(code not in h for h in admin.mfa_recovery_codes for code in confirmed["recovery_codes"]))
-
-        # Recovery code can complete a later login and cannot be reused.
-        other = APIClient()
-        step2 = self.login(other, admin.email, "Admin-Password-2026!")
-        challenge2 = step2.json()["challenge_token"]
-        recovery = confirmed["recovery_codes"][0]
-        verify = self.api_post(
-            other, "/api/v1/auth/mfa/verify/", {"challenge_token": challenge2, "recovery_code": recovery}
-        )
-        self.assertEqual(verify.status_code, 200, verify.content)
-        self.assertEqual(other.get("/api/v1/auth/session/").status_code, 200)
-        other.cookies.clear()
-        step3 = self.login(other, admin.email, "Admin-Password-2026!")
-        reused = self.api_post(
-            other,
-            "/api/v1/auth/mfa/verify/",
-            {"challenge_token": step3.json()["challenge_token"], "recovery_code": recovery},
-        )
-        self.assertEqual(reused.status_code, 400)
-        self.assertEqual(reused.json()["error"]["code"], "INVALID_MFA_CODE")
 
     def test_role_specific_permission_enforcement(self):
         competition = self.make_admin(email="manager@example.ac.tz", role=RoleName.COMPETITION_MANAGER)
@@ -188,9 +113,9 @@ class AuthorizationTests(ApiTestMixin, APITestCase):
         # Target now has audit.read: not enough for role management.
         target_client = APIClient()
         step = self.login(target_client, target.email, "Correct-Horse-Battery-9")
-        # target is now an administrator, so MFA is required before any admin endpoint.
-        self.assertTrue(step.json()["mfa_required"])
-        self.assertTrue(step.json()["enrollment_required"])
+        # Administrator login now succeeds without MFA.
+        self.assertFalse(step.json()["mfa_required"])
+        self.assertEqual(target_client.get("/api/v1/admin/overview/").status_code, 200)
 
         # challenge.flag can be granted individually, but never by self-grant.
         flag_grant = self.api_post(
@@ -219,6 +144,80 @@ class AuthorizationTests(ApiTestMixin, APITestCase):
         target.refresh_from_db()
         target.clear_permission_cache()
         self.assertFalse(target.has_permission("audit.read"))
+
+    def test_super_admin_can_create_administrator_without_mfa(self):
+        super_admin = self.make_admin(email="creator@example.ac.tz", role=RoleName.SUPER_ADMINISTRATOR, mfa_enabled=False)
+        super_client = APIClient()
+        self.login(super_client, super_admin.email, "Admin-Password-2026!")
+
+        created = self.api_post(
+            super_client,
+            "/api/v1/admin/administrators/",
+            {
+                "full_name": "Created Administrator",
+                "username": "createdadmin",
+                "email": "createdadmin@example.ac.tz",
+                "password": "Strong-Test-Pass-2027!",
+                "role": RoleName.AUDITOR,
+            },
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        user = User.objects.get(username="createdadmin")
+        self.assertEqual(user.account_category, User.AccountCategory.ADMINISTRATOR)
+        self.assertTrue(user.is_active)
+        self.assertFalse(user.must_change_password)
+        self.assertTrue(user.has_permission(PermissionCode.AUDIT_READ))
+
+        client = APIClient()
+        login = self.login(client, user.email, "Strong-Test-Pass-2027!")
+        self.assertEqual(login.status_code, 200, login.content)
+        self.assertFalse(login.json()["mfa_required"])
+        self.assertEqual(client.get("/api/v1/admin/audit/").status_code, 200)
+        self.assertEqual(client.get("/api/v1/admin/roles/").status_code, 403)
+
+        duplicate_username = self.api_post(
+            super_client,
+            "/api/v1/admin/administrators/",
+            {
+                "full_name": "Duplicate",
+                "username": "createdadmin",
+                "email": "another@example.ac.tz",
+                "password": "Another-Strong-Pass-2027!",
+                "role": RoleName.AUDITOR,
+            },
+        )
+        self.assertEqual(duplicate_username.status_code, 400)
+        self.assertIn("username", duplicate_username.json()["error"]["details"]["fields"])
+
+        duplicate_email = self.api_post(
+            super_client,
+            "/api/v1/admin/administrators/",
+            {
+                "full_name": "Duplicate Email",
+                "username": "anotheradmin",
+                "email": "createdadmin@example.ac.tz",
+                "password": "Another-Strong-Pass-2027!",
+                "role": RoleName.AUDITOR,
+            },
+        )
+        self.assertEqual(duplicate_email.status_code, 400)
+        self.assertIn("email", duplicate_email.json()["error"]["details"]["fields"])
+
+        competitor_client = APIClient()
+        self.register(competitor_client, email="competitoradmin@example.ac.tz")
+        self.login(competitor_client, "competitoradmin@example.ac.tz", "Correct-Horse-Battery-9")
+        unauthorized = self.api_post(
+            competitor_client,
+            "/api/v1/admin/administrators/",
+            {
+                "full_name": "Unauthorized",
+                "username": "unauthorizedadmin",
+                "email": "unauthorizedadmin@example.ac.tz",
+                "password": "Another-Strong-Pass-2027!",
+                "role": RoleName.AUDITOR,
+            },
+        )
+        self.assertEqual(unauthorized.status_code, 403)
 
     def register_user_for_roles(self, email="target@example.ac.tz"):
         client = APIClient()

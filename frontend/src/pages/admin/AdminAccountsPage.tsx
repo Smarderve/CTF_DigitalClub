@@ -10,6 +10,8 @@ export default function AdminAccountsPage() {
   const [error, setError] = useState<string | null>(null);
   const [grantUserId, setGrantUserId] = useState("");
   const [grantRole, setGrantRole] = useState("");
+  const [newAdmin, setNewAdmin] = useState({ full_name: "", username: "", email: "", password: "", role: "" });
+  const [creating, setCreating] = useState(false);
   const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
   const load = () => {
@@ -26,6 +28,20 @@ export default function AdminAccountsPage() {
   useEffect(() => {
     load();
   }, []);
+
+  const createAdministrator = async () => {
+    setCreating(true);
+    try {
+      await api.createAdministrator(newAdmin);
+      setMessage({ kind: "success", text: "Administrator account created." });
+      setNewAdmin({ full_name: "", username: "", email: "", password: "", role: "" });
+      load();
+    } catch (err) {
+      setMessage({ kind: "error", text: err instanceof Error ? err.message : "Could not create administrator" });
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const grant = async () => {
     try {
@@ -68,6 +84,35 @@ export default function AdminAccountsPage() {
           {message.text}
         </div>
       )}
+
+      <section className="admin-card">
+        <h2>Create administrator account</h2>
+        <form
+          className="filter-bar"
+          style={{ margin: 0 }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void createAdministrator();
+          }}
+        >
+          <div className="field"><label>Full name</label><input value={newAdmin.full_name} onChange={(e) => setNewAdmin({ ...newAdmin, full_name: e.target.value })} /></div>
+          <div className="field"><label>Username</label><input value={newAdmin.username} onChange={(e) => setNewAdmin({ ...newAdmin, username: e.target.value })} /></div>
+          <div className="field"><label>Email</label><input type="email" value={newAdmin.email} onChange={(e) => setNewAdmin({ ...newAdmin, email: e.target.value })} /></div>
+          <div className="field"><label>Password</label><input type="password" value={newAdmin.password} onChange={(e) => setNewAdmin({ ...newAdmin, password: e.target.value })} /></div>
+          <div className="field">
+            <label>Role</label>
+            <select value={newAdmin.role} onChange={(e) => setNewAdmin({ ...newAdmin, role: e.target.value })}>
+              <option value="">Select role</option>
+              {roles && Object.keys(roles.role_bundles || {}).filter((role) => role !== "Super Administrator").map((role) => (
+                <option key={role} value={role}>{role}</option>
+              ))}
+            </select>
+          </div>
+          <div className="filter-actions">
+            <button className="button" type="submit" disabled={creating || !newAdmin.full_name || !newAdmin.username || !newAdmin.email || !newAdmin.password || !newAdmin.role}>Create</button>
+          </div>
+        </form>
+      </section>
 
       <section className="admin-card">
         <h2>Grant administrator role</h2>

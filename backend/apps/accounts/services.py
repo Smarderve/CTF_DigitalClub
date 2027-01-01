@@ -425,27 +425,11 @@ def authenticate_password(request, identifier: str, password: str) -> dict:
             403,
         )
 
-    # Production keeps the mandatory TOTP second factor for administrators.
-    # Development mode explicitly exempts administrators from the unconfigured
-    # authenticator flow so the local development account can log in directly.
-    mfa_exempt = bool(user.is_administrator and development_mode())
-    if user.is_administrator and not mfa_exempt:
-        _record_attempt(identifier, ip, LoginAttempt.Outcome.MFA_REQUIRED)
-        # Do not leave a previous session active while the administrator
-        # completes the second factor. The challenge token is independent
-        # of the session, so the old session can be discarded safely.
-        django_request = getattr(request, "_request", request)
-        if django_request.session.session_key:
-            django_request.session.flush()
-        return {
-            "mfa_required": True,
-            "enrollment_required": not user.has_confirmed_mfa,
-            "challenge_token": _make_mfa_challenge(user),
-        }
-
+    # Administrator login uses the same username/password session flow as every
+    # other account. MFA is not a login requirement.
     with transaction.atomic():
         _record_attempt(identifier, ip, LoginAttempt.Outcome.SUCCESS)
-        complete_login(request, user, mfa_verified=mfa_exempt)
+        complete_login(request, user, mfa_verified=True)
         audit.record(
             actor=user,
             action_code="auth.login",
@@ -1876,8 +1860,6 @@ def session_payload(user: User, request=None) -> dict:
 def _require_admin_manager(actor: User) -> None:
     if actor is None or not actor.is_authenticated or not actor.has_permission(PermissionCode.ADMIN_MANAGE):
         raise ApiError("FORBIDDEN", "Only a Super Administrator can manage roles.", 403)
-    if not actor.has_confirmed_mfa and not development_mode():
-        raise ApiError("MFA_REQUIRED", "MFA is mandatory for administrators.", 403)
     if actor.must_change_password:
         raise ApiError(
             "PASSWORD_CHANGE_REQUIRED",
@@ -1910,6 +1892,12 @@ def grant_access(
     if role:
         if role not in ROLE_BUNDLES:
             raise ApiError("VALIDATION_ERROR", "Unknown role bundle.", 400, {"fields": {"role": ["Unknown role bundle."]}})
+        if role == RoleName.SUPER_ADMINISTRATOR:
+            existing_super = RoleAssignment.objects.filter(
+                role=RoleName.SUPER_ADMINISTRATOR, revoked_at__isnull=True
+            ).exclude(user=target).exists()
+            if existing_super:
+                raise ApiError("VALIDATION_ERROR", "A Super Administrator already exists.", 400, {"fields": {"role": ["Only one Super Administrator is allowed."]}})
         existing = RoleAssignment.objects.filter(user=target, role=role, revoked_at__isnull=True).first()
         if existing:
             return target
@@ -1976,6 +1964,8 @@ def revoke_access(
         raise ApiError("NOT_FOUND", "User not found.", 404)
     now = timezone.now()
     if role:
+        if role == RoleName.SUPER_ADMINISTRATOR:
+            raise ApiError("FORBIDDEN", "The Super Administrator role cannot be revoked.", 403)
         assignment = RoleAssignment.objects.filter(user=target, role=role, revoked_at__isnull=True).first()
         if assignment is None:
             raise ApiError("NOT_FOUND", "Active role assignment not found.", 404)

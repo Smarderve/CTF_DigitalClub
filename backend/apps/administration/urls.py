@@ -8,6 +8,7 @@ urlpatterns = [
     path("admin/roles/", views.RolesView.as_view(), name="admin-roles"),
     path("admin/roles/assign/", views.GrantAccessView.as_view(), name="admin-roles-assign"),
     path("admin/roles/revoke/", views.RevokeAccessView.as_view(), name="admin-roles-revoke"),
+    path("admin/administrators/", views.AdminCreateAdministratorView.as_view(), name="admin-administrators-create"),
     path("admin/users/", views.AdminUsersView.as_view(), name="admin-users"),
     path("admin/users/<int:pk>/", views.AdminUserDetailView.as_view(), name="admin-user-detail"),
     path("admin/users/<int:pk>/status/", views.AdminUserStatusView.as_view(), name="admin-user-status"),
