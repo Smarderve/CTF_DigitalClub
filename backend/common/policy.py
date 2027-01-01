@@ -28,6 +28,10 @@ CHALLENGE_ACCESS_REGISTRATION_STATUSES = (
     "APPROVED",
 )
 
+# Ticket access follows a completed registration. Administrator approval stays a
+# separate review decision, and physical check-in still requires approval.
+TICKET_ACCESS_REGISTRATION_STATUSES = CHALLENGE_ACCESS_REGISTRATION_STATUSES
+
 
 def development_mode() -> bool:
     return bool(getattr(settings, "DEVELOPMENT_MODE", False))
@@ -68,6 +72,18 @@ def active_account_statuses() -> list[str]:
 def challenge_access_statuses() -> list[str]:
     """Registration statuses that may use competitor challenge features."""
     return list(CHALLENGE_ACCESS_REGISTRATION_STATUSES)
+
+
+def ticket_access_statuses() -> list[str]:
+    """Registration statuses that permit participant ticket access."""
+    return list(TICKET_ACCESS_REGISTRATION_STATUSES)
+
+
+def registration_is_ticket_eligible(registration) -> bool:
+    """True when a registration permits ticket issuance and viewing."""
+    if registration is None:
+        return False
+    return getattr(registration, "status", None) in TICKET_ACCESS_REGISTRATION_STATUSES
 
 
 def registration_is_challenge_eligible(registration) -> bool:

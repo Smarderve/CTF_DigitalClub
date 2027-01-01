@@ -26,6 +26,7 @@ import {
   playNotificationSound,
   unlockNotificationAudio,
   type LiveAnnouncementTone,
+  type NotificationTone,
 } from "./notificationSound";
 
 const TOAST_DURATION_MS = 2000;
@@ -38,6 +39,13 @@ const HTTP_FALLBACK_MAX_MS = 120000;
 
 const DEFAULT_SETTINGS: NotificationSettings = {
   sound_enabled: true,
+  sound_tone: "CHIME",
+  default_sound_tone: "CHIME",
+  available_sound_tones: [
+    { value: "CHIME", label: "Classic chime" },
+    { value: "SOFT", label: "Soft pulse" },
+    { value: "BELL", label: "Clear bell" },
+  ],
   in_app_enabled: true,
   disabled_categories: [],
   optional_categories: ["ANNOUNCEMENT", "CERTIFICATES", "CHALLENGES", "LEADERBOARD", "PROGRESSION"],
@@ -65,7 +73,7 @@ type NotificationContextValue = {
   refresh: () => Promise<void>;
   markRead: (id: number) => Promise<void>;
   markAllRead: () => Promise<void>;
-  updateSettings: (patch: Partial<Pick<NotificationSettings, "sound_enabled" | "in_app_enabled" | "disabled_categories">>) => Promise<void>;
+  updateSettings: (patch: Partial<Pick<NotificationSettings, "sound_enabled" | "sound_tone" | "in_app_enabled" | "disabled_categories">>) => Promise<void>;
   reloadSettings: () => Promise<void>;
 };
 
@@ -261,7 +269,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       );
       if (eligible.length === 0) return;
       if (currentSettings.sound_enabled && typeof playNotificationSound === "function") {
-        playNotificationSound();
+        playNotificationSound((currentSettings.sound_tone as NotificationTone) || "CHIME");
       }
       eligible.forEach((item) => pushToast(item));
     },
@@ -331,8 +339,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     if (!authenticated || typeof api.getNotificationSettings !== "function") return;
     try {
       const data = await api.getNotificationSettings();
-      settingsRef.current = data;
-      setSettings(data);
+      const merged = { ...DEFAULT_SETTINGS, ...data };
+      settingsRef.current = merged;
+      setSettings(merged);
     } catch {
       // Keep safe defaults when preferences cannot be loaded.
     }
@@ -697,10 +706,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, [replaceItems, setUnread]);
 
   const updateSettings = useCallback(
-    async (patch: Partial<Pick<NotificationSettings, "sound_enabled" | "in_app_enabled" | "disabled_categories">>) => {
+    async (patch: Partial<Pick<NotificationSettings, "sound_enabled" | "sound_tone" | "in_app_enabled" | "disabled_categories">>) => {
       const updated = await api.updateNotificationSettings(patch);
-      settingsRef.current = updated;
-      setSettings(updated);
+      const merged = { ...DEFAULT_SETTINGS, ...updated };
+      settingsRef.current = merged;
+      setSettings(merged);
     },
     [],
   );

@@ -237,15 +237,12 @@ describe("live challenge announcements", () => {
     expect(soundMocks.playNotificationSound).not.toHaveBeenCalled();
   });
 
-  it("provides a persisted sound toggle in the dashboard top bar", async () => {
+  it("keeps the speaker control out of the dashboard top bar", async () => {
     renderLive();
     await waitForStream();
 
-    const toggle = await screen.findByRole("button", { name: "Mute live announcement sounds" });
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(toggle);
-    await waitFor(() => expect(apiMocks.updateNotificationSettings).toHaveBeenCalledWith({ sound_enabled: false }));
-    const offToggle = await screen.findByRole("button", { name: "Enable live announcement sounds" });
-    expect(offToggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("button", { name: /live announcement sounds/i })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-tour$="-topbar-sound"]')).toBeNull();
+    expect(screen.getByRole("link", { name: "Notifications" })).toBeInTheDocument();
   });
 });

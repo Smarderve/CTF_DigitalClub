@@ -23,10 +23,11 @@ from apps.tickets.models import CheckIn, Ticket, TicketCorrectionRequest
 from common.exceptions import ApiError
 from common.policy import (
     account_can_participate,
-    approved_registration_statuses,
     development_mode,
     ensure_participant_access,
     registration_is_approved,
+    registration_is_ticket_eligible,
+    ticket_access_statuses,
 )
 
 
@@ -135,8 +136,8 @@ def _create_ticket(event, registration, user, *, issued_by=None, replacement_of=
 
 @transaction.atomic
 def issue_ticket_for_registration(registration: Registration, *, actor=None, request=None) -> Ticket:
-    if not registration_is_approved(registration):
-        raise ApiError("NOT_ELIGIBLE", "Only approved registrations receive tickets.", 409)
+    if not registration_is_ticket_eligible(registration):
+        raise ApiError("NOT_ELIGIBLE", "Only eligible registrations receive tickets.", 409)
     existing = Ticket.objects.filter(registration=registration, status=Ticket.Status.ACTIVE).first()
     if existing:
         return existing
@@ -202,7 +203,7 @@ def ticket_eligibility(user) -> dict:
     """
     ensure_participant_access(user)
     registration = (
-        Registration.objects.filter(user=user, status__in=approved_registration_statuses())
+        Registration.objects.filter(user=user, status__in=ticket_access_statuses())
         .select_related("event", "university", "user")
         .order_by("-submitted_at", "-id")
         .first()
@@ -211,7 +212,7 @@ def ticket_eligibility(user) -> dict:
     account_active = account_can_participate(user)
     eligible = bool(registration is not None and account_active)
     if registration is None:
-        message = "Tickets become available after registration approval."
+        message = "Tickets become available after you register for the competition."
     elif not account_active:
         message = "Your account must be active to view your ticket."
     else:
@@ -230,7 +231,7 @@ def ticket_eligibility(user) -> dict:
 def ensure_user_ticket(user) -> Ticket | None:
     ensure_participant_access(user)
     registration = (
-        Registration.objects.filter(user=user, status__in=approved_registration_statuses())
+        Registration.objects.filter(user=user, status__in=ticket_access_statuses())
         .select_related("event", "user")
         .order_by("-submitted_at", "-id")
         .first()
@@ -303,8 +304,8 @@ def reissue_ticket(actor, registration_id: int, *, request=None) -> Ticket:
     )
     if registration is None:
         raise ApiError("NOT_FOUND", "Registration not found.", 404)
-    if not registration_is_approved(registration):
-        raise ApiError("NOT_ELIGIBLE", "Only approved registrations receive tickets.", 409)
+    if not registration_is_ticket_eligible(registration):
+        raise ApiError("NOT_ELIGIBLE", "Only eligible registrations receive tickets.", 409)
     tickets = list(Ticket.objects.select_for_update().filter(registration=registration).order_by("issued_at", "id"))
     if any(ticket.status == Ticket.Status.CHECKED_IN for ticket in tickets):
         raise ApiError(

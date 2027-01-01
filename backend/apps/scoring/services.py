@@ -15,7 +15,7 @@ from apps.registrations.models import Registration, RegistrationStatus
 from apps.scoring.models import ScoreAdjustment, ScoreLedger
 from apps.submissions.models import Solve
 from common.exceptions import ApiError
-from common.policy import active_account_statuses, approved_registration_statuses, development_mode
+from common.policy import active_account_statuses, challenge_access_statuses, development_mode
 
 STRATEGY_KEY = "logarithmic_decay"
 RULE_VERSION = "ADR-006-v1"
@@ -111,10 +111,15 @@ def ledger_total(event_id: int, user_id: int) -> int:
 
 
 def eligible_competitor_registrations(event: Event):
-    """Registered competitors eligible for the competitive standings."""
+    """Registered competitors eligible for the competitive standings.
+
+    A completed competitor registration is enough to appear in the standings.
+    Administrator approval stays a separate review state and never hides an
+    eligible competitor (including one with zero points).
+    """
     return Registration.objects.filter(
         event=event,
-        status__in=approved_registration_statuses(),
+        status__in=challenge_access_statuses(),
         audience=Registration.Audience.COMPETITOR,
         user__account_category=User.AccountCategory.COMPETITOR,
         user__account_status__in=active_account_statuses(),

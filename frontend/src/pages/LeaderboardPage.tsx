@@ -6,13 +6,7 @@ import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import AppShell from "../components/AppShell";
 import ParticipantAvatar from "../components/ParticipantAvatar";
-import {
-  errorMessage,
-  eventStateLabels,
-  formatEventDate,
-  formatEventTimeRange,
-  statusClass,
-} from "../format";
+import { errorMessage } from "../format";
 import { usePolling } from "../hooks/usePolling";
 
 export default function LeaderboardPage() {
@@ -62,22 +56,7 @@ export default function LeaderboardPage() {
       )}
 
       {data?.event && (
-        <section className="ctf-card ctf-leaderboard-card" aria-labelledby="leaderboard-heading" data-tour={tourTarget}>
-          <div className="ctf-card-head">
-            <div>
-              <h2 id="leaderboard-heading">{data.event.name}</h2>
-              <p>
-                {formatEventDate(data.event.starts_at, data.event.timezone)}
-                {data.event.starts_at
-                  ? ` · ${formatEventTimeRange(data.event.starts_at, data.event.ends_at, data.event.timezone)}`
-                  : ""}
-              </p>
-            </div>
-            <span className={statusClass(data.event.state)}>
-              {eventStateLabels[data.event.state] ?? data.event.state}
-            </span>
-          </div>
-
+        <section className="ctf-card ctf-leaderboard-card" aria-label="Competition standings" data-tour={tourTarget}>
           <div className="ctf-card-body">
             {data.frozen && (
               <p className="ctf-muted ctf-leaderboard-notice">

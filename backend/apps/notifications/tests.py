@@ -217,24 +217,51 @@ class NotificationSystemTests(Phase2TestMixin, APITestCase):
         default = self.alpha_client.get("/api/v1/notifications/settings/")
         self.assertEqual(default.status_code, 200)
         self.assertTrue(default.json()["sound_enabled"])
+        self.assertEqual(default.json()["sound_tone"], "CHIME")
+        self.assertEqual(default.json()["default_sound_tone"], "CHIME")
+        self.assertEqual(
+            [item["value"] for item in default.json()["available_sound_tones"]],
+            ["CHIME", "SOFT", "BELL"],
+        )
         self.assertTrue(default.json()["in_app_enabled"])
 
         updated = self.alpha_client.patch(
             "/api/v1/notifications/settings/",
-            {"sound_enabled": False, "disabled_categories": ["CHALLENGES"]},
+            {"sound_enabled": False, "sound_tone": "BELL", "disabled_categories": ["CHALLENGES"]},
             format="json",
             HTTP_X_CSRFTOKEN=self.csrf_token(self.alpha_client),
         )
         self.assertEqual(updated.status_code, 200, updated.content)
         self.assertFalse(updated.json()["sound_enabled"])
+        self.assertEqual(updated.json()["sound_tone"], "BELL")
         self.assertEqual(updated.json()["disabled_categories"], ["CHALLENGES"])
-        self.assertTrue(NotificationPreference.objects.filter(user=self.competitor, sound_enabled=False).exists())
+        self.assertTrue(
+            NotificationPreference.objects.filter(user=self.competitor, sound_enabled=False, sound_tone="BELL").exists()
+        )
 
         # A fresh login session sees the persisted preferences.
         fresh_client = self.participant_client(self.competitor)
         persisted = fresh_client.get("/api/v1/notifications/settings/").json()
         self.assertFalse(persisted["sound_enabled"])
+        self.assertEqual(persisted["sound_tone"], "BELL")
         self.assertEqual(persisted["disabled_categories"], ["CHALLENGES"])
+
+        invalid_tone = self.alpha_client.patch(
+            "/api/v1/notifications/settings/",
+            {"sound_tone": "NOT_A_TONE"},
+            format="json",
+            HTTP_X_CSRFTOKEN=self.csrf_token(self.alpha_client),
+        )
+        self.assertEqual(invalid_tone.status_code, 400)
+
+        restored = self.alpha_client.patch(
+            "/api/v1/notifications/settings/",
+            {"sound_tone": "CHIME"},
+            format="json",
+            HTTP_X_CSRFTOKEN=self.csrf_token(self.alpha_client),
+        )
+        self.assertEqual(restored.status_code, 200, restored.content)
+        self.assertEqual(restored.json()["sound_tone"], "CHIME")
 
         blocked = self.alpha_client.patch(
             "/api/v1/notifications/settings/",

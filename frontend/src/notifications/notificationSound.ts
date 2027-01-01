@@ -2,9 +2,17 @@
 // so browser autoplay policies are respected. No retry loop is used when blocked.
 
 let audioContext: AudioContext | null = null;
+const activeOscillators = new Set<OscillatorNode>();
 
 type AudioContextConstructor = typeof AudioContext;
 export type LiveAnnouncementTone = "FIRST_BLOOD" | "SOLVE" | "MILESTONE";
+export type NotificationTone = "CHIME" | "SOFT" | "BELL";
+
+export const NOTIFICATION_TONES: Array<{ value: NotificationTone; label: string }> = [
+  { value: "CHIME", label: "Classic chime" },
+  { value: "SOFT", label: "Soft pulse" },
+  { value: "BELL", label: "Clear bell" },
+];
 
 function getAudioContextConstructor(): AudioContextConstructor | null {
   if (typeof window === "undefined") return null;
@@ -31,6 +39,17 @@ export function notificationAudioReady(): boolean {
   return Boolean(audioContext && audioContext.state === "running");
 }
 
+function stopActiveSounds(): void {
+  for (const oscillator of activeOscillators) {
+    try {
+      oscillator.stop();
+    } catch {
+      // The oscillator may already have ended.
+    }
+  }
+  activeOscillators.clear();
+}
+
 function playTone(
   context: AudioContext,
   {
@@ -54,11 +73,25 @@ function playTone(
   oscillator.connect(gain);
   oscillator.start(now);
   oscillator.stop(now + duration + 0.02);
+  activeOscillators.add(oscillator);
+  oscillator.addEventListener?.("ended", () => activeOscillators.delete(oscillator));
 }
 
-export function playNotificationSound(): boolean {
+export function playNotificationSound(tone: NotificationTone = "CHIME"): boolean {
   if (!audioContext || audioContext.state !== "running") return false;
   try {
+    // Stop any previous chime so rapid notifications never overlap.
+    stopActiveSounds();
+    if (tone === "SOFT") {
+      playTone(audioContext, { frequency: 587.33, offset: 0, duration: 0.16, peakGain: 0.045 });
+      playTone(audioContext, { frequency: 698.46, offset: 0.09, duration: 0.22, peakGain: 0.035 });
+      return true;
+    }
+    if (tone === "BELL") {
+      playTone(audioContext, { frequency: 987.77, offset: 0, duration: 0.22, peakGain: 0.06, type: "triangle" });
+      playTone(audioContext, { frequency: 1318.51, offset: 0.11, duration: 0.28, peakGain: 0.04, type: "triangle" });
+      return true;
+    }
     playTone(audioContext, { frequency: 880, offset: 0, duration: 0.18, peakGain: 0.075 });
     playTone(audioContext, { frequency: 1174.66, offset: 0.1, duration: 0.26, peakGain: 0.05 });
     return true;
@@ -70,6 +103,7 @@ export function playNotificationSound(): boolean {
 export function playLiveAnnouncementSound(tone: LiveAnnouncementTone = "SOLVE"): boolean {
   if (!audioContext || audioContext.state !== "running") return false;
   try {
+    stopActiveSounds();
     if (tone === "FIRST_BLOOD") {
       playTone(audioContext, { frequency: 659.25, offset: 0, duration: 0.13, peakGain: 0.07, type: "triangle" });
       playTone(audioContext, { frequency: 880, offset: 0.09, duration: 0.13, peakGain: 0.07, type: "triangle" });
@@ -95,6 +129,7 @@ export type FlagFeedbackTone = "INCORRECT" | "CORRECT" | "FIRST_BLOOD";
 export function playFlagFeedbackSound(tone: FlagFeedbackTone): boolean {
   if (!audioContext || audioContext.state !== "running") return false;
   try {
+    stopActiveSounds();
     if (tone === "FIRST_BLOOD") {
       playTone(audioContext, { frequency: 659.25, offset: 0, duration: 0.12, peakGain: 0.06, type: "triangle" });
       playTone(audioContext, { frequency: 880, offset: 0.1, duration: 0.13, peakGain: 0.065, type: "triangle" });
@@ -118,5 +153,6 @@ export function playFlagFeedbackSound(tone: FlagFeedbackTone): boolean {
 }
 
 export function resetNotificationAudioForTests(): void {
+  activeOscillators.clear();
   audioContext = null;
 }

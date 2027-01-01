@@ -1607,6 +1607,32 @@ def _participant_search_row(user: User, registration, standings_by_username: dic
     }
 
 
+def _participant_search_rank(user, term: str) -> int | None:
+    """Rank genuine participant matches: exact, then prefix, then substring.
+
+    Only identity fields (username and name parts) are searchable. University
+    names are excluded so short queries like "te" cannot match every account
+    from a university whose name happens to contain those letters.
+    """
+    needle = term.lower()
+    values = [
+        (user.username or "").lower(),
+        (user.full_name or "").lower(),
+        (user.first_name or "").lower(),
+        (user.last_name or "").lower(),
+    ]
+    values = [value for value in values if value]
+    if not values:
+        return None
+    if any(value == needle for value in values):
+        return 0
+    if any(value.startswith(needle) for value in values):
+        return 1
+    if any(needle in value for value in values):
+        return 2
+    return None
+
+
 def search_participants(query: str, *, limit: int = 12) -> list[dict]:
     """Public participant lookup. Never returns email, phone or admin accounts.
 
@@ -1621,7 +1647,7 @@ def search_participants(query: str, *, limit: int = 12) -> list[dict]:
 
     term = (query or "").strip().lstrip("@")
     event = _public_event()
-    if not term or event is None:
+    if len(term) < 2 or event is None:
         return []
     standings = scoring_services.leaderboard(event, public=True)
     by_username = {row["username"]: row for row in standings}
@@ -1629,7 +1655,7 @@ def search_participants(query: str, *, limit: int = 12) -> list[dict]:
     seen: set[int] = set()
 
     if development_mode():
-        users = (
+        candidates = list(
             User.objects.filter(
                 account_category__in=[User.AccountCategory.COMPETITOR, User.AccountCategory.GUEST],
                 account_status__in=active_account_statuses(),
@@ -1642,15 +1668,17 @@ def search_participants(query: str, *, limit: int = 12) -> list[dict]:
                 | Q(full_name__icontains=term)
                 | Q(first_name__icontains=term)
                 | Q(last_name__icontains=term)
-                | Q(university__name__icontains=term)
-                | Q(university__short_name__icontains=term)
-                | Q(event_registrations__event=event, event_registrations__university__name__icontains=term)
-                | Q(event_registrations__event=event, event_registrations__university__short_name__icontains=term)
             )
             .select_related("university")
             .distinct()
-            .order_by("username", "id")[:limit]
         )
+        ranked = []
+        for user in candidates:
+            rank = _participant_search_rank(user, term)
+            if rank is not None:
+                ranked.append((rank, (user.username or "").lower(), user.pk, user))
+        ranked.sort(key=lambda item: item[:3])
+        users = [item[3] for item in ranked[:limit]]
         regs_by_user = {}
         for reg in (
             Registration.objects.filter(event=event, user_id__in=[user.pk for user in users])
@@ -1680,14 +1708,16 @@ def search_participants(query: str, *, limit: int = 12) -> list[dict]:
             | Q(user__full_name__icontains=term)
             | Q(user__first_name__icontains=term)
             | Q(user__last_name__icontains=term)
-            | Q(user__university__name__icontains=term)
-            | Q(user__university__short_name__icontains=term)
-            | Q(university__name__icontains=term)
-            | Q(university__short_name__icontains=term)
         )
-        .order_by("user__username", "id")
     )
+    ranked = []
     for reg in regs:
+        rank = _participant_search_rank(reg.user, term)
+        if rank is None:
+            continue
+        ranked.append((rank, (reg.user.username or "").lower(), reg.pk, reg))
+    ranked.sort(key=lambda item: item[:3])
+    for _rank, _username, _pk, reg in ranked:
         if reg.user_id in seen:
             continue
         seen.add(reg.user_id)

@@ -9,8 +9,6 @@ import ticketIcon from "@iconify-icons/lucide/ticket";
 import awardIcon from "@iconify-icons/lucide/award";
 import settingsIcon from "@iconify-icons/lucide/settings";
 import bellIcon from "@iconify-icons/lucide/bell";
-import volume2Icon from "@iconify-icons/lucide/volume-2";
-import volumeXIcon from "@iconify-icons/lucide/volume-x";
 import searchIcon from "@iconify-icons/lucide/search";
 import chevronLeftIcon from "@iconify-icons/lucide/chevron-left";
 import chevronRightIcon from "@iconify-icons/lucide/chevron-right";
@@ -297,7 +295,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           className={`ctf-nav-item${itemActive(item, pathname) ? " active" : ""}`}
         >
           <Icon className="ctf-nav-icon" />
-          <span>{item.label}</span>
+          <span className="ctf-nav-label">{item.label}</span>
         </NavLink>
       );
     });
@@ -315,7 +313,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         className={`ctf-settings-link${itemActive(SETTINGS_ITEM, pathname) ? " active" : ""}`}
       >
         <Icon className="ctf-nav-icon" />
-        <span>{SETTINGS_ITEM.label}</span>
+        <span className="ctf-nav-label">{SETTINGS_ITEM.label}</span>
       </NavLink>
     );
   };
@@ -325,17 +323,23 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <aside className="ctf-app-rail" id="sidebar-navigation" aria-label="Cyber CTF navigation" data-tour={`${tourPrefix}-sidebar`}>
         <div className="ctf-rail-block ctf-rail-brand">
           <Link to="/" className="ctf-rail-brand-link" aria-label="Cyber CTF dashboard" title={collapsed ? "Cyber CTF dashboard" : undefined}>
-            {collapsed ? (
+            <div className="ctf-rail-brand-mark" aria-hidden="true">
               <img
+                className="ctf-logo-full"
+                src={DIGITAL_CLUB_LOGO_TRANSPARENT}
+                alt=""
+                width={DIGITAL_CLUB_LOGO_WIDTH}
+                height={DIGITAL_CLUB_LOGO_HEIGHT}
+              />
+              <img
+                className="ctf-logo-compact"
                 src={DIGITAL_CLUB_GIRAFFE_MARK}
                 alt=""
                 width={DIGITAL_CLUB_GIRAFFE_WIDTH}
                 height={DIGITAL_CLUB_GIRAFFE_HEIGHT}
               />
-            ) : (
-              <img src={DIGITAL_CLUB_LOGO_TRANSPARENT} alt="" width={DIGITAL_CLUB_LOGO_WIDTH} height={DIGITAL_CLUB_LOGO_HEIGHT} />
-            )}
-            <span>
+            </div>
+            <span className="ctf-rail-brand-text">
               <strong>KIUT Digital Club</strong>
               <small>Cyber CTF</small>
             </span>
@@ -373,7 +377,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             <div className="ctf-rail-block ctf-rail-brand">
               <Link to="/" className="ctf-rail-brand-link" onClick={() => setMobileOpen(false)}>
                 <img src={DIGITAL_CLUB_LOGO_TRANSPARENT} alt="" width={DIGITAL_CLUB_LOGO_WIDTH} height={DIGITAL_CLUB_LOGO_HEIGHT} />
-                <span>
+                <span className="ctf-rail-brand-text">
                   <strong>KIUT Digital Club</strong>
                   <small>Cyber CTF</small>
                 </span>
@@ -428,24 +432,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <SearchIcon />
               <span>Search pages and participants</span>
             </button>
-
-            {notificationState && (
-              <button
-                type="button"
-                className={`ctf-rail-block ctf-topbar-round ctf-topbar-sound${notificationState.settings.sound_enabled ? " is-on" : ""}`}
-                aria-label={notificationState.settings.sound_enabled ? "Mute live announcement sounds" : "Enable live announcement sounds"}
-                aria-pressed={notificationState.settings.sound_enabled}
-                title={`Live announcement sounds: ${notificationState.settings.sound_enabled ? "on" : "off"}`}
-                data-tour={`${tourPrefix}-topbar-sound`}
-                onClick={() => {
-                  void notificationState
-                    .updateSettings({ sound_enabled: !notificationState.settings.sound_enabled })
-                    .catch(() => undefined);
-                }}
-              >
-                <ShellIcon icon={notificationState.settings.sound_enabled ? volume2Icon : volumeXIcon} size={18} />
-              </button>
-            )}
 
             <Link to="/notifications" className="ctf-rail-block ctf-topbar-round ctf-topbar-bell" aria-label="Notifications" title="Notifications" data-tour={`${tourPrefix}-topbar-notifications`}>
               <BellIcon />

@@ -29,6 +29,12 @@ import PasswordStrengthMeter from "../components/PasswordStrengthMeter";
 import PhoneInput from "../components/PhoneInput";
 import { errorMessage, labelFor, notificationCategoryLabels } from "../format";
 import { useOptionalNotifications } from "../notifications/NotificationContext";
+import {
+  NOTIFICATION_TONES,
+  playNotificationSound,
+  unlockNotificationAudio,
+  type NotificationTone,
+} from "../notifications/notificationSound";
 import { validatePasswordClient } from "../passwordValidation";
 import {
   DEFAULT_COUNTRY,
@@ -137,6 +143,14 @@ export default function SettingsPage() {
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const [notificationNotice, setNotificationNotice] = useState<string | null>(null);
   const [savingNotificationKey, setSavingNotificationKey] = useState<string | null>(null);
+  const [selectedTone, setSelectedTone] = useState<NotificationTone>("CHIME");
+
+  useEffect(() => {
+    const current = notificationState?.settings.sound_tone;
+    if (current && NOTIFICATION_TONES.some((tone) => tone.value === current)) {
+      setSelectedTone(current as NotificationTone);
+    }
+  }, [notificationState?.settings.sound_tone]);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -443,6 +457,27 @@ export default function SettingsPage() {
     } finally {
       setSavingNotificationKey(null);
     }
+  }
+
+  async function saveNotificationTone(tone: NotificationTone) {
+    if (!notificationState) return;
+    setSavingNotificationKey("sound_tone");
+    setNotificationError(null);
+    setNotificationNotice(null);
+    try {
+      await notificationState.updateSettings({ sound_tone: tone });
+      setSelectedTone(tone);
+      setNotificationNotice("Notification tone saved.");
+    } catch (err) {
+      setNotificationError(errorMessage(err, "Notification tone could not be saved."));
+    } finally {
+      setSavingNotificationKey(null);
+    }
+  }
+
+  function previewNotificationTone(tone: NotificationTone) {
+    unlockNotificationAudio();
+    window.setTimeout(() => playNotificationSound(tone), 0);
   }
 
   async function handleNotificationMarkAll() {
@@ -1050,6 +1085,62 @@ export default function SettingsPage() {
                           >
                             <span aria-hidden="true" />
                           </button>
+                        </div>
+                        <div className="ctf-notif-tone-block">
+                          <div>
+                            <strong>Notification tone</strong>
+                            <small>Choose the chime for new notification sounds. Audio starts after your first interaction with the page.</small>
+                          </div>
+                          <div className="ctf-tone-options" role="radiogroup" aria-label="Notification tone">
+                            {(notificationState.settings.available_sound_tones?.length ? notificationState.settings.available_sound_tones : NOTIFICATION_TONES).map((tone) => {
+                              const value = tone.value as NotificationTone;
+                              const isSelected = selectedTone === value;
+                              return (
+                                <div key={value} className={`ctf-tone-option${isSelected ? " is-selected" : ""}`}>
+                                  <label>
+                                    <input
+                                      type="radio"
+                                      name="notification-tone"
+                                      value={value}
+                                      checked={isSelected}
+                                      onChange={() => setSelectedTone(value)}
+                                    />
+                                    <span>{tone.label}</span>
+                                  </label>
+                                  <button
+                                    type="button"
+                                    className="button button-secondary button-small"
+                                    aria-label={`Preview ${tone.label}`}
+                                    disabled={!notificationState.settings.sound_enabled}
+                                    onClick={() => previewNotificationTone(value)}
+                                  >
+                                    Preview
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          {!notificationState.settings.sound_enabled && (
+                            <p className="ctf-muted ctf-settings-note">Enable notification sounds to preview tones.</p>
+                          )}
+                          <div className="ctf-tone-actions">
+                            <button
+                              type="button"
+                              className="button button-small"
+                              disabled={savingNotificationKey === "sound_tone" || selectedTone === (notificationState.settings.sound_tone ?? "CHIME")}
+                              onClick={() => void saveNotificationTone(selectedTone)}
+                            >
+                              {savingNotificationKey === "sound_tone" ? "Saving…" : "Save tone"}
+                            </button>
+                            <button
+                              type="button"
+                              className="button button-secondary button-small"
+                              disabled={savingNotificationKey === "sound_tone"}
+                              onClick={() => void saveNotificationTone((notificationState.settings.default_sound_tone as NotificationTone) || "CHIME")}
+                            >
+                              Restore default tone
+                            </button>
+                          </div>
                         </div>
                         <div className="ctf-setting-row">
                           <div>

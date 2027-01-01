@@ -57,10 +57,10 @@ class ParticipantDiscoveryTests(Phase2TestMixin, APITestCase):
         make_registration(self.event, self.kiut, self.b)
         make_registration(self.event, self.kiut, self.guest, audience="GUEST")
 
-    def test_accounts_can_find_each_other_by_username_name_and_university(self):
+    def test_accounts_can_find_each_other_by_username_and_name(self):
         client_a = self.participant_client(self.a)
 
-        for term in ("badru_juma", "BADRU_JUMA", "badru", "Badru Juma", "Badru", "Juma", "KIUT", "Kampala"):
+        for term in ("badru_juma", "BADRU_JUMA", "badru", "Badru Juma", "Badru", "Juma"):
             response = client_a.get("/api/v1/auth/participants/search/", {"q": term})
             self.assertEqual(response.status_code, 200, response.content)
             usernames = [row["username"] for row in response.json()["results"]]
@@ -98,6 +98,41 @@ class ParticipantDiscoveryTests(Phase2TestMixin, APITestCase):
         # Search query with an @ prefix also works.
         response = client_b.get("/api/v1/auth/participants/search/", {"q": "@amina_hassan"})
         self.assertIn("amina_hassan", [row["username"] for row in response.json()["results"]])
+
+        # University text alone no longer matches unrelated accounts.
+        for term in ("KIUT", "Kampala", "Tanzania"):
+            response = client_a.get("/api/v1/auth/participants/search/", {"q": term})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["results"], [], term)
+
+    def test_short_search_matches_only_genuine_fields_and_ranks_exact_prefix_substring(self):
+        exact = self.make_participant("exact@example.ac.tz", university=self.kiut, registration_number="REG/X")
+        exact.username = "te"
+        exact.full_name = "Exact Match"
+        exact.save()
+        prefix = self.make_participant("prefix@example.ac.tz", university=self.kiut, registration_number="REG/P")
+        prefix.username = "terence"
+        prefix.full_name = "Terence Prefix"
+        prefix.save()
+        substring = self.make_participant("sub@example.ac.tz", university=self.kiut, registration_number="REG/S")
+        substring.username = "the_te_inside"
+        substring.full_name = "Substring Match"
+        substring.save()
+        make_registration(self.event, self.kiut, exact)
+        make_registration(self.event, self.kiut, prefix)
+        make_registration(self.event, self.kiut, substring)
+        client = self.participant_client(self.a)
+
+        response = client.get("/api/v1/auth/participants/search/", {"q": "  TE  "})
+        self.assertEqual(response.status_code, 200, response.content)
+        usernames = [row["username"] for row in response.json()["results"]]
+        self.assertEqual(usernames[:3], ["te", "terence", "the_te_inside"])
+        self.assertNotIn("amina_hassan", usernames)
+        self.assertNotIn("badru_juma", usernames)
+
+        one_char = client.get("/api/v1/auth/participants/search/", {"q": "t"})
+        self.assertEqual(one_char.status_code, 200)
+        self.assertEqual(one_char.json()["results"], [])
 
     def test_development_mode_makes_unapproved_and_unverified_accounts_discoverable(self):
         pending = User.objects.create_user(
@@ -211,6 +246,8 @@ class LeaderboardPopulationTests(Phase2TestMixin, APITestCase):
         initial = scoring_services.leaderboard(self.event, public=True)
         self.assertEqual({row["username"] for row in initial}, {"amina_hassan", "badru_juma"})
 
+        started_a = self.api_post(client_a, f"/api/v1/competition/challenges/{challenge.pk}/start/", {})
+        self.assertEqual(started_a.status_code, 200, started_a.content)
         first = self.api_post(
             client_a,
             "/api/v1/competition/submissions/",
@@ -228,9 +265,8 @@ class LeaderboardPopulationTests(Phase2TestMixin, APITestCase):
             "/api/v1/competition/submissions/",
             {"challenge_id": challenge.pk, "flag": "FLAG{ROT13_IS_NOT_ENCRYPTION}"},
         )
-        self.assertEqual(duplicate.status_code, 200, duplicate.content)
-        self.assertTrue(duplicate.json()["duplicate"])
-        self.assertEqual(duplicate.json()["points_awarded"], 0)
+        self.assertEqual(duplicate.status_code, 409, duplicate.content)
+        self.assertEqual(duplicate.json()["error"]["code"], "CHALLENGE_ALREADY_SOLVED")
 
         rows = {row["username"]: row for row in scoring_services.leaderboard(self.event, public=True)}
         self.assertEqual(rows["amina_hassan"]["points"], 125)
@@ -241,6 +277,8 @@ class LeaderboardPopulationTests(Phase2TestMixin, APITestCase):
         self.assertEqual(rows["badru_juma"]["rank"], 2)
         self.assertEqual(rows["amina_hassan"]["first_bloods"], 1)
 
+        started_b = self.api_post(client_b, f"/api/v1/competition/challenges/{challenge.pk}/start/", {})
+        self.assertEqual(started_b.status_code, 200, started_b.content)
         second = self.api_post(
             client_b,
             "/api/v1/competition/submissions/",
@@ -261,3 +299,46 @@ class LeaderboardPopulationTests(Phase2TestMixin, APITestCase):
         ordered_once = [row["username"] for row in scoring_services.leaderboard(self.event, public=True)]
         ordered_twice = [row["username"] for row in scoring_services.leaderboard(self.event, public=True)]
         self.assertEqual(ordered_once, ordered_twice)
+
+
+@override_settings(DEVELOPMENT_MODE=False, DJANGO_SECURE_COOKIES=False)
+class ProductionLeaderboardPopulationTests(Phase2TestMixin, APITestCase):
+    def setUp(self):
+        self.kiut = self.make_university("KIUT", "Kampala International University in Tanzania")
+        self.event = self.make_event(state=Event.State.REGISTRATION_OPEN, slug="kiut-cyber-competition")
+        self.allocate(self.event, self.kiut, competitor_limit=10, guest_limit=10)
+        self.approved = self.make_participant(
+            "approved@example.ac.tz", university=self.kiut, registration_number="REG/A"
+        )
+        self.approved.username = "approved_player"
+        self.approved.full_name = "Approved Player"
+        self.approved.save()
+        self.pending = self.make_participant(
+            "pendinglb@example.ac.tz", university=self.kiut, registration_number="REG/P"
+        )
+        self.pending.username = "pending_solver"
+        self.pending.full_name = "Pending Solver"
+        self.pending.save()
+        self.rejected = self.make_participant(
+            "rejected@example.ac.tz", university=self.kiut, registration_number="REG/R"
+        )
+        self.rejected.username = "rejected_player"
+        self.rejected.full_name = "Rejected Player"
+        self.rejected.save()
+        make_registration(self.event, self.kiut, self.approved)
+        make_registration(self.event, self.kiut, self.pending, status=RegistrationStatus.UNDER_REVIEW)
+        make_registration(self.event, self.kiut, self.rejected, status=RegistrationStatus.REJECTED)
+
+    def test_zero_point_and_pending_competitors_remain_visible_without_approval(self):
+        client = self.participant_client(self.pending)
+        response = client.get("/api/v1/competition/leaderboard/")
+        self.assertEqual(response.status_code, 200, response.content)
+        rows = response.json()["leaderboard"]["results"]
+        by_username = {row["username"]: row for row in rows}
+        self.assertIn("approved_player", by_username)
+        self.assertIn("pending_solver", by_username)
+        self.assertNotIn("rejected_player", by_username)
+        for username in ("approved_player", "pending_solver"):
+            self.assertEqual(by_username[username]["points"], 0)
+            self.assertEqual(by_username[username]["solves"], 0)
+        self.assertIsNotNone(response.json()["my_standing"])

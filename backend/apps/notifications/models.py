@@ -108,7 +108,19 @@ class NotificationPreference(models.Model):
         on_delete=models.CASCADE,
         related_name="notification_preference",
     )
+    class SoundTone(models.TextChoices):
+        CHIME = "CHIME", "Classic chime"
+        SOFT = "SOFT", "Soft pulse"
+        BELL = "BELL", "Clear bell"
+
+    DEFAULT_SOUND_TONE = SoundTone.CHIME
+
     sound_enabled = models.BooleanField(default=True)
+    sound_tone = models.CharField(
+        max_length=16,
+        choices=SoundTone.choices,
+        default=DEFAULT_SOUND_TONE,
+    )
     in_app_enabled = models.BooleanField(default=True)
     disabled_categories = models.JSONField(default=list, blank=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -782,6 +782,33 @@ def revoke_admin_user_sessions(actor, user_id: int, *, request=None) -> dict:
     return {"sessions_revoked": removed}
 
 
+def _search_relevance(query: str, values) -> int:
+    """Return 0 exact, 1 prefix, 2 substring for genuine matches."""
+    needle = query.lower()
+    cleaned = [str(value).lower() for value in values if value]
+    if any(value == needle for value in cleaned):
+        return 0
+    if any(value.startswith(needle) for value in cleaned):
+        return 1
+    return 2
+
+
+def _ranked_search(items, query: str, values_for, *, limit: int = 6):
+    ranked = []
+    seen = set()
+    for item in items:
+        values = values_for(item)
+        if not any(query.lower() in str(value or "").lower() for value in values):
+            continue
+        key = getattr(item, "pk", None)
+        if key in seen:
+            continue
+        seen.add(key)
+        ranked.append((_search_relevance(query, values), item))
+    ranked.sort(key=lambda pair: pair[0])
+    return [item for _rank, item in ranked[:limit]]
+
+
 def admin_search(actor, query: str) -> dict:
     query = (query or "").strip()
     empty = {"query": query, "groups": [], "total": 0}
@@ -794,13 +821,18 @@ def admin_search(actor, query: str) -> dict:
             Q(full_name__icontains=query) | Q(username__icontains=query) | Q(email__icontains=query)
             | Q(registration_number__icontains=query)
             | Q(event_registrations__registration_number_normalized__icontains=query.upper())
-        ).distinct().select_related("university").order_by("full_name")[:6]
+        ).distinct().select_related("university")
+        users = _ranked_search(
+            users_qs,
+            query,
+            lambda user: [user.full_name, user.username, user.email, user.registration_number],
+        )
         results = [
             {
                 "id": user.pk, "title": user.full_name, "subtitle": f"@{user.username} · {user.email}",
                 "meta": user.account_category, "url": f"/admin/users/{user.pk}",
             }
-            for user in users_qs
+            for user in users
         ]
         if results:
             groups.append({"key": "users", "label": "Users", "results": results})
@@ -812,13 +844,24 @@ def admin_search(actor, query: str) -> dict:
         )
         if query.isdigit():
             reg_qs = reg_qs | Registration.objects.filter(pk=int(query))
+        regs = _ranked_search(
+            reg_qs.distinct().select_related("user", "university"),
+            query,
+            lambda reg: [
+                reg.registration_number,
+                reg.user.full_name,
+                reg.user.username,
+                reg.user.email,
+                str(reg.pk) if query.isdigit() else "",
+            ],
+        )
         results = [
             {
                 "id": reg.pk, "title": f"Application #{reg.pk} · {reg.user.full_name}",
                 "subtitle": f"{reg.registration_number or 'No number'} · {reg.get_status_display()} · {reg.university.short_name}",
                 "meta": reg.status, "url": f"/admin/registrations/{reg.pk}",
             }
-            for reg in reg_qs.distinct().select_related("user", "university").order_by("-submitted_at")[:6]
+            for reg in regs
         ]
         if results:
             groups.append({"key": "applications", "label": "Applications & Registrations", "results": results})
@@ -827,14 +870,19 @@ def admin_search(actor, query: str) -> dict:
         challenge_qs = Challenge.objects.filter(
             Q(title__icontains=query) | Q(slug__icontains=query)
             | Q(category__name__icontains=query) | Q(category__slug__icontains=query)
-        ).select_related("category").order_by("category__order", "order", "id")[:6]
+        ).select_related("category")
+        challenges = _ranked_search(
+            challenge_qs,
+            query,
+            lambda item: [item.title, item.slug, item.category.name, item.category.slug],
+        )
         results = [
             {
                 "id": item.pk, "title": item.title,
                 "subtitle": f"{item.category.name} · {item.get_difficulty_display()} · {item.get_state_display()}",
                 "meta": "challenge", "url": f"/admin/challenges/{item.pk}",
             }
-            for item in challenge_qs
+            for item in challenges
         ]
         if results:
             groups.append({"key": "challenges", "label": "Challenges", "results": results})
@@ -848,13 +896,23 @@ def admin_search(actor, query: str) -> dict:
             ticket_qs = ticket_qs | Ticket.objects.filter(pk=int(query[4:]))
         elif query.isdigit():
             ticket_qs = ticket_qs | Ticket.objects.filter(pk=int(query))
+        tickets = _ranked_search(
+            ticket_qs.distinct().select_related("user"),
+            query,
+            lambda ticket: [
+                ticket_services.ticket_reference(ticket),
+                ticket.user.full_name,
+                ticket.user.username,
+                ticket.user.email,
+            ],
+        )
         results = [
             {
                 "id": ticket.pk, "title": f"{ticket_services.ticket_reference(ticket)} · {ticket.user.full_name}",
                 "subtitle": f"{ticket.get_status_display()} · {ticket.user.username}",
                 "meta": "ticket", "url": "/admin/tickets?q=" + ticket_services.ticket_reference(ticket),
             }
-            for ticket in ticket_qs.distinct().select_related("user").order_by("-issued_at")[:6]
+            for ticket in tickets
         ]
         if results:
             groups.append({"key": "tickets", "label": "Tickets", "results": results})
@@ -865,26 +923,32 @@ def admin_search(actor, query: str) -> dict:
         )
         if query.isdigit():
             cert_qs = cert_qs | Certificate.objects.filter(pk=int(query))
+        certs = _ranked_search(
+            cert_qs.distinct().select_related("user"),
+            query,
+            lambda cert: [cert.reference, cert.participant_name, cert.user.username if cert.user_id else ""],
+        )
         results = [
             {
                 "id": cert.pk, "title": f"{cert.reference} · {cert.participant_name}",
                 "subtitle": f"{cert.title} · {cert.get_status_display()}",
                 "meta": "certificate", "url": "/admin/certificates?q=" + cert.reference,
             }
-            for cert in cert_qs.distinct().select_related("user").order_by("-issued_at")[:6]
+            for cert in certs
         ]
         if results:
             groups.append({"key": "certificates", "label": "Certificates", "results": results})
 
     if _has_any(actor, PermissionCode.ANNOUNCEMENT_PUBLISH, PermissionCode.EVENT_CONFIGURE):
-        ann_qs = Announcement.objects.filter(Q(title__icontains=query) | Q(body__icontains=query))[:6]
+        ann_qs = Announcement.objects.filter(Q(title__icontains=query) | Q(body__icontains=query))
+        announcements = _ranked_search(ann_qs, query, lambda item: [item.title, item.body])
         results = [
             {
                 "id": item.pk, "title": item.title,
                 "subtitle": f"{item.get_status_display()} · {item.get_priority_display()}",
                 "meta": "announcement", "url": "/admin/announcements",
             }
-            for item in ann_qs
+            for item in announcements
         ]
         if results:
             groups.append({"key": "announcements", "label": "Announcements", "results": results})

@@ -214,7 +214,7 @@ afterEach(() => {
 });
 
 describe("GuidedTourProvider", () => {
-  it("shows the welcome modal on the first eligible visit, runs all 13 competitor steps and segments, and completes", async () => {
+  it("shows the welcome modal on the first eligible visit, runs all 13 competitor steps, and completes", async () => {
     render(
       <MemoryRouter initialEntries={["/"]}>
         <GuidedTourProvider active>
@@ -226,14 +226,14 @@ describe("GuidedTourProvider", () => {
     const welcome = await screen.findByRole("dialog", { name: "Welcome to KIUT Cyber Competition" }, { timeout: 3000 });
     expect(within(welcome).getByRole("heading", { name: "Welcome to KIUT Cyber Competition" })).toBeInTheDocument();
     expect(within(welcome).getByText("Your competition experience starts here.")).toBeInTheDocument();
-    expect(within(welcome).getByText(/About 3 minutes/)).toBeInTheDocument();
+    expect(within(welcome).getByText(/About 2 minutes/)).toBeInTheDocument();
     expect(within(welcome).getByText("13 steps")).toBeInTheDocument();
     expect(apiMock.getTourState).toHaveBeenCalledWith("1");
 
     fireEvent.click(within(welcome).getByRole("button", { name: "Start walkthrough" }));
     const titles = expectedTitles("competitor");
     const seenPaths: string[] = [];
-    await waitForTitle("Your competition headquarters");
+    await waitForTitle("Dashboard");
     seenPaths.push(screen.getByTestId("path").textContent ?? "");
     expect(document.querySelector("[data-tour-spotlight]")).not.toBeNull();
     expect(within(screen.getByRole("dialog")).getByText("Step 01 of 13")).toBeInTheDocument();
@@ -246,7 +246,7 @@ describe("GuidedTourProvider", () => {
       seenPaths.push(screen.getByTestId("path").textContent ?? "");
     }
 
-    expect(titles).toHaveLength(24);
+    expect(titles).toHaveLength(13);
     await waitFor(
       () => expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Finish walkthrough" })).toBeInTheDocument(),
       { timeout: 3000 },
@@ -288,12 +288,12 @@ describe("GuidedTourProvider", () => {
     );
 
     const welcome = await screen.findByRole("dialog", { name: "Welcome to KIUT Cyber Competition" }, { timeout: 3000 });
-    expect(within(welcome).getByText(/About 2 minutes/)).toBeInTheDocument();
+    expect(within(welcome).getByText(/About 1 minutes?/)).toBeInTheDocument();
     expect(within(welcome).getByText("8 steps")).toBeInTheDocument();
     fireEvent.click(within(welcome).getByRole("button", { name: "Start walkthrough" }));
 
     const titles = expectedTitles("guest");
-    await waitForTitle("Welcome to the competition");
+    await waitForTitle("Welcome");
     expect(within(screen.getByRole("dialog")).getByText("Step 01 of 08")).toBeInTheDocument();
     const seenPaths: string[] = [screen.getByTestId("path").textContent ?? ""];
     const seenText: string[] = [screen.getByRole("dialog").textContent ?? ""];
@@ -308,11 +308,11 @@ describe("GuidedTourProvider", () => {
       seenText.push(screen.getByRole("dialog").textContent ?? "");
     }
 
-    expect(titles).toHaveLength(16);
+    expect(titles).toHaveLength(8);
     await waitFor(() => expect(screen.getByTestId("path").textContent).toBe("/settings"));
     expect(within(screen.getByRole("dialog")).getByText(/You're all set! Enjoy KIUT Cyber Competition\./)).toBeInTheDocument();
     expect(seenPaths).toEqual(
-      expect.arrayContaining(["/", "/challenges", "/leaderboard", "/notifications", "/announcements", "/certificates", "/tickets", "/settings"]),
+      expect.arrayContaining(["/", "/challenges", "/leaderboard", "/notifications", "/announcements", "/tickets", "/settings"]),
     );
     expect(seenText.join(" ")).not.toContain("Start Challenge");
     expect(seenText.join(" ")).not.toContain("Submit flag");
@@ -335,12 +335,12 @@ describe("GuidedTourProvider", () => {
     );
 
     const welcome = await screen.findByRole("dialog", { name: "Welcome to KIUT Cyber Competition" }, { timeout: 3000 });
-    expect(within(welcome).getByText(/About 4 minutes/)).toBeInTheDocument();
+    expect(within(welcome).getByText(/About 3 minutes/)).toBeInTheDocument();
     expect(within(welcome).getByText("13 steps")).toBeInTheDocument();
     fireEvent.click(within(welcome).getByRole("button", { name: "Start walkthrough" }));
 
     const titles = expectedTitles("admin");
-    await waitForTitle("Your competition control centre");
+    await waitForTitle("Admin dashboard");
     expect(within(screen.getByRole("dialog")).getByText("Step 01 of 13")).toBeInTheDocument();
     const seenPaths: string[] = [screen.getByTestId("path").textContent ?? ""];
 
@@ -351,8 +351,8 @@ describe("GuidedTourProvider", () => {
       seenPaths.push(screen.getByTestId("path").textContent ?? "");
     }
 
-    expect(titles).toHaveLength(32);
-    await waitFor(() => expect(screen.getByTestId("path").textContent).toBe("/admin/account"));
+    expect(titles).toHaveLength(13);
+    await waitFor(() => expect(screen.getByTestId("path").textContent).toBe("/admin/audit"));
     expect(within(screen.getByRole("dialog")).getByText(/You're ready to manage the competition\./)).toBeInTheDocument();
     expect(seenPaths).toEqual(
       expect.arrayContaining([
@@ -365,11 +365,8 @@ describe("GuidedTourProvider", () => {
         "/admin/announcements",
         "/admin/universities",
         "/admin/events",
-        "/admin/settings",
         "/admin/accounts",
         "/admin/audit",
-        "/admin/reports",
-        "/admin/account",
       ]),
     );
     await finishCurrentTour();
@@ -390,13 +387,14 @@ describe("GuidedTourProvider", () => {
       </MemoryRouter>,
     );
     await startWalkthrough();
-    await waitForTitle("Your competition headquarters");
+    await waitForTitle("Dashboard");
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("dialog")));
 
     fireEvent.keyDown(document, { key: "ArrowRight" });
-    await waitForTitle("Navigate the competition");
+    await waitForTitle("Navigation");
     fireEvent.keyDown(document, { key: "ArrowLeft" });
-    await waitForTitle("Your competition headquarters");
+    await waitForTitle("Dashboard");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("dialog")));
 
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -414,7 +412,7 @@ describe("GuidedTourProvider", () => {
     );
 
     await startWalkthrough();
-    await waitForTitle("Your competition headquarters");
+    await waitForTitle("Dashboard");
 
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -427,7 +425,7 @@ describe("GuidedTourProvider", () => {
     expect(within(help).getByRole("button", { name: "Take the platform tour again" })).toBeInTheDocument();
     expect(within(help).getByText(/does not reset your profile, settings or account/i)).toBeInTheDocument();
     fireEvent.click(within(help).getByRole("button", { name: "Resume walkthrough" }));
-    await waitForTitle("Your competition headquarters");
+    await waitForTitle("Dashboard");
   });
 
   it("replays a completed tour from Help and resets only walkthrough progress", async () => {
@@ -455,7 +453,7 @@ describe("GuidedTourProvider", () => {
     expect(within(help).getByText(/You completed this walkthrough/)).toBeInTheDocument();
     expect(within(help).getByText(/does not reset your profile, settings or account/i)).toBeInTheDocument();
     fireEvent.click(within(help).getByRole("button", { name: "Take the platform tour again" }));
-    await waitForTitle("Your competition headquarters");
+    await waitForTitle("Dashboard");
     expect(apiMock.updateTourState).toHaveBeenCalledWith({
       version: "1",
       started: true,
@@ -508,10 +506,10 @@ describe("GuidedTourProvider", () => {
       </MemoryRouter>,
     );
     await startWalkthrough();
-    await waitForTitle("Your competition headquarters");
+    await waitForTitle("Dashboard");
     expect(document.querySelector("[data-tour-overlay]")).toHaveClass("placement-sheet");
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Next" }));
-    await waitForTitle("Navigate the competition");
+    await waitForTitle("Navigation");
     expect(screen.getByText("Mobile drawer sidebar")).toBeInTheDocument();
     expect(document.querySelector("[data-tour-overlay]")).toHaveClass("placement-sheet");
 
@@ -541,7 +539,7 @@ describe("GuidedTourProvider", () => {
         </MemoryRouter>,
       );
       await startWalkthrough();
-      await waitForTitle("Your competition headquarters");
+      await waitForTitle("Dashboard");
       expect(document.querySelector("[data-tour-overlay]")).toHaveClass("is-reduced-motion");
       expect((document.querySelector("[data-tour-spotlight]") as HTMLElement).style.transition).toBe("none");
     } finally {
@@ -559,7 +557,7 @@ describe("GuidedTourProvider", () => {
       </MemoryRouter>,
     );
     await startWalkthrough();
-    await waitForTitle("Your competition headquarters");
+    await waitForTitle("Dashboard");
     expect(within(screen.getByRole("dialog")).getByText("Step 01 of 13")).toBeInTheDocument();
 
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -578,7 +576,7 @@ describe("GuidedTourProvider", () => {
       await vi.advanceTimersByTimeAsync(250);
     });
     vi.useRealTimers();
-    await waitForTitle("Track your progress");
+    await waitForTitle("Competition progress");
     expect(document.querySelector("[data-tour-overlay]")).not.toBeNull();
     expect(within(screen.getByRole("dialog")).getByText("Step 03 of 13")).toBeInTheDocument();
   });

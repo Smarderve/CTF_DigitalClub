@@ -224,7 +224,10 @@ class ApprovalPolicyApiTests(Phase2TestMixin, APITestCase):
         rows = scoring_services.leaderboard(self.event, public=True)
         usernames = {row["username"] for row in rows}
         self.assertIn("approved_player", usernames)
-        self.assertNotIn("pending_player", usernames)
+        self.assertIn("pending_player", usernames)
+        pending_row = next(row for row in rows if row["username"] == "pending_player")
+        self.assertEqual(pending_row["points"], 0)
+        self.assertEqual(pending_row["solves"], 0)
 
     @override_settings(DEVELOPMENT_MODE=True)
     def test_development_mode_keeps_pending_competitor_testing_access(self):

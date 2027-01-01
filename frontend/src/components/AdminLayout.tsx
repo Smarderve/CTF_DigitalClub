@@ -346,7 +346,7 @@ export default function AdminLayout() {
         className={`ctf-nav-item${itemActive(item, location.pathname) ? " active" : ""}`}
       >
         <Icon icon={item.icon as never} className="ctf-nav-icon" width={20} height={20} aria-hidden="true" />
-        <span>{item.label}</span>
+        <span className="ctf-nav-label">{item.label}</span>
       </NavLink>
     ));
 
@@ -390,7 +390,7 @@ export default function AdminLayout() {
             data-tour="admin-settings-trigger"
           >
             <Icon icon={settingsIcon} className="ctf-nav-icon" width={20} height={20} aria-hidden="true" />
-            {labelVisible && <span>Settings</span>}
+            <span className="ctf-nav-label">Settings</span>
             {labelVisible && (
               <Icon
                 icon={(settingsOpen ? chevronLeftIcon : chevronRightIcon) as never}
@@ -411,7 +411,7 @@ export default function AdminLayout() {
             data-tour="admin-sidebar-logout"
           >
             <Icon icon={logOutIcon} className="ctf-nav-icon" width={20} height={20} aria-hidden="true" />
-            {labelVisible && <span>Log out</span>}
+            <span className="ctf-nav-label">Log out</span>
           </button>
         </div>
         {settingsPanel(inDrawer)}
@@ -461,22 +461,23 @@ export default function AdminLayout() {
       title={onNavigate ? undefined : compact ? "KIUT Digital Club administration" : undefined}
       onClick={onNavigate}
     >
-      {compact ? (
+      <div className="ctf-rail-brand-mark" aria-hidden="true">
         <img
-          src={DIGITAL_CLUB_GIRAFFE_MARK}
-          alt=""
-          width={DIGITAL_CLUB_GIRAFFE_WIDTH}
-          height={DIGITAL_CLUB_GIRAFFE_HEIGHT}
-        />
-      ) : (
-        <img
+          className="ctf-logo-full"
           src={DIGITAL_CLUB_LOGO_TRANSPARENT}
           alt=""
           width={DIGITAL_CLUB_LOGO_WIDTH}
           height={DIGITAL_CLUB_LOGO_HEIGHT}
         />
-      )}
-      <span>
+        <img
+          className="ctf-logo-compact"
+          src={DIGITAL_CLUB_GIRAFFE_MARK}
+          alt=""
+          width={DIGITAL_CLUB_GIRAFFE_WIDTH}
+          height={DIGITAL_CLUB_GIRAFFE_HEIGHT}
+        />
+      </div>
+      <span className="ctf-rail-brand-text">
         <strong>KIUT Digital Club</strong>
         <small>Administration</small>
       </span>

@@ -220,6 +220,53 @@ class TicketSecurityTests(Phase2TestMixin, APITestCase):
         self.assertEqual(CheckIn.objects.get(ticket=manual_ticket).method, "MANUAL")
 
 
+    @override_settings(DEVELOPMENT_MODE=False, DJANGO_SECURE_COOKIES=False)
+    def test_registered_competitor_can_access_ticket_without_admin_approval(self):
+        user = self.make_participant(
+            "pendingticket@example.ac.tz",
+            category="COMPETITOR",
+            university=self.kiut,
+            registration_number="REG/PEND",
+            email_verified=False,
+        )
+        user.username = "pendingticket"
+        user.full_name = "Pending Ticket"
+        user.save(update_fields=["username", "full_name"])
+        registration = Registration.objects.create(
+            event=self.event,
+            user=user,
+            university=self.kiut,
+            audience="COMPETITOR",
+            status=RegistrationStatus.UNDER_REVIEW,
+            registration_number="REG/PEND",
+            registration_number_normalized="REG/PEND",
+        )
+        client = self.participant_client(user)
+        response = client.get("/api/v1/tickets/")
+        self.assertEqual(response.status_code, 200, response.content)
+        body = response.json()
+        self.assertTrue(body["eligibility"]["ticket_eligible"])
+        self.assertEqual(body["message"], "")
+        self.assertEqual(len(body["results"]), 1)
+        item = body["results"][0]
+        self.assertEqual(item["registration_number" if "registration_number" in item else "reference"], f"TKT-{item['id']:06d}")
+        self.assertTrue(item["token"])
+        self.assertIn("<svg", item["qr_svg"])
+        self.assertEqual(Ticket.objects.filter(registration=registration, status=Ticket.Status.ACTIVE).count(), 1)
+
+        # Ownership stays enforced for other participants.
+        other, _ = self.make_approved("otherpending@example.ac.tz", "otherpending", "REG/OTH")
+        other_client = self.participant_client(other)
+        self.assertEqual(other_client.get(f"/api/v1/tickets/{item['id']}/").status_code, 404)
+
+        # Physical check-in keeps its separate approval gate.
+        operator = self.make_admin("pendingcheckin@example.ac.tz", role=RoleName.VENUE_CHECKIN_OPERATOR)
+        operator_client = self.admin_client(operator)
+        refused = self.api_post(operator_client, "/api/v1/checkin/", {"token": item["token"]})
+        self.assertEqual(refused.status_code, 409, refused.content)
+        self.assertEqual(refused.json()["error"]["details"]["reason"], "REGISTRATION_NOT_APPROVED")
+
+
 class AdminTicketManagementTests(Phase2TestMixin, APITestCase):
     def setUp(self):
         self.kiut = self.make_university("KIUT", "Kampala International University in Tanzania")

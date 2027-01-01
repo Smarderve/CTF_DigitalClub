@@ -396,8 +396,14 @@ def preference_for_user(user) -> NotificationPreference:
 
 def preference_payload(preference: NotificationPreference) -> dict:
     disabled = [value for value in (preference.disabled_categories or []) if value in OPTIONAL_CATEGORIES]
+    tone = preference.sound_tone if preference.sound_tone in NotificationPreference.SoundTone.values else NotificationPreference.DEFAULT_SOUND_TONE
     return {
         "sound_enabled": preference.sound_enabled,
+        "sound_tone": tone,
+        "default_sound_tone": NotificationPreference.DEFAULT_SOUND_TONE,
+        "available_sound_tones": [
+            {"value": value, "label": label} for value, label in NotificationPreference.SoundTone.choices
+        ],
         "in_app_enabled": preference.in_app_enabled,
         "disabled_categories": disabled,
         "optional_categories": sorted(OPTIONAL_CATEGORIES),
@@ -413,6 +419,12 @@ def update_preferences(user, data: dict) -> NotificationPreference:
     errors = {}
     if "sound_enabled" in data:
         preference.sound_enabled = bool(data["sound_enabled"])
+    if "sound_tone" in data:
+        tone = data["sound_tone"]
+        if not isinstance(tone, str) or tone not in NotificationPreference.SoundTone.values:
+            errors["sound_tone"] = ["Choose a valid notification tone."]
+        else:
+            preference.sound_tone = tone
     if "in_app_enabled" in data:
         preference.in_app_enabled = bool(data["in_app_enabled"])
     if "disabled_categories" in data:

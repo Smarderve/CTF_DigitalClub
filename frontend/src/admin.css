@@ -13,23 +13,31 @@
   padding: 4px 2px;
 }
 
-.admin-shell .ctf-rail-brand-link img {
+.admin-shell .ctf-rail-brand-link .ctf-rail-brand-mark {
   width: 108px;
-  max-width: 100%;
-  height: auto;
-  aspect-ratio: 447 / 295;
-  object-fit: contain;
+  height: 72px;
 }
 
-.admin-shell .ctf-app.is-collapsed .ctf-app-rail .ctf-rail-brand-link img {
+.admin-shell .ctf-app.is-collapsed .ctf-app-rail .ctf-rail-brand-mark {
   width: 34px;
   height: 34px;
-  aspect-ratio: 1;
 }
 
-.admin-shell .ctf-rail-brand-link span {
+.admin-shell .ctf-rail-brand-link .ctf-rail-brand-text {
   display: flex;
   flex-direction: column;
+  max-height: 24px;
+  overflow: hidden;
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 160ms ease, transform 220ms ease, max-height 260ms ease;
+}
+
+.admin-shell .ctf-app.is-collapsed .ctf-app-rail .ctf-rail-brand-text {
+  max-height: 0;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-4px);
 }
 
 .admin-shell .ctf-rail-brand-link strong {
@@ -45,8 +53,19 @@
   letter-spacing: 0.02em;
 }
 
-.admin-shell .ctf-drawer .ctf-rail-brand-link img {
+.admin-shell .ctf-drawer .ctf-rail-brand-link .ctf-rail-brand-mark {
   width: 112px;
+  height: 74px;
+}
+
+.admin-shell .ctf-app-rail .admin-settings-chevron {
+  transition: opacity 140ms ease, width 220ms ease, margin 220ms ease;
+}
+
+.admin-shell .ctf-app.is-collapsed .ctf-app-rail .admin-settings-chevron {
+  width: 0;
+  margin-left: 0;
+  opacity: 0;
 }
 
 /* Topbar search keeps the member pill but accepts typed admin queries. */

@@ -87,10 +87,13 @@ describe("guided tour placement", () => {
 });
 
 describe("tour definitions", () => {
-  it("has the approved step counts and final messages", () => {
+  it("has the approved compact step counts and final messages", () => {
     expect(competitorTour.steps).toHaveLength(13);
     expect(guestTour.steps).toHaveLength(8);
     expect(adminTour.steps).toHaveLength(13);
+    for (const tour of [competitorTour, guestTour, adminTour]) {
+      expect(tour.steps.every((step) => !step.segments || step.segments.length === 0)).toBe(true);
+    }
     expect(competitorTour.steps.at(-1)?.finish?.title).toBe("You're ready to compete!");
     expect(guestTour.steps.at(-1)?.finish?.title).toBe("You're all set! Enjoy KIUT Cyber Competition.");
     expect(adminTour.steps.at(-1)?.finish?.title).toBe("You're ready to manage the competition.");
@@ -124,80 +127,42 @@ describe("tour definitions", () => {
       competitor: [
         "competitor-dashboard-hero",
         "competitor-sidebar",
-        "competitor-sidebar-challenges",
-        "competitor-sidebar-leaderboard",
-        "competitor-sidebar-tickets",
-        "competitor-sidebar-certificates",
-        "competitor-sidebar-settings",
-        "competitor-dashboard-progression",
         "competitor-dashboard-performance",
         "competitor-challenge-filters",
         "competitor-challenge-detail",
         "competitor-challenge-workflow",
-        "competitor-challenge-start",
-        "competitor-flag-input",
         "competitor-workspace",
         "competitor-leaderboard",
-        "competitor-topbar-sound",
-        "competitor-topbar-notifications",
         "competitor-notification-center",
         "competitor-announcements",
         "competitor-ticket",
         "competitor-certificates",
         "competitor-settings",
-        "competitor-account-menu",
       ],
       guest: [
         "guest-dashboard-hero",
         "guest-dashboard-overview",
-        "guest-sidebar-challenges",
-        "guest-sidebar-leaderboard",
-        "guest-sidebar-tickets",
-        "guest-sidebar-settings",
         "guest-challenge-metadata",
         "guest-leaderboard",
-        "guest-topbar-sound",
-        "guest-topbar-notifications",
         "guest-notification-center",
         "guest-ticket",
         "guest-announcements",
-        "guest-certificates",
         "guest-settings",
-        "guest-account-menu",
       ],
       admin: [
         "admin-dashboard",
         "admin-sidebar",
-        "admin-dashboard-status",
         "admin-dashboard-metrics",
-        "admin-sidebar-participants",
         "admin-participants",
-        "admin-sidebar-challenges",
         "admin-challenges",
-        "admin-sidebar-scoring",
         "admin-scoring",
-        "admin-sidebar-tickets",
         "admin-tickets",
-        "admin-sidebar-certificates",
         "admin-certificates",
-        "admin-sidebar-announcements",
         "admin-announcements",
-        "admin-sidebar-universities",
         "admin-universities",
-        "admin-sidebar-events",
         "admin-events",
-        "admin-sidebar-settings",
-        "admin-settings",
-        "admin-sidebar-accounts",
         "admin-accounts",
-        "admin-sidebar-audit",
         "admin-audit",
-        "admin-sidebar-reports",
-        "admin-reports",
-        "admin-sidebar-account",
-        "admin-account-settings",
-        "admin-sidebar-logout",
-        "admin-account-menu",
       ],
     };
     for (const tour of [competitorTour, guestTour, adminTour]) {

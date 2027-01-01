@@ -904,8 +904,16 @@ export interface NotificationListResponse {
   unread_count: number;
 }
 
+export interface NotificationToneOption {
+  value: string;
+  label: string;
+}
+
 export interface NotificationSettings {
   sound_enabled: boolean;
+  sound_tone?: string;
+  default_sound_tone?: string;
+  available_sound_tones?: NotificationToneOption[];
   in_app_enabled: boolean;
   disabled_categories: string[];
   optional_categories: string[];

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
-import type { ParticipantSearchResult, Session } from "../api/types";
+import type { ChallengeItem, ParticipantSearchResult, Session } from "../api/types";
 import ParticipantAvatar from "./ParticipantAvatar";
 
 interface Destination {
@@ -44,6 +44,7 @@ export default function GlobalSearch({
   const requestId = useRef(0);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<ParticipantSearchResult[]>([]);
+  const [challengeResults, setChallengeResults] = useState<ChallengeItem[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
 
@@ -53,6 +54,7 @@ export default function GlobalSearch({
     if (!open) return undefined;
     setQuery("");
     setResults([]);
+    setChallengeResults([]);
     setSearchError("");
     const timer = window.setTimeout(() => inputRef.current?.focus(), 0);
     const onKeyDown = (event: KeyboardEvent) => {
@@ -71,6 +73,7 @@ export default function GlobalSearch({
     if (term.length < 2) {
       requestId.current += 1;
       setResults([]);
+      setChallengeResults([]);
       setSearching(false);
       setSearchError("");
       return undefined;
@@ -78,13 +81,55 @@ export default function GlobalSearch({
     const current = ++requestId.current;
     setSearching(true);
     const timer = window.setTimeout(() => {
-      api
-        .searchParticipants(term)
-        .then((response) => {
-          if (current !== requestId.current) return;
-          setResults(response.results);
-          setSearchError("");
-        })
+      const participantRequest = api.searchParticipants(term).then((response) => {
+        if (current !== requestId.current) return;
+        const seen = new Set<string>();
+        const unique = response.results.filter((item) => {
+          const key = item.username.toLowerCase();
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        setResults(unique);
+        setSearchError("");
+      });
+      const challengeRequest =
+        typeof api.getChallenges === "function"
+          ? api
+              .getChallenges({ search: term, page_size: 50 })
+              .then((response) => {
+                if (current !== requestId.current) return;
+                const needle = term.toLowerCase();
+                const seen = new Set<number>();
+                const ranked = (response.challenges ?? [])
+                  .filter((item) => {
+                    const fields = [item.title, item.category, item.difficulty, item.slug ?? ""].map((value) => value.toLowerCase());
+                    return fields.some((value) => value.includes(needle));
+                  })
+                  .map((item) => {
+                    const fields = [item.title, item.slug ?? ""].map((value) => value.toLowerCase());
+                    const rank = fields.some((value) => value === needle)
+                      ? 0
+                      : fields.some((value) => value.startsWith(needle))
+                        ? 1
+                        : 2;
+                    return { item, rank };
+                  })
+                  .sort((a, b) => a.rank - b.rank || a.item.title.localeCompare(b.item.title))
+                  .filter(({ item }) => {
+                    if (seen.has(item.id)) return false;
+                    seen.add(item.id);
+                    return true;
+                  })
+                  .slice(0, 6)
+                  .map(({ item }) => item);
+                setChallengeResults(ranked);
+              })
+              .catch(() => {
+                if (current === requestId.current) setChallengeResults([]);
+              })
+          : Promise.resolve();
+      void Promise.all([participantRequest, challengeRequest])
         .catch(() => {
           if (current !== requestId.current) return;
           setResults([]);
@@ -144,6 +189,32 @@ export default function GlobalSearch({
                   <span>
                     <strong>{item.label}</strong>
                     <small>{item.description}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {query.trim().length >= 2 && (searching || searchError || challengeResults.length > 0 || results.length > 0 || (!searching && !searchError && results.length === 0)) && (
+            <div className="ctf-search-group">
+              <p className="ctf-search-label">Challenges</p>
+              {searching && challengeResults.length === 0 && <p className="ctf-search-note">Searching…</p>}
+              {!searching && challengeResults.length === 0 && <p className="ctf-search-note">No challenge matches this search.</p>}
+              {challengeResults.map((item) => (
+                <button
+                  key={`challenge-${item.id}`}
+                  type="button"
+                  className="ctf-search-row"
+                  onClick={() => go(`/challenges/${item.id}`)}
+                >
+                  <span className="ctf-search-page-icon" aria-hidden="true">
+                    {item.title.slice(0, 1)}
+                  </span>
+                  <span>
+                    <strong>{item.title}</strong>
+                    <small>
+                      {item.category} · {item.difficulty}
+                    </small>
                   </span>
                 </button>
               ))}

@@ -461,7 +461,7 @@ export const api = {
       body: JSON.stringify({}),
     }),
   getNotificationSettings: () => request<NotificationSettings>("/notifications/settings/"),
-  updateNotificationSettings: (payload: Partial<Pick<NotificationSettings, "sound_enabled" | "in_app_enabled" | "disabled_categories">>) =>
+  updateNotificationSettings: (payload: Partial<Pick<NotificationSettings, "sound_enabled" | "sound_tone" | "in_app_enabled" | "disabled_categories">>) =>
     request<NotificationSettings>("/notifications/settings/", {
       method: "PATCH",
       body: JSON.stringify(payload),

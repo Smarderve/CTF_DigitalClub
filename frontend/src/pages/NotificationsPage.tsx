@@ -215,30 +215,34 @@ export default function NotificationsPage() {
                     onClick={() => void openNotification(item)}
                   >
                     <span className="ctf-notif-item-icon" aria-hidden="true">
-                      <Icon icon={notificationCategoryIcon(itemCategory) as never} width={17} height={17} />
+                      <Icon icon={notificationCategoryIcon(itemCategory) as never} width={18} height={18} />
                     </span>
                     <span className="ctf-notif-item-copy">
                       <span className="ctf-notif-item-top">
                         <strong>{item.title}</strong>
                         {!item.read && <span className="ctf-unread-dot" aria-label="Unread" />}
                       </span>
-                      <span className="ctf-notif-item-preview">{preview(item.message)}</span>
+                      <span className="ctf-notif-item-preview">{preview(item.message, 170)}</span>
                       <span className="ctf-notif-item-meta">
-                        {labelFor(notificationCategoryLabels, itemCategory)} ·{" "}
-                        {formatDateTime(item.published_at ?? item.created_at)}
+                        <span className="ctf-notif-item-category">{labelFor(notificationCategoryLabels, itemCategory)}</span>
+                        <time dateTime={item.published_at ?? item.created_at}>
+                          {formatDateTime(item.published_at ?? item.created_at)}
+                        </time>
                       </span>
                     </span>
                   </button>
-                  {!item.read && (
-                    <button
-                      type="button"
-                      className="ctf-notif-mark"
-                      disabled={busyId === item.id}
-                      onClick={() => void handleMarkRead(item)}
-                    >
-                      {busyId === item.id ? "…" : "Mark read"}
-                    </button>
-                  )}
+                  <div className="ctf-notif-item-actions">
+                    {!item.read && (
+                      <button
+                        type="button"
+                        className="ctf-notif-mark"
+                        disabled={busyId === item.id}
+                        onClick={() => void handleMarkRead(item)}
+                      >
+                        {busyId === item.id ? "…" : "Mark read"}
+                      </button>
+                    )}
+                  </div>
                 </article>
               );
             })}
