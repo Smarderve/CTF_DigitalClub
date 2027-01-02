@@ -1237,6 +1237,139 @@ def deactivate_account(request, user: User, current_password: str, confirm: bool
         )
 
 
+def delete_account(request, user: User, current_password: str, confirm: bool) -> None:
+    """Permanently close an ordinary account and anonymize personal fields.
+
+    Competition records reference the user row with PROTECT and must stay intact
+    for scoring, certificates and audit retention. The account is therefore
+    irreversibly closed and scrubbed instead of deleting the row and breaking
+    those records.
+    """
+    if not confirm:
+        raise ApiError(
+            "VALIDATION_ERROR",
+            "Some fields are invalid.",
+            400,
+            {"fields": {"confirm": ["Confirm that you want to delete your account."]}},
+        )
+    if not user.check_password(current_password or ""):
+        raise ApiError(
+            "VALIDATION_ERROR",
+            "Some fields are invalid.",
+            400,
+            {"fields": {"current_password": ["The current password is not correct."]}},
+        )
+    with transaction.atomic():
+        locked = User.objects.select_for_update().get(pk=user.pk)
+        if (
+            locked.is_administrator
+            or locked.account_category == User.AccountCategory.ADMINISTRATOR
+            or locked.is_staff
+            or locked.is_superuser
+        ):
+            raise ApiError(
+                "ADMIN_ACCOUNT_PROTECTED",
+                "Administrator accounts cannot be deleted from account settings.",
+                403,
+            )
+        if locked.is_anonymized or not locked.is_active or locked.account_status != User.AccountStatus.ACTIVE:
+            raise ApiError("ACCOUNT_INACTIVE", "This account is not active.", 403)
+
+        old_photo_name = locked.profile_photo.name if locked.profile_photo else ""
+        revoked = revoke_user_sessions(locked)
+
+        safe_username = f"participant_{locked.pk}"
+        if User.objects.filter(username__iexact=safe_username).exclude(pk=locked.pk).exists():
+            safe_username = f"deleted_{locked.pk}_{secrets.token_hex(3)}"[:30]
+        locked.email = f"anonymized-{locked.pk}@invalid.local"
+        locked.username = safe_username
+        locked.first_name = ""
+        locked.last_name = ""
+        locked.full_name = "Deleted account"
+        locked.phone_number = ""
+        locked.gender = User.Gender.RATHER_NOT_SAY
+        locked.profile_photo = ""
+        locked.registration_number = ""
+        locked.registration_number_normalized = ""
+        locked.university = None
+        locked.email_verified_at = None
+        locked.public_listing_opt_out = True
+        locked.is_anonymized = True
+        locked.account_status = User.AccountStatus.DEACTIVATED
+        locked.is_active = False
+        locked.is_staff = False
+        locked.is_superuser = False
+        locked.must_change_password = False
+        locked.mfa_enabled = False
+        locked.mfa_secret_encrypted = ""
+        locked.mfa_confirmed_at = None
+        locked.mfa_recovery_codes = []
+        locked.onboarding_tours = {}
+        locked.set_unusable_password()
+        locked.save(
+            update_fields=[
+                "email",
+                "username",
+                "first_name",
+                "last_name",
+                "full_name",
+                "phone_number",
+                "gender",
+                "profile_photo",
+                "registration_number",
+                "registration_number_normalized",
+                "university",
+                "email_verified_at",
+                "public_listing_opt_out",
+                "is_anonymized",
+                "account_status",
+                "is_active",
+                "is_staff",
+                "is_superuser",
+                "must_change_password",
+                "mfa_enabled",
+                "mfa_secret_encrypted",
+                "mfa_confirmed_at",
+                "mfa_recovery_codes",
+                "onboarding_tours",
+                "password",
+                "updated_at",
+            ]
+        )
+        if old_photo_name:
+            try:
+                locked.profile_photo.storage.delete(old_photo_name)
+            except OSError:
+                pass
+
+        from apps.challenges.models import ChallengeTimer, HintAccess
+        from apps.notifications.models import Notification, NotificationPreference
+
+        PasswordResetToken.objects.filter(user=locked).delete()
+        EmailVerificationToken.objects.filter(user=locked).delete()
+        RoleAssignment.objects.filter(user=locked).delete()
+        PermissionGrant.objects.filter(user=locked).delete()
+        HintAccess.objects.filter(user=locked).delete()
+        ChallengeTimer.objects.filter(user=locked).delete()
+        Notification.objects.filter(user=locked).delete()
+        NotificationPreference.objects.filter(user=locked).delete()
+        locked.targeted_announcements.clear()
+
+        audit.record(
+            actor=locked,
+            action_code="account.deleted",
+            target_type="user",
+            target_id=locked.pk,
+            request=request,
+            outcome=AuditLog.Outcome.SUCCESS,
+            after={
+                "account_status": locked.account_status,
+                "anonymized": True,
+                "sessions_revoked": revoked,
+            },
+        )
+
+
 def regenerate_mfa_recovery_codes(request, user: User, current_password: str) -> list[str]:
     if not user.is_administrator or not user.has_confirmed_mfa:
         raise ApiError("MFA_NOT_ENROLLED", "MFA is not enrolled for this account.", 400)
@@ -1366,6 +1499,13 @@ def account_profile_payload(user: User) -> dict:
 
 
 def update_account_profile(user: User, data: dict, *, request=None) -> dict:
+    if "university" in data or "other_university" in data:
+        raise ApiError(
+            "UNIVERSITY_IMMUTABLE",
+            "Your university cannot be changed after registration.",
+            400,
+            {"fields": {"university": ["Your university cannot be changed after registration."]}},
+        )
     before = {
         "first_name": user.first_name,
         "last_name": user.last_name,
@@ -1399,50 +1539,13 @@ def update_account_profile(user: User, data: dict, *, request=None) -> dict:
         last = data.get("last_name", user.last_name)
         user.full_name = f"{first} {last}".strip()
         updatable.append("full_name")
-    university_provided = "university" in data or "other_university" in data
-    if not updatable and not university_provided:
+    if not updatable:
         payload = account_profile_payload(user)
         payload["pending_email"] = pending_email or payload.get("pending_email")
         return payload
 
-    def _registration_number_conflict(university: University) -> bool:
-        if not user.registration_number_normalized or user.account_category != User.AccountCategory.COMPETITOR:
-            return False
-        return (
-            User.objects.filter(
-                university=university,
-                registration_number_normalized=user.registration_number_normalized,
-                account_category=User.AccountCategory.COMPETITOR,
-            )
-            .exclude(pk=user.pk)
-            .exists()
-        )
-
     try:
         with transaction.atomic():
-            if university_provided:
-                from apps.registrations.registration_flow import _resolve_university
-
-                resolved, _created = _resolve_university(
-                    data.get("university"), data.get("other_university", "")
-                )
-                if _registration_number_conflict(resolved):
-                    raise ApiError(
-                        "VALIDATION_ERROR",
-                        "Some fields are invalid.",
-                        400,
-                        {
-                            "fields": {
-                                "university": [
-                                    "This registration number is already registered at that university."
-                                ]
-                            }
-                        },
-                    )
-                # Only the account profile changes. Registration approval,
-                # allocation, and reserved competition slots stay untouched.
-                user.university = resolved
-                updatable.append("university")
             user.save(update_fields=updatable + ["updated_at"])
     except ApiError:
         raise
@@ -1456,11 +1559,6 @@ def update_account_profile(user: User, data: dict, *, request=None) -> dict:
             raise ApiError(
                 "VALIDATION_ERROR", "Some fields are invalid.", 400,
                 {"fields": {"email": ["An account with this email address already exists."]}},
-            )
-        if university_provided and _registration_number_conflict(user.university):
-            raise ApiError(
-                "VALIDATION_ERROR", "Some fields are invalid.", 400,
-                {"fields": {"university": ["This registration number is already registered at that university."]}},
             )
         raise ApiError("PROFILE_UPDATE_FAILED", "Your profile could not be saved. Try again.", 409)
     audit.record(

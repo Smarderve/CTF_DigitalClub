@@ -324,6 +324,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ current_password: currentPassword, confirm }),
     }),
+  deleteAccount: (currentPassword: string, confirm: boolean) =>
+    request<void>("/auth/account/delete/", {
+      method: "POST",
+      body: JSON.stringify({ current_password: currentPassword, confirm }),
+    }),
   regenerateMfaRecoveryCodes: (currentPassword: string) =>
     request<{ recovery_codes: string[]; message?: string }>("/auth/mfa/recovery-codes/", {
       method: "POST",

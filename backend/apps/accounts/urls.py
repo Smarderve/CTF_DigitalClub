@@ -22,6 +22,7 @@ urlpatterns = [
     path("auth/email/verify/request/", views.EmailVerificationRequestView.as_view(), name="auth-email-verify-request"),
     path("auth/email/verify/confirm/", views.EmailVerificationConfirmView.as_view(), name="auth-email-verify-confirm"),
     path("auth/account/deactivate/", views.AccountDeactivateView.as_view(), name="auth-account-deactivate"),
+    path("auth/account/delete/", views.AccountDeleteView.as_view(), name="auth-account-delete"),
     path("auth/mfa/recovery-codes/", views.MfaRecoveryCodesView.as_view(), name="auth-mfa-recovery-codes"),
     path("auth/mfa/verify/", views.MfaVerifyView.as_view(), name="auth-mfa-verify"),
     path("auth/mfa/enroll/", views.MfaEnrollView.as_view(), name="auth-mfa-enroll"),

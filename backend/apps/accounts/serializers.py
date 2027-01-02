@@ -204,12 +204,9 @@ class ProfileUpdateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
 
     def validate(self, attrs):
         if "university" in attrs or "other_university" in attrs:
-            university = attrs.get("university")
-            other_university = attrs.get("other_university", "")
-            if bool(university) == bool(other_university):
-                raise serializers.ValidationError(
-                    {"university": ["Choose a university, or choose Other and enter its name."]}
-                )
+            raise serializers.ValidationError(
+                {"university": ["Your university cannot be changed after registration."]}
+            )
         user = self.context.get("user")
         if user is not None and "email" in attrs:
             if attrs["email"] != (user.email or "").strip().lower() and not attrs.get("current_password"):
@@ -316,6 +313,11 @@ class EmailVerificationConfirmSerializer(RejectUnknownFieldsMixin, serializers.S
 
 
 class AccountDeactivateSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
+    current_password = serializers.CharField(max_length=1024, trim_whitespace=False)
+    confirm = serializers.BooleanField()
+
+
+class AccountDeleteSerializer(RejectUnknownFieldsMixin, serializers.Serializer):
     current_password = serializers.CharField(max_length=1024, trim_whitespace=False)
     confirm = serializers.BooleanField()
 

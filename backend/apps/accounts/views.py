@@ -14,6 +14,7 @@ from apps.accounts import services, usernames
 from apps.accounts.models import User
 from apps.accounts.serializers import (
     AccountDeactivateSerializer,
+    AccountDeleteSerializer,
     EmailVerificationConfirmSerializer,
     ForgotPasswordSerializer,
     LoginSerializer,
@@ -397,6 +398,27 @@ class AccountDeactivateView(SecureAPIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         services.deactivate_account(
+            request, request.user, data["current_password"], data["confirm"]
+        )
+        services.logout_user(request)
+        response = Response(status=status.HTTP_204_NO_CONTENT)
+        response.delete_cookie(
+            settings.SESSION_COOKIE_NAME,
+            path=getattr(settings, "SESSION_COOKIE_PATH", "/"),
+            domain=getattr(settings, "SESSION_COOKIE_DOMAIN", None),
+            samesite=getattr(settings, "SESSION_COOKIE_SAMESITE", "Lax"),
+        )
+        return response
+
+
+class AccountDeleteView(SecureAPIView):
+    permission_classes = [IsAuthenticated, SessionAccount]
+
+    def post(self, request):
+        serializer = AccountDeleteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        services.delete_account(
             request, request.user, data["current_password"], data["confirm"]
         )
         services.logout_user(request)

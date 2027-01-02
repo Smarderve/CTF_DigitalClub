@@ -74,8 +74,6 @@ export interface ProfileUpdatePayload {
   email?: string;
   phone_number?: string;
   gender?: Gender;
-  university?: number | null;
-  other_university?: string;
   current_password?: string;
 }
 

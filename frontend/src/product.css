@@ -198,6 +198,13 @@ h3 {
   color: #fff;
 }
 
+.button-danger:hover,
+.button-danger:active {
+  border-color: rgb(var(--danger-strong));
+  background: rgb(var(--danger-strong));
+  color: #fff;
+}
+
 .button-small {
   min-height: 30px;
   padding: 0 10px;

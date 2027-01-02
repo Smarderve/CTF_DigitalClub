@@ -18,11 +18,13 @@ import saveIcon from "@iconify-icons/lucide/save";
 import settingsIcon from "@iconify-icons/lucide/settings";
 import userRoundIcon from "@iconify-icons/lucide/user-round";
 import circleHelpIcon from "@iconify-icons/lucide/circle-help";
+import trash2Icon from "@iconify-icons/lucide/trash-2";
 import { api, ApiError, fieldErrors } from "../api/client";
 import type { Gender, ProfileData, University, UsernameAvailability } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import AppShell from "../components/AppShell";
 import AppearancePanel from "../components/AppearancePanel";
+import Dialog from "../components/Dialog";
 import { FieldError } from "../components/Layout";
 import ParticipantAvatar from "../components/ParticipantAvatar";
 import PasswordStrengthMeter from "../components/PasswordStrengthMeter";
@@ -106,7 +108,6 @@ export default function SettingsPage() {
     : "general";
 
   const [profile, setProfile] = useState<ProfileData | null>(null);
-  const [universities, setUniversities] = useState<University[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -115,8 +116,6 @@ export default function SettingsPage() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [gender, setGender] = useState<Gender>("RATHER_NOT_SAY");
-  const [universityChoice, setUniversityChoice] = useState("");
-  const [otherUniversity, setOtherUniversity] = useState("");
   const [phoneCountry, setPhoneCountry] = useState<PhoneCountry>(DEFAULT_COUNTRY);
   const [phoneDigits, setPhoneDigits] = useState("");
 
@@ -175,6 +174,11 @@ export default function SettingsPage() {
   const [deactivateConfirm, setDeactivateConfirm] = useState(false);
   const [deactivating, setDeactivating] = useState(false);
   const [deactivateError, setDeactivateError] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const selectSection = (next: Section) => {
     const nextParams = new URLSearchParams(params);
@@ -194,50 +198,18 @@ export default function SettingsPage() {
     setPhoneDigits(parsed.digits);
   }, []);
 
-  const applyUniversitySelection = useCallback((data: ProfileData, list: University[]) => {
-    const current = data.university;
-    if (!current) {
-      setUniversityChoice("");
-      setOtherUniversity("");
-      return;
-    }
-    const listed = list.find((item) => item.id === current.id);
-    if (listed) {
-      setUniversityChoice(String(current.id));
-      setOtherUniversity("");
-    } else {
-      setUniversityChoice("other");
-      setOtherUniversity(current.name);
-    }
-  }, []);
-
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const [data, response] = await Promise.all([api.getProfile(), api.getUniversities()]);
-      const approved = response.results
-        .filter((item) => {
-          if (item.is_unlisted) return false;
-          const key = universityKey(item.short_name);
-          return APPROVED_UNIVERSITIES.includes(key) || APPROVED_UNIVERSITIES.includes(universityKey(item.name));
-        })
-        .sort((a, b) => {
-          const aKey = universityKey(a.short_name);
-          const bKey = universityKey(b.short_name);
-          const aIndex = APPROVED_UNIVERSITIES.indexOf(aKey) >= 0 ? APPROVED_UNIVERSITIES.indexOf(aKey) : APPROVED_UNIVERSITIES.indexOf(universityKey(a.name));
-          const bIndex = APPROVED_UNIVERSITIES.indexOf(bKey) >= 0 ? APPROVED_UNIVERSITIES.indexOf(bKey) : APPROVED_UNIVERSITIES.indexOf(universityKey(b.name));
-          return aIndex - bIndex;
-        });
-      setUniversities(approved);
+      const data = await api.getProfile();
       applyProfile(data);
-      applyUniversitySelection(data, approved);
     } catch (err) {
       setLoadError(errorMessage(err, "Your settings could not be loaded."));
     } finally {
       setLoading(false);
     }
-  }, [applyProfile, applyUniversitySelection]);
+  }, [applyProfile]);
 
   useEffect(() => {
     void load();
@@ -319,19 +291,12 @@ export default function SettingsPage() {
     }
     const phoneProblem = validateNationalPhone(phoneCountry, phoneDigits);
     if (phoneProblem) next.phone_number = phoneProblem;
-    if (!universityChoice) {
-      next.university = "Choose your university.";
-    } else if (universityChoice === "other") {
-      if (!otherUniversity.trim()) next.other_university = "Enter your institution name.";
-      else if (otherUniversity.trim().length > 150) next.other_university = "Use 150 characters or fewer.";
-    }
     setLocalErrors(next);
     if (Object.keys(next).length > 0) return;
 
     setSavingProfile(true);
     setFieldErrorMap({});
     try {
-      const isOther = universityChoice === "other";
       const updated = await api.updateProfile({
         first_name: firstName.trim(),
         last_name: lastName.trim(),
@@ -339,12 +304,9 @@ export default function SettingsPage() {
         email: email.trim().toLowerCase(),
         phone_number: toE164(phoneCountry, phoneDigits),
         gender,
-        university: isOther ? null : Number(universityChoice),
-        other_university: isOther ? otherUniversity.trim() : "",
         ...(emailChanging ? { current_password: emailCurrentPassword } : {}),
       });
       applyProfile(updated);
-      applyUniversitySelection(updated, universities);
       setEmailCurrentPassword("");
       setProfileNotice(
         updated.pending_email
@@ -589,6 +551,52 @@ export default function SettingsPage() {
     }
   }
 
+  async function handleDeleteAccount(event: FormEvent) {
+    event.preventDefault();
+    if (deleting) return;
+    setDeleteError(null);
+    if (!deletePassword) {
+      setDeleteError("Enter your current password.");
+      return;
+    }
+    if (!deleteConfirm) {
+      setDeleteError("Confirm that you want to permanently delete your account.");
+      return;
+    }
+    setDeleting(true);
+    try {
+      await api.deleteAccount(deletePassword, true);
+      setDeletePassword("");
+      setDeleteConfirm(false);
+      setDeleteOpen(false);
+      await logout();
+      navigate("/login", {
+        replace: true,
+        state: {
+          notice: "Your account was permanently deleted and all sessions were signed out.",
+        },
+      });
+    } catch (err) {
+      const errors = fieldErrors(err);
+      setDeletePassword("");
+      setDeleteError(
+        errors.current_password?.[0] ??
+          errors.confirm?.[0] ??
+          (err instanceof ApiError ? err.message : "Your account could not be deleted. Try again."),
+      );
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  function closeDeleteDialog() {
+    if (deleting) return;
+    setDeleteOpen(false);
+    setDeletePassword("");
+    setDeleteConfirm(false);
+    setDeleteError(null);
+  }
+
   async function handleDeactivate(event: FormEvent) {
     event.preventDefault();
     if (deactivating) return;
@@ -633,6 +641,7 @@ export default function SettingsPage() {
       : profile?.account_category === "ADMINISTRATOR"
         ? "Administrator"
         : "Competitor";
+  const isAdministrator = Boolean(session?.is_administrator || profile?.account_category === "ADMINISTRATOR");
   const timeZone =
     typeof Intl !== "undefined"
       ? Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ")
@@ -997,48 +1006,27 @@ export default function SettingsPage() {
                   <section className="ctf-card" aria-labelledby="settings-university-title">
                     <div className="ctf-card-head">
                       <h2 id="settings-university-title">University</h2>
+                      <span className="badge">Locked after registration</span>
                     </div>
                     <div className="ctf-card-body ctf-settings-fields">
                       <div className="ctf-field">
                         <label htmlFor="settings_university">College or university</label>
-                        <select
+                        <input
                           id="settings_university"
-                          value={universityChoice}
-                          onChange={(event) => {
-                            setUniversityChoice(event.target.value);
-                            clearFieldError("university");
-                            clearFieldError("other_university");
-                          }}
-                          aria-invalid={Boolean(localErrors.university || fieldErrorMap.university?.length)}
-                        >
-                          <option value="">Select your university</option>
-                          {universities.map((university) => (
-                            <option key={university.id} value={String(university.id)}>
-                              {formatUniversityLabel(university)}
-                            </option>
-                          ))}
-                          <option value="other">Other — enter your institution name</option>
-                        </select>
-                        <FieldError messages={localErrors.university ? [localErrors.university] : fieldErrorMap.university} />
+                          className="ctf-readonly-field"
+                          value={
+                            profile.university
+                              ? formatUniversityLabel(profile.university)
+                              : "No university recorded"
+                          }
+                          readOnly
+                          aria-readonly="true"
+                          aria-describedby="settings_university_note"
+                        />
+                        <p id="settings_university_note" className="ctf-muted ctf-settings-note">
+                          Your university is permanently fixed to your account after registration. It cannot be changed here or through the API. If you registered under the wrong university, delete your account and register again with the correct one.
+                        </p>
                       </div>
-
-                      {universityChoice === "other" && (
-                        <div className="ctf-field">
-                          <label htmlFor="settings_other_university">Institution name</label>
-                          <input
-                            id="settings_other_university"
-                            value={otherUniversity}
-                            maxLength={150}
-                            placeholder="Enter your university or college"
-                            onChange={(event) => {
-                              setOtherUniversity(event.target.value);
-                              clearFieldError("other_university");
-                            }}
-                            aria-invalid={Boolean(localErrors.other_university || fieldErrorMap.other_university?.length)}
-                          />
-                          <FieldError messages={localErrors.other_university ? [localErrors.other_university] : fieldErrorMap.other_university} />
-                        </div>
-                      )}
                     </div>
                   </section>
 
@@ -1049,6 +1037,100 @@ export default function SettingsPage() {
                     </button>
                   </div>
                 </form>
+
+                {!isAdministrator && (
+                  <section className="ctf-card ctf-danger-zone" aria-labelledby="settings-danger-title">
+                    <div className="ctf-card-head">
+                      <h2 id="settings-danger-title">Danger zone</h2>
+                      <span className="badge ctf-danger-badge">Permanent</span>
+                    </div>
+                    <div className="ctf-card-body ctf-danger-zone-body">
+                      <div className="ctf-danger-zone-copy">
+                        <strong>Delete account</strong>
+                        <p>
+                          Permanently close your account and remove your personal profile information. This is the only self-service option if you registered under the wrong university. Competition records, scores and audit history are kept according to retention rules.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="button button-danger"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setDeletePassword("");
+                          setDeleteConfirm(false);
+                          setDeleteOpen(true);
+                        }}
+                      >
+                        <Icon icon={trash2Icon as never} width={16} height={16} aria-hidden="true" />
+                        Delete account
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                <Dialog
+                  open={deleteOpen}
+                  title="Delete your account permanently?"
+                  description="This action cannot be undone. Review the consequences and confirm with your current password."
+                  onClose={closeDeleteDialog}
+                >
+                  <form className="ctf-settings-fields" onSubmit={handleDeleteAccount} noValidate>
+                    {deleteError && (
+                      <div className="alert alert-error" role="alert">
+                        {deleteError}
+                      </div>
+                    )}
+                    <div className="ctf-delete-consequences">
+                      <strong>What happens when you delete your account:</strong>
+                      <ul>
+                        <li>You are signed out on every device and cannot log in again.</li>
+                        <li>Your name, username, email, phone number, photo and profile details are removed from the account.</li>
+                        <li>Your university cannot be changed or recovered on this account. You can register a new account with the correct university using your email address.</li>
+                        <li>Competition submissions, scores, certificates, registrations and audit history are preserved for integrity and retention requirements.</li>
+                      </ul>
+                    </div>
+                    <div className="ctf-field">
+                      <label htmlFor="settings_delete_password">Current password</label>
+                      <input
+                        id="settings_delete_password"
+                        type="password"
+                        autoComplete="current-password"
+                        required
+                        maxLength={1024}
+                        value={deletePassword}
+                        onChange={(event) => setDeletePassword(event.target.value)}
+                        disabled={deleting}
+                      />
+                    </div>
+                    <label className="ctf-radio-row ctf-delete-confirm" htmlFor="settings_delete_confirm">
+                      <input
+                        id="settings_delete_confirm"
+                        type="checkbox"
+                        checked={deleteConfirm}
+                        onChange={(event) => setDeleteConfirm(event.target.checked)}
+                        disabled={deleting}
+                      />
+                      <span>I understand that deleting my account is permanent and cannot be undone.</span>
+                    </label>
+                    <div className="dialog-actions">
+                      <button
+                        type="button"
+                        className="button button-secondary"
+                        onClick={closeDeleteDialog}
+                        disabled={deleting}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="button button-danger"
+                        disabled={deleting || !deletePassword || !deleteConfirm}
+                      >
+                        {deleting ? "Deleting…" : "Permanently delete account"}
+                      </button>
+                    </div>
+                  </form>
+                </Dialog>
               </div>
             )}
 

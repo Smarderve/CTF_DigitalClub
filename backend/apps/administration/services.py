@@ -635,6 +635,8 @@ def update_admin_user(actor, user_id: int, data: dict, request=None) -> User:
     user = User.objects.select_for_update().select_related("university").filter(pk=user_id).first()
     if user is None:
         raise ApiError("NOT_FOUND", "User not found.", 404)
+    if user.is_anonymized:
+        raise ApiError("ACCOUNT_DELETED", "Deleted accounts cannot be changed.", 409)
     errors = {}
     before = {
         "full_name": user.full_name, "phone_number": user.phone_number,
@@ -651,17 +653,13 @@ def update_admin_user(actor, user_id: int, data: dict, request=None) -> User:
     if "university_id" in data:
         from apps.universities.models import University
         value = data.get("university_id")
-        if value in (None, ""):
-            if user.account_category == User.AccountCategory.COMPETITOR:
-                errors.setdefault("university_id", []).append("Competitors require a university.")
-            else:
-                user.university = None
-        else:
-            uni = University.objects.filter(pk=value).first() if str(value).isdigit() else None
-            if uni is None:
+        requested_university_id = None
+        if value not in (None, ""):
+            requested_university_id = int(value) if str(value).isdigit() else None
+            if requested_university_id is None or not University.objects.filter(pk=requested_university_id).exists():
                 errors.setdefault("university_id", []).append("Unknown university.")
-            else:
-                user.university = uni
+        if not errors.get("university_id") and requested_university_id != user.university_id:
+            errors.setdefault("university_id", []).append("University cannot be changed after registration.")
     if errors:
         raise ApiError("VALIDATION_ERROR", "Some fields are invalid.", 400, {"fields": errors})
     user.save()
@@ -778,6 +776,8 @@ def set_admin_user_status(actor, user_id: int, status_value: str, *, reason: str
     user = User.objects.select_for_update().filter(pk=user_id).first()
     if user is None:
         raise ApiError("NOT_FOUND", "User not found.", 404)
+    if user.is_anonymized:
+        raise ApiError("ACCOUNT_DELETED", "Deleted accounts cannot be changed.", 409)
     if user.pk == actor.pk and status_value != User.AccountStatus.ACTIVE:
         raise ApiError("SELF_ACTION_FORBIDDEN", "You cannot suspend or deactivate your own account.", 403)
     if RoleAssignment.objects.filter(user=user, role="Super Administrator", revoked_at__isnull=True).exists():
@@ -824,6 +824,8 @@ def reset_admin_user_password(actor, user_id: int, *, request=None) -> dict:
     user = User.objects.select_for_update().filter(pk=user_id).first()
     if user is None:
         raise ApiError("NOT_FOUND", "User not found.", 404)
+    if user.is_anonymized:
+        raise ApiError("ACCOUNT_DELETED", "Deleted accounts cannot be changed.", 409)
     if RoleAssignment.objects.filter(user=user, role="Super Administrator", revoked_at__isnull=True).exists():
         if not RoleAssignment.objects.filter(user=actor, role="Super Administrator", revoked_at__isnull=True).exists():
             raise ApiError("FORBIDDEN", "Only a Super Administrator can reset another Super Administrator password.", 403)

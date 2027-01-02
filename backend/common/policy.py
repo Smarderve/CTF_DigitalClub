@@ -199,6 +199,11 @@ def ensure_participant_access(user, *, event=None):
 
     if user.account_category == User.AccountCategory.ADMINISTRATOR or getattr(user, "is_administrator", False):
         return None
+    if getattr(user, "is_anonymized", False) or user.account_status in (
+        User.AccountStatus.DEACTIVATED,
+        User.AccountStatus.SUSPENDED,
+    ):
+        return None
     if not development_mode():
         return None
 

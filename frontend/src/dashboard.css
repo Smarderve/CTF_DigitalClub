@@ -4841,6 +4841,100 @@
   font-size: 0.8125rem;
 }
 
+.ctf-app .ctf-settings-fields .ctf-field input.ctf-readonly-field[readonly] {
+  border-color: rgb(var(--app-card-line));
+  background: rgb(var(--app-soft));
+  color: rgb(var(--ink-700));
+  cursor: not-allowed;
+}
+
+.ctf-danger-zone {
+  border-color: rgb(var(--danger) / 0.35);
+  background: rgb(var(--danger-soft) / 0.35);
+}
+
+.ctf-danger-zone .ctf-card-head {
+  border-bottom-color: rgb(var(--danger) / 0.2);
+}
+
+.ctf-danger-badge {
+  border-color: rgb(var(--danger) / 0.35);
+  background: rgb(var(--danger-soft));
+  color: rgb(var(--danger-strong));
+}
+
+.ctf-danger-zone-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ctf-danger-zone-copy {
+  display: grid;
+  flex: 1 1 280px;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ctf-danger-zone-copy strong {
+  color: rgb(var(--ink-950));
+  font-size: 0.875rem;
+}
+
+.ctf-danger-zone-copy p {
+  margin: 0;
+  color: rgb(var(--ink-600));
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.ctf-delete-consequences {
+  padding: 12px 14px;
+  border: 1px solid rgb(var(--danger) / 0.3);
+  border-radius: 8px;
+  background: rgb(var(--danger-soft) / 0.45);
+  color: rgb(var(--ink-800));
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.ctf-delete-consequences strong {
+  display: block;
+  margin-bottom: 6px;
+  color: rgb(var(--ink-950));
+}
+
+.ctf-delete-consequences ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.ctf-delete-confirm {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid rgb(var(--app-card-line));
+  border-radius: 8px;
+  background: rgb(var(--app-soft));
+}
+
+@media (max-width: 640px) {
+  .ctf-danger-zone-body {
+    align-items: stretch;
+  }
+
+  .ctf-danger-zone-body .button-danger {
+    width: 100%;
+  }
+
+  .ctf-delete-consequences {
+    padding: 10px 12px;
+  }
+}
+
 .ctf-app .ctf-settings-fields .ctf-field .username-check {
   border: 1px solid rgb(var(--line-strong));
   border-radius: 7px;
